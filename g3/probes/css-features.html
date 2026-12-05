@@ -1,0 +1,172 @@
+<!doctype html>
+<!-- G3 feature probes. Each row is 20px tall: a 20x16 swatch, then a label.
+     The swatch is GREEN when the feature works and RED when it doesn't.
+     Every probe starts red and is only turned green by the feature under test.
+     Rows are fixed-size so tools/probe-report can read the swatch colours. -->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; background: #fff; font: 12px/20px sans-serif; color: #000; }
+  .row { height: 20px; display: flex; align-items: center; }
+  .s { width: 20px; height: 16px; flex: none; margin-right: 6px; background: red; }
+  .ok { background: green; }
+
+  /* selectors */
+  #has:has(.child) .s { background: green; }
+  #is :is(.s, .zzz) { background: green; }
+  #where :where(.s) { background: green; }
+  #not .s:not(.zzz) { background: green; }
+  #nthof .s:nth-child(1 of .s) { background: green; }
+  #focusvis .s:not(:focus-visible) { background: green; }
+  #nesting { & .s { background: green; } }
+
+  /* at-rules */
+  /* Unlayered rules beat layered ones, so this row's swatch is coloured only by layers. */
+  .sl { width: 20px; height: 16px; flex: none; margin-right: 6px; }
+  @layer probe-low, probe-high;
+  @layer probe-high { #layer .sl { background: green; } }
+  @layer probe-low { #layer .sl { background: red; } }
+  @supports (display: grid) { #supports .s { background: green; } }
+  @media (min-width: 100px) { #media .s { background: green; } }
+  @property --probe-color { syntax: "<color>"; inherits: false; initial-value: green; }
+  #property .s { background: var(--probe-color, red); }
+  #container { container-type: inline-size; width: 300px; }
+  @container (min-width: 200px) { #container .s { background: green; } }
+  #cnamed { container: shell / inline-size; width: 300px; }
+  @container shell (min-width: 200px) { #cnamed .s { background: green; } }
+  #cunits { container-type: inline-size; width: 200px; }
+  #cunits .s { width: 0; } #cunits .s { width: 10cqw; background: green; }
+  @starting-style { #starting .s { opacity: 0; } }
+  #starting .s { background: green; }
+
+  /* functions and units */
+  #colormix .s { background: color-mix(in srgb, green 100%, red); }
+  #lightdark { color-scheme: light; } #lightdark .s { background: light-dark(green, red); }
+  #calc .s { width: calc(10px + 10px); background: green; }
+  #clamp .s { width: clamp(20px, 1px, 30px); background: green; }
+  #minmax .s { width: max(20px, min(5px, 10px)); background: green; }
+  #dvh .s { height: 0; } #dvh .s { height: max(16px, 1dvh); background: green; }
+  #env .s { margin-left: env(safe-area-inset-left, 0px); background: green; }
+  #var .s { --c: green; background: var(--c); }
+  #relcolor .s { background: rgb(from green r g b); }
+  #oklch .s { background: oklch(52% 0.18 142); }
+
+  /* properties */
+  #sticky .s { position: sticky; top: 0; background: green; }
+  #aspect .s { height: auto; aspect-ratio: 5 / 4; background: green; }
+  #inset .wrap { position: relative; width: 20px; height: 16px; margin-right: 6px; background: red; }
+  #inset .wrap > i { position: absolute; inset: 0; background: green; }
+  #gap { gap: 0; } #gap .s { background: green; }
+  #transform .s { transform: translateX(0) scale(1); background: green; }
+  #translate .s { translate: 0 0; rotate: 0deg; scale: 1; background: green; }
+  #transition .s { transition: background 1s; background: green; }
+  #animation .s { animation: probe-anim 1s both paused; }
+  @keyframes probe-anim { from { background: green; } to { background: green; } }
+  #filter .s { background: green; filter: brightness(1); }
+  #backdrop .s { background: green; backdrop-filter: blur(2px); }
+  #mask .s { background: green; mask-image: linear-gradient(#000, #000); }
+  #clippath .s { background: green; clip-path: inset(0); }
+  #blend .s { background: green; mix-blend-mode: normal; }
+  #gradient .s { background: linear-gradient(green, green); }
+  #radial .s { background: radial-gradient(green, green); }
+  #conic .s { background: conic-gradient(green, green); }
+  #shadow .s { background: green; box-shadow: 0 0 0 0 green; }
+  #overflowauto .s { background: green; overflow: auto; }
+  #lineclamp .s { background: green; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+  #textoverflow .s { background: green; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #snap .s { background: green; scroll-snap-align: start; }
+  #userselect .s { background: green; user-select: none; }
+  #grid .wrap { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 20px; height: 16px; margin-right: 6px; background: red; }
+  #grid .wrap > i { background: green; }
+  #subgrid .wrap { display: grid; grid-template-columns: 10px 10px; width: 20px; height: 16px; margin-right: 6px; background: red; }
+  #subgrid .wrap > i { grid-column: span 2; display: grid; grid-template-columns: subgrid; }
+  #subgrid .wrap > i > b { background: green; }
+  #transformbox .s { background: green; transform-box: fill-box; }
+  #paintorder .s { background: green; paint-order: stroke; }
+  #viewtransition .s { background: green; view-transition-name: probe; }
+  #appearance .s { background: green; appearance: none; }
+  #scrollbarw .s { background: green; scrollbar-width: none; }
+  #touch .s { background: green; touch-action: none; }
+  #contain .s { background: green; contain: layout paint; }
+  #logical .s { background: green; margin-inline-end: 6px; padding-block: 0; border-start-start-radius: 0; }
+  #textwrap .s { background: green; text-wrap: balance; }
+
+  /* SVG styled from CSS: a red rect filled green by CSS */
+  .svgfill { fill: green; }
+  .svgstroke { fill: none; stroke: green; stroke-width: 16; }
+  .svgdash { fill: none; stroke: green; stroke-width: 16; stroke-dasharray: 20 0; stroke-linecap: butt; }
+  #svgvar { --g: green; } #svgvar rect { fill: var(--g); }
+  #svgcurrent { color: green; }
+  svg { width: 20px; height: 16px; flex: none; margin-right: 6px; background: red; }
+</style>
+</head>
+<body>
+<div class="row" id="baseline"><div class="s ok"></div>baseline (must be green)</div>
+<div class="row" id="has"><div class="s"></div><span class="child"></span>:has()</div>
+<div class="row" id="is"><div class="s"></div>:is()</div>
+<div class="row" id="where"><div class="s"></div>:where()</div>
+<div class="row" id="not"><div class="s"></div>:not()</div>
+<div class="row" id="nthof"><div class="s"></div>:nth-child(n of S)</div>
+<div class="row" id="focusvis"><div class="s"></div>:focus-visible</div>
+<div class="row" id="nesting"><div class="s"></div>CSS nesting</div>
+<div class="row" id="layer"><div class="sl"></div>@layer (order)</div>
+<div class="row" id="supports"><div class="s"></div>@supports</div>
+<div class="row" id="media"><div class="s"></div>@media</div>
+<div class="row" id="property"><div class="s"></div>@property</div>
+<div class="row" id="container"><div class="s"></div>@container (size query)</div>
+<div class="row" id="cnamed"><div class="s"></div>@container named, container shorthand</div>
+<div class="row" id="cunits"><div class="s"></div>cqw units</div>
+<div class="row" id="starting"><div class="s"></div>@starting-style (parses)</div>
+<div class="row" id="colormix"><div class="s"></div>color-mix()</div>
+<div class="row" id="lightdark"><div class="s"></div>light-dark()</div>
+<div class="row" id="calc"><div class="s"></div>calc()</div>
+<div class="row" id="clamp"><div class="s"></div>clamp()</div>
+<div class="row" id="minmax"><div class="s"></div>min()/max()</div>
+<div class="row" id="dvh"><div class="s"></div>dvh</div>
+<div class="row" id="env"><div class="s"></div>env()</div>
+<div class="row" id="var"><div class="s"></div>var()</div>
+<div class="row" id="relcolor"><div class="s"></div>relative colour syntax</div>
+<div class="row" id="oklch"><div class="s"></div>oklch()</div>
+<div class="row" id="sticky"><div class="s"></div>position: sticky (parses)</div>
+<div class="row" id="aspect"><div class="s"></div>aspect-ratio</div>
+<div class="row" id="inset"><div class="wrap"><i></i></div>inset</div>
+<div class="row" id="gap"><div class="s"></div>gap</div>
+<div class="row" id="transform"><div class="s"></div>transform</div>
+<div class="row" id="translate"><div class="s"></div>translate/rotate/scale</div>
+<div class="row" id="transition"><div class="s"></div>transition</div>
+<div class="row" id="animation"><div class="s"></div>@keyframes animation</div>
+<div class="row" id="filter"><div class="s"></div>filter</div>
+<div class="row" id="backdrop"><div class="s"></div>backdrop-filter</div>
+<div class="row" id="mask"><div class="s"></div>mask-image</div>
+<div class="row" id="clippath"><div class="s"></div>clip-path</div>
+<div class="row" id="blend"><div class="s"></div>mix-blend-mode</div>
+<div class="row" id="gradient"><div class="s"></div>linear-gradient</div>
+<div class="row" id="radial"><div class="s"></div>radial-gradient</div>
+<div class="row" id="conic"><div class="s"></div>conic-gradient</div>
+<div class="row" id="shadow"><div class="s"></div>box-shadow</div>
+<div class="row" id="overflowauto"><div class="s"></div>overflow: auto</div>
+<div class="row" id="lineclamp"><div class="s"></div>-webkit-line-clamp</div>
+<div class="row" id="textoverflow"><div class="s"></div>text-overflow</div>
+<div class="row" id="snap"><div class="s"></div>scroll-snap-align</div>
+<div class="row" id="userselect"><div class="s"></div>user-select</div>
+<div class="row" id="grid"><div class="wrap"><i></i><i></i></div>grid minmax/repeat</div>
+<div class="row" id="subgrid"><div class="wrap"><i><b></b><b></b></i></div>subgrid</div>
+<div class="row" id="transformbox"><div class="s"></div>transform-box</div>
+<div class="row" id="paintorder"><div class="s"></div>paint-order</div>
+<div class="row" id="viewtransition"><div class="s"></div>view-transition-name</div>
+<div class="row" id="appearance"><div class="s"></div>appearance</div>
+<div class="row" id="scrollbarw"><div class="s"></div>scrollbar-width</div>
+<div class="row" id="touch"><div class="s"></div>touch-action</div>
+<div class="row" id="contain"><div class="s"></div>contain</div>
+<div class="row" id="logical"><div class="s"></div>logical properties</div>
+<div class="row" id="textwrap"><div class="s"></div>text-wrap: balance</div>
+<div class="row" id="svgattr"><svg viewBox="0 0 20 16"><rect width="20" height="16" fill="green"/></svg>inline SVG, fill attribute</div>
+<div class="row" id="svgfill"><svg viewBox="0 0 20 16"><rect class="svgfill" width="20" height="16" fill="red"/></svg>inline SVG, CSS fill</div>
+<div class="row" id="svgstroke"><svg viewBox="0 0 20 16"><path class="svgstroke" d="M0 8 H20"/></svg>inline SVG, CSS stroke + stroke-width</div>
+<div class="row" id="svgdash"><svg viewBox="0 0 20 16"><path class="svgdash" d="M0 8 H20"/></svg>inline SVG, CSS stroke-dasharray</div>
+<div class="row" id="svgvar"><svg viewBox="0 0 20 16"><rect width="20" height="16" fill="red"/></svg>inline SVG, fill from var()</div>
+<div class="row" id="svgcurrent"><svg viewBox="0 0 20 16"><rect width="20" height="16" fill="currentColor"/></svg>inline SVG, currentColor</div>
+<div class="row" id="svginline"><svg viewBox="0 0 20 16"><rect width="20" height="16" fill="red" style="fill: green"/></svg>inline SVG, style attribute</div>
+</body>
+</html>
