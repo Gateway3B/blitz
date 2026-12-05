@@ -42,6 +42,7 @@ mod font_family_fallback;
 mod fragment_navigation;
 mod harness_smoke;
 mod has_selector;
+mod has_selector_app_patterns;
 mod has_selector_invalidation;
 mod hidden_checkbox_input;
 mod hit_inline_embedded_box;

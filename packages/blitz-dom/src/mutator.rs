@@ -626,6 +626,8 @@ impl DocumentMutator<'_> {
             parent.children.retain(|id| *id != node_id);
             if node_is_in_document {
                 self.restyle_for_child_list_change(parent_id, index..index);
+                self.doc
+                    .invalidate_relative_selectors_for_child_list_change(parent_id, index..index);
                 devtools!(
                     self,
                     MutationRecord::NodeRemoved(NodeRemoved { parent_id, node_id })
@@ -665,6 +667,8 @@ impl DocumentMutator<'_> {
 
             if parent_is_in_doc {
                 self.restyle_for_child_list_change(parent_id, index..index);
+                self.doc
+                    .invalidate_relative_selectors_for_child_list_change(parent_id, index..index);
                 devtools!(
                     self,
                     MutationRecord::NodeRemoved(NodeRemoved { parent_id, node_id })
@@ -692,6 +696,8 @@ impl DocumentMutator<'_> {
 
         if parent_is_in_doc {
             self.restyle_for_child_list_change(node_id, 0..0);
+            self.doc
+                .invalidate_relative_selectors_for_child_list_change(node_id, 0..0);
         }
 
         for child_id in children {
@@ -918,6 +924,11 @@ impl DocumentMutator<'_> {
 
             if child_was_in_doc {
                 self.restyle_for_child_list_change(old_parent_id, index..index);
+                self.doc
+                    .invalidate_relative_selectors_for_child_list_change(
+                        old_parent_id,
+                        index..index,
+                    );
                 devtools!(
                     self,
                     MutationRecord::NodeRemoved(NodeRemoved {
@@ -968,8 +979,11 @@ impl DocumentMutator<'_> {
         // Once all the children are attached (so their siblings are in place),
         // invalidate the `:has()` anchors that may now match.
         if new_parent_is_in_document {
+            let range = index..index + child_ids.len();
             self.doc
-                .invalidate_relative_selectors_for_range(parent_id, index..index + child_ids.len());
+                .invalidate_relative_selectors_for_range(parent_id, range.clone());
+            self.doc
+                .invalidate_relative_selectors_for_child_list_change(parent_id, range);
         }
 
         // Transfer :focus-within from the old ancestor chain to the new one (the
