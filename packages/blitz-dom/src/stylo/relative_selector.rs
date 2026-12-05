@@ -8,6 +8,8 @@
 //! with Stylo's `RelativeSelectorInvalidator`, which sets restyle hints on the
 //! affected anchors (Selectors 4 §4.5).
 
+use std::ops::Range;
+
 use blitz_traits::node_id::NodeId;
 use markup5ever::{QualName, local_name, ns};
 use selectors::{Element, OpaqueElement, attr::CaseSensitivity, matching::ElementSelectorFlags};
@@ -16,11 +18,12 @@ use style::Atom;
 use style::context::QuirksMode;
 use style::dom::TElement;
 use style::invalidation::element::element_wrapper::{ElementSnapshot, ElementWrapper, Snapshots};
-use style::invalidation::element::invalidation_map::InvalidationMap;
+use style::invalidation::element::invalidation_map::{InvalidationMap, TSStateForInvalidation};
 use style::invalidation::element::invalidator::{InvalidationResult, SiblingTraversalMap};
 use style::invalidation::element::relative_selector::{
     DomMutationOperation, RelativeSelectorDependencyCollector, RelativeSelectorInvalidator,
 };
+use style_dom::ElementState;
 
 use super::dom::BlitzNode;
 use crate::node::parse_classes;
@@ -155,7 +158,7 @@ impl crate::document::BaseDocument {
     pub(crate) fn invalidate_relative_selectors_for_range(
         &self,
         parent_id: NodeId,
-        range: std::ops::Range<usize>,
+        range: Range<usize>,
     ) {
         if range.is_empty() || !self.has_relative_selector_dependencies() {
             return;
@@ -293,6 +296,131 @@ impl crate::document::BaseDocument {
             &self.stylist,
             inherited,
             DomMutationOperation::Remove,
+        );
+    }
+
+    /// Whether any `:has()` argument uses `:empty` or a child-indexed
+    /// pseudo-class (`:first-child`, `:nth-child()`, ...).
+    fn has_tree_structural_relative_selector_dependencies(&self) -> bool {
+        self.stylist.iter_origins().any(|(data, _)| {
+            let map = data.relative_invalidation_map_attributes();
+            map.used && !map.ts_state_to_selector.is_empty()
+        })
+    }
+
+    /// Invalidate `:has()` anchors whose argument tests `:empty` or a child
+    /// index that the element and remaining children of `parent_id` now answer
+    /// differently. `changed` is the position of the inserted children (empty,
+    /// at the former position of removed ones). Call once the child list is
+    /// final and any inserted children are attached.
+    ///
+    /// The inserted and removed elements themselves are handled as DOM
+    /// mutations. This is for the others: an insertion can stop a sibling from
+    /// being the last child or move it to another index without touching it,
+    /// and such a sibling is only found by asking it directly. As in Gecko
+    /// (`RestyleManager::RestyleForInsertOrChange` and friends), the parent's
+    /// selector flags say which children were matched against what.
+    pub(crate) fn invalidate_relative_selectors_for_child_list_change(
+        &self,
+        parent_id: NodeId,
+        changed: Range<usize>,
+    ) {
+        if !self.has_tree_structural_relative_selector_dependencies() {
+            return;
+        }
+        let parent = &self.nodes[parent_id];
+        let flags = parent.selector_flags().get();
+        if flags.contains(ElementSelectorFlags::HAS_EMPTY_SELECTOR) && parent.is_element() {
+            self.invalidate_relative_selectors_for_tree_structure(
+                BlitzNode(parent),
+                TSStateForInvalidation::EMPTY,
+            );
+        }
+        let as_element = |id: &NodeId| {
+            let node = BlitzNode(&self.nodes[*id]);
+            node.is_element().then_some(node)
+        };
+        let mut before = parent.children[..changed.start]
+            .iter()
+            .rev()
+            .filter_map(as_element)
+            .peekable();
+        let mut after = parent.children[changed.end..]
+            .iter()
+            .filter_map(as_element)
+            .peekable();
+        if flags.contains(ElementSelectorFlags::HAS_EDGE_CHILD_SELECTOR) {
+            // The element children that were first or last before an insertion,
+            // or are after a removal.
+            let (last_before, first_after) = (before.peek().copied(), after.peek().copied());
+            if let (None, Some(first)) = (last_before, first_after) {
+                self.invalidate_relative_selectors_for_tree_structure(
+                    first,
+                    TSStateForInvalidation::NTH_EDGE_FIRST,
+                );
+            }
+            if let (Some(last), None) = (last_before, first_after) {
+                self.invalidate_relative_selectors_for_tree_structure(
+                    last,
+                    TSStateForInvalidation::NTH_EDGE_LAST,
+                );
+            }
+        }
+        // `:nth-last-child()` and the like count from the end, so they index the
+        // earlier siblings differently; `:nth-child()` the later ones.
+        let from_end = flags.contains(ElementSelectorFlags::HAS_SLOW_SELECTOR);
+        let from_start = flags.contains(ElementSelectorFlags::HAS_SLOW_SELECTOR_LATER_SIBLINGS);
+        if from_end {
+            for element in before {
+                self.invalidate_relative_selectors_for_tree_structure(
+                    element,
+                    TSStateForInvalidation::NTH,
+                );
+            }
+        }
+        if from_end || from_start {
+            for element in after {
+                self.invalidate_relative_selectors_for_tree_structure(
+                    element,
+                    TSStateForInvalidation::NTH,
+                );
+            }
+        }
+    }
+
+    /// Invalidate the `:has()` anchors that depend on whether `element` matches
+    /// the given tree-structural pseudo-classes.
+    fn invalidate_relative_selectors_for_tree_structure<'a>(
+        &'a self,
+        element: BlitzNode<'a>,
+        state: TSStateForInvalidation,
+    ) {
+        RelativeSelectorInvalidator {
+            element,
+            quirks_mode: self.stylist.quirks_mode(),
+            snapshots: None,
+            invalidated: relative_selector_invalidated,
+            sibling_traversal_map: SiblingTraversalMap::default(),
+        }
+        .invalidate_relative_selectors_for_this(
+            &self.stylist,
+            |element, scope, data, quirks_mode, collector| {
+                data.relative_invalidation_map_attributes()
+                    .ts_state_to_selector
+                    .lookup_with_additional(
+                        *element,
+                        quirks_mode,
+                        None,
+                        &[],
+                        ElementState::empty(),
+                        |dependency| {
+                            if dependency.state.intersects(state) {
+                                collector.add_dependency(&dependency.dep, *element, scope);
+                            }
+                            true
+                        },
+                    );
+            },
         );
     }
 
