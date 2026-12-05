@@ -66,6 +66,7 @@ mod link_cursor;
 mod link_rel_attribute;
 mod native_pointer_capture;
 mod native_pointer_id;
+mod native_svg;
 mod native_wheel_data;
 mod nth_child_of;
 mod oof_dynamic_cb;

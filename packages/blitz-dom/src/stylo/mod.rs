@@ -7,7 +7,7 @@ mod nth_of;
 mod prefs;
 mod presentational_hints;
 mod relative_selector;
-#[cfg(feature = "svg")]
+#[cfg(any(feature = "svg-usvg", feature = "svg-native"))]
 mod svg_attrs;
 mod traversal;
 mod user_agent;
