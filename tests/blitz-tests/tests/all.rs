@@ -127,6 +127,7 @@ mod text_transform;
 mod todomvc_hover;
 mod touch_action;
 mod touch_events;
+mod touch_scroll_releases_active;
 mod transform_2d_subset;
 mod transform_viewport_scale;
 mod ua_stylesheet_order;
