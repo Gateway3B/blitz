@@ -309,6 +309,11 @@ impl ElementCx<'_, '_> {
                             anyrender_svg::render_svg_tree(scene, &svg.tree, image_transform);
                         }
                         ImageData::None => {}
+                        // blitz-dom may have `svg-usvg` (and so the `Svg` variant) enabled
+                        // by another crate in the build while this crate does not.
+                        #[cfg(not(feature = "svg-usvg"))]
+                        #[allow(unreachable_patterns)]
+                        _ => {}
                     }
                     if clip.is_some() {
                         scene.pop_layer();
