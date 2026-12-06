@@ -53,7 +53,7 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
 - ☐ Carry the still-relevant patches from the October `blitz-exp` experiment
   (hit testing in border-box coordinates, Shift+wheel, Android night mode,
   rustls roots). Transforms in `getBoundingClientRect` is upstream #1798.
-- ☐ A `Cargo.lock` on `g3` that matches the Stylo, Taffy and Parley forks,
+- ☑ A `Cargo.lock` on `g3` that matches the Stylo, Taffy and Parley forks,
   made without the local path overrides.
 
 ### W1 — Carry upstream PRs for audited gaps
@@ -161,6 +161,9 @@ a bug.
 
 - Local builds pick up `Projects/.cargo/config.toml`: it patches the Dioxus
   crates to the sibling `Projects/dioxus` fork and sets `jobs = 2`. Don't
-  commit a `Cargo.lock` that resolves to local paths.
+  commit a `Cargo.lock` that resolves to local paths. To re-lock, move that
+  file aside, restore `Cargo.lock` from git and run `cargo metadata`.
+- Apps and libraries depend on this fork by git (`branch = "g3"`); the same
+  config file points that URL at this checkout for local builds.
 - Toolchain: Blitz needs Rust 1.96+; use `cargo +1.99.1` on the Windows box.
 - Headless rendering: `cargo run --release --example screenshot <file-or-url>`.
