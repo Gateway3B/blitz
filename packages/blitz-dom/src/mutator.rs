@@ -387,6 +387,13 @@ impl DocumentMutator<'_> {
             element.flush_open_state();
         }
 
+        if matches!(
+            name.local,
+            local_name!("readonly") | local_name!("disabled") | local_name!("type")
+        ) {
+            element.flush_read_write_state();
+        }
+
         let tag = &element.name.local;
         let attr = &name.local;
 
@@ -537,6 +544,13 @@ impl DocumentMutator<'_> {
 
         if name.local == local_name!("open") {
             element.flush_open_state();
+        }
+
+        if matches!(
+            name.local,
+            local_name!("readonly") | local_name!("disabled") | local_name!("type")
+        ) {
+            element.flush_read_write_state();
         }
 
         // Update text input value
