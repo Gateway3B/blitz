@@ -515,3 +515,29 @@ mod dioxus {
         assert!(!h.base().is_popover_open(layer));
     }
 }
+
+/// Counts how often the page asked to leave on the system's Back.
+#[derive(Default)]
+struct BackShell(std::sync::atomic::AtomicUsize);
+
+impl blitz_traits::shell::ShellProvider for BackShell {
+    fn leave_on_back(&self) {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+#[test]
+fn back_closes_the_topmost_auto_popover_and_then_leaves() {
+    let mut h = harness(r#"<div id="a" popover>A</div>"#);
+    let shell = std::sync::Arc::new(BackShell::default());
+    h.base_mut().set_shell_provider(shell.clone());
+    let left = || shell.0.load(std::sync::atomic::Ordering::Relaxed);
+
+    show(&mut h, "#a");
+    h.press(Key::Named(NamedKey::BrowserBack));
+    assert!(!is_open(&h, "#a"));
+    assert_eq!(left(), 0);
+
+    h.press(Key::Named(NamedKey::BrowserBack));
+    assert_eq!(left(), 1);
+}

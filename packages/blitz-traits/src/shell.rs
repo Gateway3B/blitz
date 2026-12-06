@@ -44,6 +44,11 @@ pub trait ShellProvider: Send + Sync + 'static {
         vec![]
     }
 
+    /// The system's Back (Android's back button or gesture) went unhandled: the page did
+    /// not handle it and had no popover for it to close. Leave the app as the platform
+    /// does: Android puts it in the background.
+    fn leave_on_back(&self) {}
+
     // Window chrome controls, for documents that draw their own titlebar
     // (e.g. a frameless window with an HTML titlebar).
     fn request_window_close(&self) {}
