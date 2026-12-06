@@ -1,10 +1,12 @@
-use euclid::default::Rect;
+use euclid::default::{Rect, Transform3D};
 use kurbo::{Affine, BezPath, Point, SvgArc, Vec2};
+use style::values::computed::transform::TransformOperation;
 use style::values::generics::basic_shape::{
     ArcSize, ArcSweep, AxisEndPoint, CommandEndPoint, ControlPoint, ControlReference,
     GenericShapeCommand,
 };
 use style::values::generics::position::GenericPosition;
+use style::values::generics::transform::GenericTransform;
 use style::{
     properties::generated::style_structs::Box as BoxStyleStruct,
     values::{
@@ -27,110 +29,85 @@ use style::{
 //   - Translate by the negated computed X, Y and Z values of transform-origin.
 //
 // <https://drafts.csswg.org/css-transforms-2/#ctm>
+//
+// TODO: support the "offset" property
+// <https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/offset>
+pub fn resolve_transform_3d(
+    box_styles: &BoxStyleStruct,
+    reference_box: Rect<CSSPixelLength>,
+) -> Option<Transform3D<f64>> {
+    let mut ops: Vec<TransformOperation> = Vec::new();
+    if let Translate::Translate(x, y, z) = &box_styles.translate {
+        ops.push(TransformOperation::Translate3D(x.clone(), y.clone(), *z));
+    }
+    match &box_styles.rotate {
+        Rotate::None => {}
+        Rotate::Rotate(angle) => ops.push(TransformOperation::Rotate(*angle)),
+        Rotate::Rotate3D(x, y, z, angle) => {
+            ops.push(TransformOperation::Rotate3D(*x, *y, *z, *angle))
+        }
+    }
+    if let Scale::Scale(x, y, z) = &box_styles.scale {
+        ops.push(TransformOperation::Scale3D(*x, *y, *z));
+    }
+    ops.extend(box_styles.transform.0.iter().cloned());
+    if ops.is_empty() {
+        return None;
+    }
+    let (matrix, _) = GenericTransform::<TransformOperation>(ops.into())
+        .to_transform_3d_matrix_f64(Some(&reference_box))
+        .ok()?;
+
+    let origin = &box_styles.transform_origin;
+    let ox = origin.horizontal.resolve(reference_box.width()).px() as f64;
+    let oy = origin.vertical.resolve(reference_box.height()).px() as f64;
+    let oz = origin.depth.px() as f64;
+    let resolved = Transform3D::translation(-ox, -oy, -oz)
+        .then(&matrix)
+        .then(&Transform3D::translation(ox, oy, oz));
+    (resolved != Transform3D::identity()).then_some(resolved)
+}
+
+/// The 2D transform a 3D one draws as, near the point `center` (in the coordinates it
+/// transforms from). Outside a 3D rendering context a 3D transform is flattened onto the
+/// plane (css-transforms-2, "3D Transform Rendering"): without perspective that is exact
+/// (z is dropped), and `rotateX(60deg)` draws as half the height. With perspective the
+/// projection is not affine: it is taken exactly at `center`, with the rate it stretches
+/// there, which is what a small box like a picker's row needs. A box turned away behind
+/// the viewer is drawn at no size.
+pub fn flatten_transform(m: &Transform3D<f64>, center: (f64, f64)) -> Affine {
+    if m.m14 == 0.0 && m.m24 == 0.0 && m.m44 == 1.0 {
+        return Affine::new([m.m11, m.m12, m.m21, m.m22, m.m41, m.m42]);
+    }
+    let (cx, cy) = center;
+    let w = cx * m.m14 + cy * m.m24 + m.m44;
+    if w <= 1e-9 {
+        return Affine::scale(0.0);
+    }
+    let x = cx * m.m11 + cy * m.m21 + m.m41;
+    let y = cx * m.m12 + cy * m.m22 + m.m42;
+    let (px, py) = (x / w, y / w);
+    // The derivative of (x / w, y / w) at the center.
+    let a = (m.m11 * w - x * m.m14) / (w * w);
+    let b = (m.m12 * w - y * m.m14) / (w * w);
+    let c = (m.m21 * w - x * m.m24) / (w * w);
+    let d = (m.m22 * w - y * m.m24) / (w * w);
+    Affine::new([a, b, c, d, px - a * cx - c * cy, py - b * cx - d * cy])
+}
+
+/// [`resolve_transform_3d`] flattened onto the plane at the reference box's center, as it is
+/// drawn when nothing gives it perspective.
 pub fn resolve_2d_transform(
     box_styles: &BoxStyleStruct,
     reference_box: Rect<CSSPixelLength>,
 ) -> Option<Affine> {
-    let translate = match &box_styles.translate {
-        Translate::None => None,
-        Translate::Translate(x, y, _z) => Some(Vec2 {
-            x: x.resolve(reference_box.width()).px() as f64,
-            y: y.resolve(reference_box.height()).px() as f64,
-        }),
-    };
-
-    let rotate = match &box_styles.rotate {
-        Rotate::None => None,
-        Rotate::Rotate(angle) => Some(angle.radians64()),
-        // A rotation about the z axis stays in the plane; the sign of the
-        // axis component decides the direction, its magnitude cancels out.
-        Rotate::Rotate3D(x, y, z, angle) if *x == 0.0 && *y == 0.0 && *z != 0.0 => {
-            Some(angle.radians64() * z.signum() as f64)
-        }
-        // TODO: support 3D transforms
-        Rotate::Rotate3D(_, _, _, _) => None,
-    };
-
-    let scale_transform = match &box_styles.scale {
-        Scale::None => None,
-        Scale::Scale(x, y, _z) => Some(Vec2 {
-            x: *x as f64,
-            y: *y as f64,
-        }),
-    };
-
-    let transform = if box_styles.transform.0.is_empty() {
-        None
-    } else {
-        box_styles
-            .transform
-            .to_transform_3d_matrix(Some(&reference_box))
-            .ok()
-            // The `has_3d` flag means a 3d function appeared in the list, not that the
-            // matrix needs 3d: `translate3d(x, y, 0)` sets it while resolving to a
-            // plain 2d translation.
-            //
-            // TODO: support 3D transforms. Outside a 3d rendering context the spec
-            // still applies the transform as a painting effect -- its own example
-            // paints `rotateY(50deg)` narrower -- so dropping one is wrong. `is_2d()`
-            // is closer than the flag, not the rule.
-            // See: https://drafts.csswg.org/css-transforms-2/#3d-transform-rendering
-            .filter(|(t, _has_3d)| t.is_2d())
-            .map(|(t, _)| {
-                // See: https://drafts.csswg.org/css-transforms-2/#two-dimensional-subset
-                // And https://docs.rs/kurbo/latest/kurbo/struct.Affine.html#method.new
-                Affine::new([t.m11, t.m12, t.m21, t.m22, t.m41, t.m42].map(|v| v as f64))
-            })
-    };
-
-    // TODO: support the "offset" property
-    // <https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/offset>
-
-    if translate.is_none() && rotate.is_none() && scale_transform.is_none() && transform.is_none() {
-        return None;
-    }
-
-    // Apply the transform origin by:
-    //   - Translating by the origin offset
-    //   - Applying our transform
-    //   - Translating by the inverse of the origin offset
-    let transform_origin = &box_styles.transform_origin;
-    let origin_translation = Affine::translate(Vec2 {
-        x: transform_origin
-            .horizontal
-            .resolve(reference_box.width())
-            .px() as f64,
-        y: transform_origin
-            .vertical
-            .resolve(reference_box.height())
-            .px() as f64,
-    });
-
-    let mut resolved = Affine::IDENTITY;
-
-    if let Some(translation) = translate {
-        resolved *= Affine::translate(translation)
-    }
-
-    if let Some(rotation) = rotate {
-        resolved *= Affine::rotate(rotation)
-    }
-
-    if let Some(scale_transform) = scale_transform {
-        resolved *= Affine::scale_non_uniform(scale_transform.x, scale_transform.y)
-    }
-
-    if let Some(transform) = transform {
-        resolved *= transform;
-    }
-
-    resolved = origin_translation * resolved * origin_translation.inverse();
-
-    if resolved != Affine::IDENTITY {
-        Some(resolved)
-    } else {
-        None
-    }
+    let matrix = resolve_transform_3d(box_styles, reference_box)?;
+    let center = (
+        reference_box.width().px() as f64 / 2.0,
+        reference_box.height().px() as f64 / 2.0,
+    );
+    let affine = flatten_transform(&matrix, center);
+    (affine != Affine::IDENTITY).then_some(affine)
 }
 
 /// Convert an SVG path() to a kurbo BezPath.

@@ -90,6 +90,10 @@ impl BaseDocument {
         // accumulated since the last resolve as a single device rebuild.
         self.flush_pending_device_changes();
 
+        // Animations on scroll and view timelines take their progress from where the page
+        // is scrolled now, and restyle if it moved.
+        self.update_scroll_driven_animations();
+
         let mut container_query_passes = 0;
         loop {
             // we need to resolve stylist first since it will need to drive our layout bits
@@ -185,6 +189,12 @@ impl BaseDocument {
             container_query_passes += 1;
             self.restyle_for_container_query_sizes();
             timer.record_time("cq_restyle");
+        }
+
+        // An animation this pass started on a scroll or view timeline begins at progress 0,
+        // and one whose subject this layout moved is behind: the next frame catches up.
+        if self.update_scroll_driven_animations() {
+            self.shell_provider.request_redraw();
         }
 
         // Tell the nodes observed for it which of them have come into or gone out of view,
