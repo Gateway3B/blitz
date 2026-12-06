@@ -1544,7 +1544,9 @@ impl Node {
     fn clips_hoisted_child_at(&self, child_id: NodeId, x: f32, y: f32) -> bool {
         let tree = self.tree();
         let mut clipped = false;
-        let mut current = tree.get(child_id).and_then(|child| child.containing_block());
+        let mut current = tree
+            .get(child_id)
+            .and_then(|child| child.containing_block());
         while let Some(id) = current {
             if id == self.id {
                 return clipped;
@@ -1562,7 +1564,8 @@ impl Node {
                     let left = position.x + location.x + layout.border.left;
                     let top = position.y + location.y + layout.border.top;
                     let right = position.x + location.x + layout.size.width - layout.border.right;
-                    let bottom = position.y + location.y + layout.size.height - layout.border.bottom;
+                    let bottom =
+                        position.y + location.y + layout.size.height - layout.border.bottom;
                     clipped |= (clips_x && (x < left || x > right))
                         || (clips_y && (y < top || y > bottom));
                 }
