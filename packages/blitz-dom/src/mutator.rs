@@ -354,9 +354,6 @@ impl DocumentMutator<'_> {
         }
 
         element.attrs.set(name.clone(), value);
-        if name.ns == ns!() && matches!(name.local, local_name!("required") | local_name!("type")) {
-            element.flush_required_state();
-        }
         element.presentational_hints.take();
         if node_is_in_document {
             devtools!(
@@ -392,6 +389,10 @@ impl DocumentMutator<'_> {
             local_name!("readonly") | local_name!("disabled") | local_name!("type")
         ) {
             element.flush_read_write_state();
+        }
+
+        if matches!(name.local, local_name!("required") | local_name!("type")) {
+            element.flush_required_state();
         }
 
         let tag = &element.name.local;
@@ -497,9 +498,6 @@ impl DocumentMutator<'_> {
         if !had_attr {
             return;
         }
-        if name.ns == ns!() && matches!(name.local, local_name!("required") | local_name!("type")) {
-            element.flush_required_state();
-        }
         element.presentational_hints.take();
         self.mutations_occurred |= node_is_in_document;
         if node_is_in_document {
@@ -551,6 +549,10 @@ impl DocumentMutator<'_> {
             local_name!("readonly") | local_name!("disabled") | local_name!("type")
         ) {
             element.flush_read_write_state();
+        }
+
+        if matches!(name.local, local_name!("required") | local_name!("type")) {
+            element.flush_required_state();
         }
 
         // Update text input value

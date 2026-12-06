@@ -92,3 +92,43 @@ fn read_only_follows_the_readonly_disabled_and_type_attributes() {
     clear(&mut harness, "readonly");
     assert!(marked(&harness));
 }
+
+#[test]
+fn required_and_optional_match_controls_the_attribute_applies_to() {
+    let harness = page(
+        "required",
+        r#"<input id=text required><input id=text-optional>
+           <input id=checkbox type=checkbox required><input id=range type=range required>
+           <input id=hidden type=hidden><input id=submit type=submit>
+           <select id=select required></select><select id=select-optional></select>
+           <textarea id=area required></textarea><textarea id=area-optional></textarea>
+           <button id=button required></button><p id=p required></p>"#,
+    );
+    assert_eq!(
+        matching(&harness, ":required"),
+        ["text", "checkbox", "select", "area"]
+    );
+    assert_eq!(
+        matching(&harness, ":optional"),
+        ["text-optional", "select-optional", "area-optional"]
+    );
+}
+
+#[test]
+fn required_follows_the_required_and_type_attributes() {
+    let mut harness = page("required", "<input id=control>");
+    assert!(!marked(&harness));
+    set(&mut harness, "required", "");
+    assert!(marked(&harness));
+    set(&mut harness, "type", "range");
+    assert!(!marked(&harness), "required does not apply to a range");
+    set(&mut harness, "type", "email");
+    assert!(marked(&harness));
+    clear(&mut harness, "required");
+    assert!(!marked(&harness));
+
+    let mut harness = page("optional", "<select id=control required></select>");
+    assert!(!marked(&harness));
+    clear(&mut harness, "required");
+    assert!(marked(&harness));
+}
