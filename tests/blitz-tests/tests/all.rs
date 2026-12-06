@@ -102,6 +102,7 @@ mod resize_restyle;
 mod rotate_z_axis;
 mod scale_change_overflow;
 mod scoped_query_selector;
+mod scroll_container_client_rect;
 mod scrollbar_drag;
 mod scrollbars;
 mod scrollend;
