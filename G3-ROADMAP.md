@@ -128,19 +128,24 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   frame headlessly (also on the device's own CPU over `adb shell`) and the
   frames that reach the screen from the compositor (`g3/tools/smoothness.mjs`).
   Numbers live in g3-ui's `docs/native-performance.md`.
-- ◐ **60 frames a second on a Galaxy Tab A (Mali-G71).** The g3-ui gallery
-  runs there: lists scroll and fling, sheets and selects animate, evenly, at
-  30 to 34 frames a second. It started at "panics before the first frame",
-  then 9. A frame takes about 22ms, 14 to 17 of them the hybrid renderer
-  turning the whole screen into strips on the CPU, every frame. To get under
-  16.7ms, in the order that looks worth trying:
-  - ☐ do not redraw what did not change: keep the strips or the pixels of
-    unchanged subtrees, and move a scrolled container's pixels instead of
-    rebuilding them (a compositor with layers or tiles);
-  - ☐ cheaper paths for what a UI is made of (rounded rectangles are
-    flattened from arcs every frame; hit testing and paint-tree offsets are
-    7 to 12% of a frame);
-  - ☐ strip generation on more than one core;
+- ◐ **60 frames a second on a Galaxy Tab A (Mali-G71).** Scrolling the
+  gallery's 300-row list runs at 59 to 60 frames a second (1 to 2% of
+  refreshes missed), from 34. It started at "panics before the first frame",
+  then 9. What it took, each found by measuring on the device:
+  - ☑ the app root's `isolation: isolate` was drawn offscreen every frame,
+    a second copy of every pixel: the GPU took 28ms a frame, 14 without;
+  - ☑ the user-agent stylesheet rounded every `<button>` by 1px, so each
+    list row's background and border were paths (6 of 15ms of scene
+    building);
+  - ☑ the SVG pass visited every icon of the page each frame;
+  - ☑ two frames in flight instead of one.
+  Still to do:
+  - ☐ measure the other pages and animations (sheets, selects, the
+    spinner) again, and the iOS-mode gallery;
+  - ☐ do not redraw what did not change (a compositor with layers or
+    tiles): every frame is still the whole screen, 8.5ms on the CPU and
+    14ms on the GPU for the list, which leaves little headroom;
+  - ☐ glyphs: 880 a frame cost 2.7ms even from the atlas;
   - ☐ a renderer that suits old mobile GPUs better: classic Vello loses the
     device there, Skia does not build for armv7 Android here.
 - ☐ Incremental rounding when only part of the tree was laid out again, and
