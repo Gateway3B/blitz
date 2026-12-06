@@ -23,6 +23,8 @@ apple-font-embolden = []
 # drag/hover interaction in blitz-dom (off by default while the feature
 # matures).
 scrollbars = ["blitz-dom/scrollbars"]
+# Prints, per frame, the time spent in each kind of drawing command (src/timing.rs).
+paint-times = []
 
 [dependencies]
 # Blitz dependencies

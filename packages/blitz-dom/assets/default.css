@@ -181,7 +181,6 @@ input[type="submit"],
 input[type="reset"],
 input[type="button"] {
     border: 1px solid #999;
-    border-radius: 1px;
     padding: 1px 6px;
     color: black;
     background-color: #EFEFEF;

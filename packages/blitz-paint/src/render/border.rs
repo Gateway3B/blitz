@@ -152,6 +152,10 @@ impl ElementCx<'_, '_> {
         let border = style.get_border();
         let current_color = style.clone_color();
 
+        if self.draw_sharp_solid_border(scene, border, &current_color) {
+            return;
+        }
+
         // Fast path: a uniform-width, single-color solid border whose corners are
         // all circular arcs (equal x and y radius — sharp rectangles, ordinary
         // rounded rectangles and circles all qualify) can be drawn as a single
@@ -360,6 +364,110 @@ impl ElementCx<'_, '_> {
             );
             start = next;
         }
+    }
+
+    /// Draws a square-cornered solid border of one colour as rectangles, and
+    /// says whether it did. A list separator (`border-bottom: 1px solid`) or a
+    /// plain boxed border is then a rect fill, which renderers draw without
+    /// rasterising a path: drawn as a path, a thin edge the width of the page
+    /// is hundreds of tiles of coverage to compute every frame.
+    ///
+    /// Every edge that has a width must be solid and of the one colour, so no
+    /// corner needs the diagonal join between two colours. Two or more edges
+    /// meet at corners, where antialiased rect edges could leave a faint seam,
+    /// so they take this path only when every edge lands on whole device
+    /// pixels (which layout rounding gives, outside fractional transforms).
+    fn draw_sharp_solid_border(
+        &self,
+        scene: &mut impl PaintScene,
+        border: &style::properties::style_structs::Border,
+        current_color: &style::color::AbsoluteColor,
+    ) -> bool {
+        let radii = &self.frame.border_radii;
+        let sharp = |r: Vec2| r.x <= 0.0 || r.y <= 0.0;
+        if !(sharp(radii.top_left)
+            && sharp(radii.top_right)
+            && sharp(radii.bottom_right)
+            && sharp(radii.bottom_left))
+        {
+            return false;
+        }
+
+        let bw = self.frame.border_width;
+        let edges = [
+            (bw.y0, border.border_top_style, &border.border_top_color),
+            (bw.x1, border.border_right_style, &border.border_right_color),
+            (
+                bw.y1,
+                border.border_bottom_style,
+                &border.border_bottom_color,
+            ),
+            (bw.x0, border.border_left_style, &border.border_left_color),
+        ];
+        let mut color = None;
+        let mut visible = 0;
+        for (width, edge_style, edge_color) in edges {
+            if width <= 0.0 {
+                continue;
+            }
+            if edge_style != BorderStyle::Solid {
+                return false;
+            }
+            let edge_color = edge_color
+                .resolve_to_absolute(current_color)
+                .as_srgb_color();
+            if edge_color.components[3] <= 0.0 || color.is_some_and(|c| c != edge_color) {
+                return false;
+            }
+            color = Some(edge_color);
+            visible += 1;
+        }
+        let Some(color) = color else {
+            return false;
+        };
+
+        let bb = self.frame.border_box;
+        let pb = self.frame.padding_box();
+        if visible > 1 {
+            let [a, b, c, d, _, _] = self.transform.as_coeffs();
+            let whole = |p: Point| {
+                let p = self.transform * p;
+                (p.x - p.x.round()).abs() < 1e-3 && (p.y - p.y.round()).abs() < 1e-3
+            };
+            let axis_aligned = b == 0.0 && c == 0.0 && a > 0.0 && d > 0.0;
+            if !(axis_aligned
+                && [
+                    bb.origin(),
+                    Point::new(bb.x1, bb.y1),
+                    pb.origin(),
+                    Point::new(pb.x1, pb.y1),
+                ]
+                .into_iter()
+                .all(whole))
+            {
+                return false;
+            }
+        }
+
+        let rects = [
+            (bw.y0 > 0.0).then(|| Rect::new(bb.x0, bb.y0, bb.x1, pb.y0)),
+            (bw.y1 > 0.0).then(|| Rect::new(bb.x0, pb.y1, bb.x1, bb.y1)),
+            (bw.x0 > 0.0).then(|| Rect::new(bb.x0, pb.y0, pb.x0, pb.y1)),
+            (bw.x1 > 0.0).then(|| Rect::new(pb.x1, pb.y0, bb.x1, pb.y1)),
+        ];
+        for rect in rects.into_iter().flatten() {
+            if rect.width() > 0.0 && rect.height() > 0.0 {
+                scene.fill(
+                    Fill::NonZero,
+                    self.transform,
+                    color,
+                    None,
+                    &rect,
+                    AntiAliasing::Enabled,
+                );
+            }
+        }
+        true
     }
 
     /// The border width (in device pixels) of a single edge.

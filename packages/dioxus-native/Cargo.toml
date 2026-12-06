@@ -71,6 +71,7 @@ embedded-devtools-frontend = ["devtools", "blitz-shell/embedded-devtools-fronten
 log-times = ["log-phase-times", "log-frame-times"]
 log-phase-times = ["blitz-dom/log-phase-times"]
 log-frame-times = [
+  "blitz-paint?/paint-times",
   "anyrender_vello_cpu?/log_frame_times",
   "anyrender_vello?/log_frame_times",
   "anyrender_vello_gpu?/log_frame_times",

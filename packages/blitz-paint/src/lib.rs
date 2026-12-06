@@ -15,6 +15,8 @@ mod select_overlay;
 mod sizing;
 mod text;
 mod text_decorations;
+#[cfg(feature = "paint-times")]
+mod timing;
 
 use std::collections::HashMap;
 
@@ -82,6 +84,13 @@ pub fn paint_scene(
         y_offset as f64,
         &resources,
     );
+    #[cfg(feature = "paint-times")]
+    {
+        let mut timed = timing::TimedScene::new(scene);
+        generator.paint_scene(&mut timed);
+        timed.report();
+    }
+    #[cfg(not(feature = "paint-times"))]
     generator.paint_scene(scene);
 
     // println!(
