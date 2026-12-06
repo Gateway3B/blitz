@@ -109,6 +109,13 @@ impl DioxusNativeWindowRenderer {
                 if let Some(limits) = options.limits {
                     inner_options = inner_options.limits(limits);
                 }
+                // The hybrid renderer rasterizes glyphs on the CPU. Without its glyph atlas it
+                // does that again for every glyph of every frame, which on a tablet was half
+                // of the time a frame took to build.
+                #[cfg(not(feature = "vello"))]
+                {
+                    inner_options = inner_options.glyph_caching(true);
+                }
                 let inner_renderer = InnerRenderer::with_options(inner_options);
             } else {
                 let inner_renderer = InnerRenderer::with_options(config);

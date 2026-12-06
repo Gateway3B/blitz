@@ -121,15 +121,18 @@ skrifa = { version = "0.49", default-features = false, features = [
 ] } # Should match parley and vello versions
 
 # AnyRender
-anyrender = "0.15.0"
-anyrender_serialize = "0.9.0"
-anyrender_skia = "0.13.0"
-anyrender_vello = "0.16.0"
-anyrender_vello_cpu = "0.19.0"
-anyrender_vello_gpu = "0.12.0"
-anyrender_svg = "0.16.0"
-wgpu_context = "0.11.0"
-anyrender_tiny_skia = "0.1.0"
+# The g3 fork of AnyRender (Gateway3B/anyrender, branch g3; see G3-PATCHES.md):
+# the released crates plus two fixes a phone's GPU needs. Every crate comes
+# from it so that they agree on each other's types.
+anyrender = { git = "https://github.com/Gateway3B/anyrender", rev = "e24d57671918d279b8ab69d6e5ded3c3849a4252" }
+anyrender_serialize = { git = "https://github.com/Gateway3B/anyrender", rev = "e24d57671918d279b8ab69d6e5ded3c3849a4252" }
+anyrender_skia = { git = "https://github.com/Gateway3B/anyrender", rev = "e24d57671918d279b8ab69d6e5ded3c3849a4252" }
+anyrender_vello = { git = "https://github.com/Gateway3B/anyrender", rev = "e24d57671918d279b8ab69d6e5ded3c3849a4252" }
+anyrender_vello_cpu = { git = "https://github.com/Gateway3B/anyrender", rev = "e24d57671918d279b8ab69d6e5ded3c3849a4252" }
+anyrender_vello_gpu = { git = "https://github.com/Gateway3B/anyrender", rev = "e24d57671918d279b8ab69d6e5ded3c3849a4252" }
+anyrender_svg = { git = "https://github.com/Gateway3B/anyrender", rev = "e24d57671918d279b8ab69d6e5ded3c3849a4252" }
+wgpu_context = { git = "https://github.com/Gateway3B/anyrender", rev = "e24d57671918d279b8ab69d6e5ded3c3849a4252" }
+anyrender_tiny_skia = { git = "https://github.com/Gateway3B/anyrender", rev = "e24d57671918d279b8ab69d6e5ded3c3849a4252" }
 
 # Linebender + Fontations + WGPU + SVG
 color = "0.3"

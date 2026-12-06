@@ -55,6 +55,8 @@ than the patch.
 | `g3: an image-formats feature, so raster images decode without usvg` | `image-formats` (PNG, JPEG, GIF, WebP), a default feature of `blitz-dom`, `dioxus-native-dom` and `dioxus-native`. | `blitz-dom` enables no formats in `image`; they came from `anyrender_svg` by feature unification, so a build with `svg-native` alone decoded no raster image. Found when g3-ui's `Img` reported every image as failed. | PR to Blitz. |
 | `g3: a visible event for elements coming into and going out of view, as onvisible in Dioxus Native` | `BaseDocument::observe_visibility` / `unobserve_visibility` and a `visible` event: what an `IntersectionObserver` with default options reports (viewport root, no margin, threshold 0). Checked at the end of every `resolve`; the target is clipped by each box on its containing-block chain whose `overflow` is not `visible`, then by the viewport. `dioxus-native-dom` observes an element while it has an `onvisible` listener and converts the event to `VisibleData`. | Infinite scroll and lazy content; `onvisible` never fired. | PR to Blitz. Not handled: `clip-path`, `contain: paint`, sub-document frames, rotation is conservative. |
 | `g3: a frame with no damage does no box construction and no rounding` | `resolve` skips `resolve_layout_children` when damage propagation finds none, and `round_layout` when the layout pass answered every box from its cache (`LayoutPassState::computed`). | Both walked the whole tree on every frame. On a 300-row list a scrolled frame cost 10.6ms of engine work on a Galaxy Tab A and now costs 3.7ms; an idle resolve went from 156us to 6us on a desktop. Found by g3-ui's frame timer. | PR to Blitz. |
+| `g3: on a phone a pointer of unknown source is a finger` | On Android and iOS `PointerSource::Unknown`, `ButtonSource::Unknown` and `PointerKind::Unknown` are a finger rather than a mouse. | Android gives no tool type to the touchscreen events `adb shell input`, UI Automator and accessibility services inject (up to Android 11). As a mouse, a swipe selected text instead of scrolling: nothing automated could scroll, and the first on-screen measurements were of a list that never moved. | PR to Blitz; better still, winit's Android backend could use the event's source. |
+| `g3: the renderer crates from the AnyRender fork, with glyph caching` | Every AnyRender crate is a git dependency on the fork below, and Dioxus Native turns on the hybrid renderer's glyph atlas. | The fork's two fixes are what a phone's GPU needs, and without the atlas every glyph of every frame was rasterized again on the CPU (half of a frame's build time on a Galaxy Tab A). An app with its own `anyrender` dependency has to take it from the fork too. | Goes away as the fork's changes are released; the glyph caching default is a PR to Blitz. |
 
 ## Stylo
 
@@ -87,3 +89,14 @@ Stylo `v0.25.0` plus:
 | --- | --- | --- | --- |
 | `Round font metrics to unscaled pixels when quantizing` | A font's ascent, descent and line gap are rounded to whole unscaled (CSS) pixels rather than device pixels. Positions are still rounded to device pixels. | Blink and WebKit do this, so `line-height: normal` gives the same layout at every scale factor. At 2x, 37 of 100 g3-ui gallery pages matched Chrome before and 74 after. | PR to `linebender/parley`. |
 | `Use the published parlance crate` | The workspace's `parlance` dependency has no `path`. | As a git dependency the fork brought a second copy of `parlance`, whose types did not match the ones Stylo uses. | Fork only. |
+
+## AnyRender
+
+[Gateway3B/anyrender](https://github.com/Gateway3B/anyrender) branch `g3` is
+the commit the released crates were published from (`5d59eae`: `anyrender`
+0.15.1, `anyrender_vello_gpu` 0.12.1, `wgpu_context` 0.11.0) plus:
+
+| Commit | What | Why | Upstream plan |
+| --- | --- | --- | --- |
+| `wgpu_context: never ask for more than the adapter has` | The default limits are lowered to the adapter's own where those are worse. | Requesting more than the GPU has fails outright: on a Mali-G71 (4 color attachments, the default asks for 8) the app panicked before its first frame. | PR to `DioxusLabs/anyrender`. |
+| `vello_gpu: do not wait for the GPU after presenting a frame` | The hybrid renderer polls the device after presenting instead of blocking until it is idle. | That wait was 50 to 70ms a frame on a Galaxy Tab A whatever was drawn: 9 frames a second. The swapchain already paces presentation. | PR to `DioxusLabs/anyrender`. Check on desktop that nothing relied on the wait. |
