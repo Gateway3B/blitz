@@ -22,8 +22,15 @@
 // of display refreshes that got no new frame while the app was drawing
 // ("missed"), and how long the longest and the 95th-percentile frame stayed
 // on screen. A smooth 60 Hz animation shows 60 fps, 0% missed and 16.7 ms.
+// `moved` is whether the screen looked different after the run than before
+// it: frames can be drawn without anything moving (a pressed state, say),
+// and a gesture that did nothing is not a measurement of it.
+//
+// Up to Android 11 `input swipe` sends touchscreen events with no tool type.
+// An app must treat those as touches for a swipe to scroll (Blitz does).
 
 import { execFileSync, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -54,6 +61,11 @@ const adbArgs = (rest) => (options.serial ? ["-s", options.serial, ...rest] : re
 const adb = (...rest) =>
     execFileSync("adb", adbArgs(rest), { encoding: "utf8", maxBuffer: 64 << 20, env: { ...process.env, MSYS_NO_PATHCONV: "1" } });
 const shell = (command) => adb("shell", command);
+// What is on the screen now, as a digest of a screenshot.
+const screen = () =>
+    createHash("sha1")
+        .update(execFileSync("adb", adbArgs(["exec-out", "screencap", "-p"]), { maxBuffer: 64 << 20 }))
+        .digest("hex");
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // The compositor's layers that belong to the app. The one that gets frames
@@ -147,6 +159,7 @@ function analyse(shown, period) {
 }
 
 async function record(run, layer, index) {
+    const before = screen();
     shell(`dumpsys SurfaceFlinger --latency-clear '${layer}'`);
     let video;
     if (options.video) {
@@ -187,7 +200,7 @@ async function record(run, layer, index) {
             console.error(`no video for ${run.name}: ${error.message.split("\n")[0]}`);
         }
     }
-    return { period, ...analyse(shown, period) };
+    return { period, moved: screen() !== before, ...analyse(shown, period) };
 }
 
 const found = layers();
@@ -205,7 +218,7 @@ const android = shell("getprop ro.build.version.release").trim();
 const hz = 1e9 / (latency(layer).period || 16666667);
 console.log(`${device}, Android ${android}, ${hz.toFixed(0)} Hz. Layer: ${layer}`);
 console.log(
-    ["run".padEnd(28), "frames", "   fps", "missed", "median", "   p95", "longest"].join("  "),
+    ["run".padEnd(28), "moved", "frames", "   fps", "missed", "median", "   p95", "longest"].join("  "),
 );
 
 const results = [];
@@ -218,6 +231,7 @@ for (const text of options.runs) {
         console.log(
             [
                 run.name.padEnd(28),
+                (result.moved ? "yes" : "NO").padStart(5),
                 String(result.frames).padStart(6),
                 result.fps.toFixed(1).padStart(6),
                 `${(result.missedShare * 100).toFixed(0)}%`.padStart(6),
