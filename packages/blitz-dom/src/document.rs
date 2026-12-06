@@ -1862,6 +1862,7 @@ impl BaseDocument {
             self.snapshot_node_state_only(node_id);
         }
         cb(&mut self.nodes[node_id]);
+        self.restyle_siblings_for_nth_of_state(node_id, state);
     }
 
     // Takes (x, y) co-ordinates (relative to the )

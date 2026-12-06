@@ -3,6 +3,7 @@
 
 mod device;
 mod dom;
+mod nth_of;
 mod prefs;
 mod presentational_hints;
 mod relative_selector;

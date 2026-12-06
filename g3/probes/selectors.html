@@ -1,0 +1,92 @@
+<!doctype html>
+<!-- G3 selector probes: :has() and :nth-child(An+B of S), in the shapes g3-ui uses.
+     Same format as css-features.html: each row is 20px tall with a 20x16 swatch
+     at x=0 that is RED by default and GREEN only when the selector under test
+     matches exactly as a browser matches it. Helper elements are display:none so
+     they never move the swatch. Read with tools/probe-report.mjs.
+     These are static: restyling after a DOM change is covered by
+     tests/blitz-tests (has_selector_invalidation.rs, nth_child_of.rs) and WPT. -->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; background: #fff; font: 12px/20px sans-serif; color: #000; }
+  .row { height: 20px; display: flex; align-items: center; }
+  .s { width: 20px; height: 16px; flex: none; margin-right: 6px; background: red; }
+  .ok { background: green; }
+  .h { display: none; }
+
+  /* :has() */
+  #has-desc:has(.t) .s { background: green; }
+  #has-child:has(> .t) .s { background: green; }
+  /* .t is a grandchild here: `> .t` must not match it, the descendant form must. */
+  #has-child-strict:has(.t):not(:has(> .t)) .s { background: green; }
+  #has-next .s:has(+ .t) { background: green; }
+  #has-later .s:has(~ .t) { background: green; }
+  #has-not-next .s:not(:has(+ .divider)) { background: green; }
+  #has-not-next-strict .s:has(+ .divider) { background: green; }
+  #has-not-next-strict .s:not(:has(+ .divider)) { background: red; }
+  #has-attr:has([data-state="open"]) .s { background: green; }
+  #has-attr-strict:has([data-state]) .s { background: green; }
+  #has-attr-strict:has([data-state="open"]) .s { background: red; }
+  #has-list:has(.nope, .t) .s { background: green; }
+  #has-shell:has(> .sheet:is(.push, .reveal).open) > :not(:where(.sheet, .backdrop)) { background: green; }
+  html:has(#has-root) #has-root .s { background: green; }
+  #has-body .s { background: red; }
+  body:has(.t):not(:has(.never)) #has-body .s { background: green; }
+  #has-then-attr:has(.t)[data-x="1"] .s { background: green; }
+  #has-pseudo .s:has(+ .t)::after { content: ""; display: block; width: 20px; height: 16px; background: green; }
+  #has-count:has(> :nth-child(3):last-child) .s { background: green; }
+  #has-count-strict:has(> :nth-child(4):last-child) .s { background: red !important; }
+  #has-count-strict:has(> :nth-child(3):last-child) .s { background: green; }
+  #has-checked:has(input:checked) .s { background: green; }
+  #has-unchecked:has(input):not(:has(input:checked)) .s { background: green; }
+  #has-specificity .s:has(+ #has-specificity-t) { background: green; }
+  #has-specificity .s.s.s { background: red; }
+  #has-nested-not:has(.box):not(:has(.box:not(.on))) .s { background: green; }
+
+  /* :nth-child(An+B of S) */
+  #nth-of > :nth-child(2 of .k) { background: green; }
+  #nth-of-strict > .s:nth-child(3 of .k) { background: red; }
+  #nth-of-strict > .s:nth-child(2 of .k):nth-child(3) { background: green; }
+  #nth-last-of > :nth-last-child(1 of .k) { background: green; }
+  #nth-of-not > :nth-child(1 of :not(.h)) { background: green; }
+  #nth-of-list > :nth-child(2 of .a, .b) { background: green; }
+  #nth-of-even > :nth-child(even of .k) { background: green; }
+  #nth-of-in-not > .s:not(:nth-child(1 of .k)) { background: green; }
+  #nth-of-in-has:has(> :nth-child(2 of .k)) .s { background: green; }
+</style>
+</head>
+<body>
+<div class="row" id="baseline"><div class="s ok"></div>baseline (must be green)</div>
+<div class="row" id="has-desc"><div class="s"></div><span class="h"><span class="t"></span></span>:has(.t) descendant</div>
+<div class="row" id="has-child"><div class="s"></div><span class="h t"></span>:has(&gt; .t) child</div>
+<div class="row" id="has-child-strict"><div class="s"></div><span class="h"><span class="t"></span></span>:has(&gt; .t) does not match a grandchild</div>
+<div class="row" id="has-next"><div class="s"></div><span class="h t"></span>:has(+ .t) next sibling</div>
+<div class="row" id="has-later"><div class="s"></div><span class="h"></span><span class="h t"></span>:has(~ .t) later sibling</div>
+<div class="row" id="has-not-next"><div class="s"></div><span class="h"></span>:not(:has(+ .divider)) without a divider</div>
+<div class="row" id="has-not-next-strict"><div class="s"></div><span class="h divider"></span>:not(:has(+ .divider)) with a divider</div>
+<div class="row" id="has-attr"><div class="s"></div><span class="h" data-state="open"></span>:has([data-state="open"])</div>
+<div class="row" id="has-attr-strict"><div class="s"></div><span class="h" data-state="closed"></span>:has([data-state="open"]) with another value</div>
+<div class="row" id="has-list"><div class="s"></div><span class="h t"></span>:has(.nope, .t) selector list</div>
+<div class="row" id="has-shell"><div class="s"></div><span class="h sheet reveal open"></span>:has(&gt; .sheet:is(.push, .reveal).open) &gt; :not(:where(...))</div>
+<div class="row" id="has-root"><div class="s"></div>html:has(#id)</div>
+<div class="row" id="has-body"><div class="s"></div>body:has(.t):not(:has(.never))</div>
+<div class="row" id="has-then-attr" data-x="1"><div class="s"></div><span class="h t"></span>:has(.t)[data-x] compound after :has()</div>
+<div class="row" id="has-pseudo"><div class="s"></div><span class="h t"></span>:has(+ .t)::after</div>
+<div class="row" id="has-count"><div class="s"></div><span class="h"></span><span class="h"></span>:has(&gt; :nth-child(3):last-child)</div>
+<div class="row" id="has-count-strict"><div class="s"></div><span class="h"></span><span class="h"></span>:has(&gt; :nth-child(4):last-child) with three children</div>
+<div class="row" id="has-checked"><div class="s"></div><input class="h" type="checkbox" checked>:has(input:checked)</div>
+<div class="row" id="has-unchecked"><div class="s"></div><input class="h" type="checkbox">:has(input):not(:has(input:checked))</div>
+<div class="row" id="has-specificity"><div class="s"></div><span class="h" id="has-specificity-t"></span>:has() takes its argument's specificity</div>
+<div class="row" id="has-nested-not"><div class="s"></div><span class="h box on"></span><span class="h box on"></span>:has(.box):not(:has(.box:not(.on)))</div>
+<div class="row" id="nth-of"><span class="h"></span><span class="h k"></span><div class="s k"></div>:nth-child(2 of .k)</div>
+<div class="row" id="nth-of-strict"><span class="h"></span><span class="h k"></span><div class="s k"></div>:nth-child(2 of .k) counts only .k</div>
+<div class="row" id="nth-last-of"><div class="s k"></div><span class="h"></span><span class="h"></span>:nth-last-child(1 of .k)</div>
+<div class="row" id="nth-of-not"><span class="h"></span><span class="h"></span><div class="s"></div>:nth-child(1 of :not(.h))</div>
+<div class="row" id="nth-of-list"><span class="h a"></span><span class="h"></span><div class="s b"></div>:nth-child(2 of .a, .b)</div>
+<div class="row" id="nth-of-even"><span class="h k"></span><span class="h"></span><div class="s k"></div><span class="h k"></span>:nth-child(even of .k)</div>
+<div class="row" id="nth-of-in-not"><span class="h k"></span><div class="s k"></div>:not(:nth-child(1 of .k))</div>
+<div class="row" id="nth-of-in-has"><div class="s"></div><span class="h k"></span><span class="h"></span><span class="h k"></span>:has(&gt; :nth-child(2 of .k))</div>
+</body>
+</html>

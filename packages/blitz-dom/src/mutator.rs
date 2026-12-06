@@ -318,6 +318,8 @@ impl DocumentMutator<'_> {
         if node_is_in_document {
             self.doc
                 .invalidate_relative_selectors_for_attribute(node_id, &name, Some(value));
+            self.doc
+                .restyle_siblings_for_nth_of_attribute(node_id, &name, Some(value));
             self.doc.snapshot_node(node_id, &name.local);
 
             self.restyle_for_attribute_change(node_id, &name.local);
@@ -461,6 +463,8 @@ impl DocumentMutator<'_> {
         if node_is_in_document {
             self.doc
                 .invalidate_relative_selectors_for_attribute(node_id, &name, None);
+            self.doc
+                .restyle_siblings_for_nth_of_attribute(node_id, &name, None);
             self.doc.snapshot_node(node_id, &name.local);
 
             self.restyle_for_attribute_change(node_id, &name.local);
