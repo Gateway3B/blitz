@@ -77,51 +77,15 @@ impl BaseDocument {
         true
     }
 
-    /// The bounds of the select's border box in viewport coordinates, which the list is
-    /// anchored to. `get_client_bounding_rect` gives the box where layout and scrolling put
-    /// it; the transform of the select and of each of its containing blocks is then applied
-    /// about that element's own origin, innermost first.
+    /// The bounds of the select's border box in viewport coordinates, as painted (with its
+    /// own and its ancestors' transforms), which the list is anchored to.
     fn select_anchor(&self, id: NodeId) -> BoundingRect {
-        let Some(rect) = self.get_client_bounding_rect(id) else {
-            return BoundingRect {
-                x: 0.0,
-                y: 0.0,
-                width: 0.0,
-                height: 0.0,
-            };
-        };
-        let scale = self.viewport.scale_f64();
-        let mut matrix = kurbo::Affine::IDENTITY;
-        let mut current = Some(id);
-        while let Some(node_id) = current {
-            let node = &self.nodes[node_id];
-            // A node's transform is kept in device pixels, about the origin of its content.
-            if let Some(transform) = node.transform().as_deref() {
-                if let Some(origin) = self.get_client_bounding_rect(node_id) {
-                    let scroll = node.scroll_offset();
-                    let origin = (origin.x - scroll.x, origin.y - scroll.y);
-                    matrix = kurbo::Affine::translate(origin)
-                        * kurbo::Affine::scale(1.0 / scale)
-                        * *transform
-                        * kurbo::Affine::scale(scale)
-                        * kurbo::Affine::translate((-origin.0, -origin.1))
-                        * matrix;
-                }
-            }
-            current = node.containing_block();
-        }
-        let rect = matrix.transform_rect_bbox(kurbo::Rect::new(
-            rect.x,
-            rect.y,
-            rect.x + rect.width,
-            rect.y + rect.height,
-        ));
-        BoundingRect {
-            x: rect.x0,
-            y: rect.y0,
-            width: rect.width(),
-            height: rect.height(),
-        }
+        self.get_client_bounding_rect(id).unwrap_or(BoundingRect {
+            x: 0.0,
+            y: 0.0,
+            width: 0.0,
+            height: 0.0,
+        })
     }
 
     pub fn select_overlay(&mut self) -> Option<SelectOverlay> {
