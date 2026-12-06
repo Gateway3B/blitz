@@ -59,3 +59,22 @@ fn text_input_in_flex_item_adds_no_descent() {
     );
     assert_eq!(height(&doc, "#item"), 44.0);
 }
+
+/// A flex container takes its baseline from its first item, synthesized from that
+/// item's bottom border edge if it has none (css-flexbox 8.5); it does not skip
+/// ahead to a later item that has one.
+#[test]
+fn inline_flex_starting_with_an_icon_sits_on_the_icons_bottom_edge() {
+    let doc = layout_doc(
+        r#"<!doctype html><style>html,body{margin:0;font:15px/1.3 serif}
+        .b{display:inline-flex;align-items:center;gap:4px}
+        .i{display:inline-flex;flex:none;width:14px;height:14px}</style>
+        <div id="icon-first"><span class="b"><span class="i"></span><span>Date</span></span></div>
+        <div id="text-first"><span class="b"><span>Date</span><span class="i"></span></span></div>"#,
+    );
+    // Text first: the button's baseline is its text's. Icon first: the icon is centred
+    // in the button, so its bottom edge is lower than the text's baseline and the
+    // button is pushed up in its line, which grows.
+    let (icon_first, text_first) = (height(&doc, "#icon-first"), height(&doc, "#text-first"));
+    assert!(icon_first > text_first + 1.0, "{icon_first} vs {text_first}");
+}
