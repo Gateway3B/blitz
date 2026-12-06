@@ -174,6 +174,12 @@ impl NodeHandle {
         self.doc.borrow_mut()
     }
 
+    /// Returns `None` if the document is currently borrowed. Use this from effects and
+    /// background tasks, which can run while the renderer is using the document.
+    pub fn try_doc_mut(&self) -> Option<RefMut<'_, BaseDocument>> {
+        self.doc.try_borrow_mut().ok()
+    }
+
     pub fn node(&self) -> Ref<'_, Node> {
         Ref::map(self.doc.borrow(), |doc| {
             doc.get_node(self.node_id)
