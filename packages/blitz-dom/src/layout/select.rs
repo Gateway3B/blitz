@@ -111,10 +111,7 @@ impl LayoutPassState<'_> {
             .filter(|_| !style.contain().suppresses_baseline())
         {
             let baseline = pb.top + block_offset + line.metrics().baseline / scale;
-            output.baselines = taffy::Baselines {
-                first: Some(baseline),
-                last: Some(baseline),
-            };
+            output.baselines = taffy::Baselines::new(Some(baseline), Some(baseline));
         }
         (output, block_offset)
     }
