@@ -713,10 +713,25 @@ impl<'a> TElement for BlitzNode<'a> {
 
     fn query_container_size(
         &self,
-        _display: &style::values::specified::Display,
+        display: &style::values::specified::Display,
     ) -> euclid::default::Size2D<Option<app_units::Au>> {
-        // FIXME: Implement container queries. For now this effectively disables them without panicking.
-        Default::default()
+        // The size the last layout gave this element, as recorded by
+        // `restyle_for_container_query_sizes`. Unknown until then, and for
+        // elements that generate no box. Stylo decides which axes apply from
+        // `container-type`.
+        if display.is_none() || display.is_contents() {
+            return Default::default();
+        }
+        let size = self
+            .element_data()
+            .and_then(|data| data.container_query_size.get());
+        match size {
+            Some((width, height)) => euclid::default::Size2D::new(
+                Some(app_units::Au::from_f32_px(width)),
+                Some(app_units::Au::from_f32_px(height)),
+            ),
+            None => Default::default(),
+        }
     }
 
     fn each_custom_state<F>(&self, _callback: F)

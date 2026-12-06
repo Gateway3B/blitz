@@ -333,3 +333,17 @@ wgpu_context = { workspace = true }
 # [patch."https://github.com/linebender/parley"]
 # parley = { path = "../parley/parley" }
 # fontique = { path = "../parley/fontique" }
+
+# g3: Stylo with `@container` parsing in Servo mode (see G3-PATCHES.md).
+[patch.crates-io]
+stylo = { git = "https://github.com/Gateway3B/stylo", rev = "402ab2a33efde0aa13af04e77445530329fe9ed4" }
+stylo_traits = { git = "https://github.com/Gateway3B/stylo", rev = "402ab2a33efde0aa13af04e77445530329fe9ed4" }
+stylo_atoms = { git = "https://github.com/Gateway3B/stylo", rev = "402ab2a33efde0aa13af04e77445530329fe9ed4" }
+stylo_dom = { git = "https://github.com/Gateway3B/stylo", rev = "402ab2a33efde0aa13af04e77445530329fe9ed4" }
+stylo_derive = { git = "https://github.com/Gateway3B/stylo", rev = "402ab2a33efde0aa13af04e77445530329fe9ed4" }
+stylo_static_prefs = { git = "https://github.com/Gateway3B/stylo", rev = "402ab2a33efde0aa13af04e77445530329fe9ed4" }
+stylo_malloc_size_of = { git = "https://github.com/Gateway3B/stylo", rev = "402ab2a33efde0aa13af04e77445530329fe9ed4" }
+selectors = { git = "https://github.com/Gateway3B/stylo", rev = "402ab2a33efde0aa13af04e77445530329fe9ed4" }
+servo_arc = { git = "https://github.com/Gateway3B/stylo", rev = "402ab2a33efde0aa13af04e77445530329fe9ed4" }
+to_shmem = { git = "https://github.com/Gateway3B/stylo", rev = "402ab2a33efde0aa13af04e77445530329fe9ed4" }
+to_shmem_derive = { git = "https://github.com/Gateway3B/stylo", rev = "402ab2a33efde0aa13af04e77445530329fe9ed4" }

@@ -120,6 +120,9 @@ pub struct ElementData {
     /// element (or its pseudo-elements). Lets Stylo skip the animation lookups
     /// for elements that have never animated.
     pub may_have_animations: AtomicBool,
+    /// The content-box size this element offers to container size queries,
+    /// as of the layout the current styles were computed against.
+    pub container_query_size: crate::container_queries::ContainerQuerySize,
 
     // Pseudo element nodes
     pub before: Option<NodeId>,
@@ -342,6 +345,7 @@ impl Clone for ElementData {
             dirty_descendants: AtomicBool::new(true),
             damaged_descendants: AtomicBool::new(true),
             may_have_animations: AtomicBool::new(false),
+            container_query_size: Default::default(),
             before: None,
             after: None,
             detailed_layout_info: taffy::DetailedLayoutInfo::None,
@@ -457,6 +461,7 @@ impl ElementData {
             dirty_descendants: AtomicBool::new(true),
             damaged_descendants: AtomicBool::new(true),
             may_have_animations: AtomicBool::new(false),
+            container_query_size: Default::default(),
             before: None,
             after: None,
             detailed_layout_info: taffy::DetailedLayoutInfo::None,
