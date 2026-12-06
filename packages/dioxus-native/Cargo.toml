@@ -10,7 +10,7 @@ homepage = "https://dioxuslabs.com/learn/0.7/getting_started"
 keywords = ["dom", "ui", "gui", "react"]
 
 [features]
-default = ["accessibility", "hot-reload", "net", "html", "svg", "system-fonts", "file-dialog", "vello-gpu", "woff", "text-transform-icu", "apple-font-embolden", "image-formats"]
+default = ["accessibility", "hot-reload", "net", "html", "svg", "system-fonts", "file-dialog", "vello-gpu", "woff", "text-transform-icu", "apple-font-embolden", "image-formats", "runtime"]
 prelude = ["dep:dioxus-vdom-macro", "dep:dioxus-hooks", "dep:dioxus-stores", "dep:manganis", "dioxus-vdom/manganis_08"]
 
 # DOM features
@@ -54,7 +54,12 @@ scrollbars = ["blitz-paint/scrollbars"]
 # Other features
 # No-op on wasm32 (blitz_net::Provider needs tokio's threaded runtime); launch_cfg
 # falls back to the in-process DioxusNativeNetProvider there.
-net = ["dep:tokio", "dep:blitz-net"]
+net = ["runtime", "dep:blitz-net"]
+# A Tokio runtime, entered for as long as the app runs, so that timers and
+# tasks in components (`dioxus_timers::sleep`, `tokio::spawn`) have one. It was
+# part of `net`: an app built without networking panicked at its first timer.
+# No-op on wasm32.
+runtime = ["dep:tokio"]
 html = ["dep:blitz-html"]
 
 # Dev
@@ -128,7 +133,7 @@ slotmap = { workspace = true }
 anyrender_vello_gpu = { workspace = true, optional = true, features = ["webgl"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-tokio = { workspace = true, features = ["rt-multi-thread"], optional = true }
+tokio = { workspace = true, features = ["rt-multi-thread", "time"], optional = true }
 
 [target.'cfg(target_os = "android")'.dependencies]
 android-activity = { version = "0.6", default-features = false }

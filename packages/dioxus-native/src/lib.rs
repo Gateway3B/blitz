@@ -158,13 +158,13 @@ pub fn launch_cfg_with_props<P: Clone + 'static, M: 'static>(
     let (proxy, event_queue) = BlitzShellProxy::new(winit_proxy);
 
     // Turn on the runtime and enter it
-    #[cfg(feature = "net")]
+    #[cfg(feature = "runtime")]
     #[cfg(not(target_arch = "wasm32"))]
     let rt = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
         .unwrap();
-    #[cfg(feature = "net")]
+    #[cfg(feature = "runtime")]
     #[cfg(not(target_arch = "wasm32"))]
     let _guard = rt.enter();
 
