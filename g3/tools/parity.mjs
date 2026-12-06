@@ -5,6 +5,7 @@
 //   node g3/tools/parity.mjs <pages-dir> --out <out-dir>
 //        [--width 390] [--height 844] [--scale 2] [--filter text]
 //        [--chrome path/to/chrome] [--blitz path/to/g3_render] [--fresh] [--sheets]
+//        [--blitz-dir dir-of-pngs-and-rects] [--root "#id" | ".class"]
 //
 // Writes <out>/chrome/*.png, <out>/blitz/*.png, <out>/diff/*.png,
 // <out>/report.json and <out>/report.html (worst pages first); --sheets also
@@ -65,8 +66,12 @@ const pages = fs
   .map((name) => ({ name: name.slice(0, -5), file: path.join(pagesDir, name) }));
 if (!pages.length) throw new Error(`No .html pages in ${pagesDir}`);
 for (const dir of ["chrome", "blitz", "diff", "sheet"]) fs.mkdirSync(path.join(outDir, dir), { recursive: true });
-const png = (dir, page) => path.join(outDir, dir, `${page.name}.png`);
-const rectsFile = (dir, page) => path.join(outDir, dir, `${page.name}.rects.json`);
+// --blitz-dir: PNGs and rects rendered elsewhere (an app's own headless
+// renderer) instead of g3_render's.
+const blitzDir = option("--blitz-dir") && path.resolve(option("--blitz-dir"));
+const dirOf = (dir) => (dir === "blitz" && blitzDir ? blitzDir : path.join(outDir, dir));
+const png = (dir, page) => path.join(dirOf(dir), `${page.name}.png`);
+const rectsFile = (dir, page) => path.join(dirOf(dir), `${page.name}.rects.json`);
 // The same rows as `g3_render --rects`: [depth, tag, id, class, x, y, width, height, font-size].
 const RECTS = `JSON.stringify([...document.querySelectorAll("*")].map((e) => {
   let depth = 0;
@@ -139,7 +144,7 @@ if (chromePages.length) {
 }
 
 // Blitz, all stale pages in one process.
-const blitzPages = pages.filter((page) => stale(png("blitz", page), page.file));
+const blitzPages = blitzDir ? [] : pages.filter((page) => stale(png("blitz", page), page.file));
 const failures = {};
 for (let i = 0; i < blitzPages.length; i += 40) {
   const batch = blitzPages.slice(i, i + 40);
@@ -228,10 +233,21 @@ for (const page of pages) {
 // a consequence, not a cause).
 const causes = new Map();
 const TOLERANCE = 0.75;
+// --root "#id" or ".class": compare only that element's subtree, for pages
+// whose markup around it differs (a static page against a mounted app).
+const root = option("--root");
+function subtree(rows) {
+  if (!root) return rows;
+  const start = rows.findIndex((row) => (root[0] === "#" ? row[2] === root.slice(1) : row[3].split(/\s+/).includes(root.slice(1))));
+  if (start < 0) return [];
+  let end = start + 1;
+  while (end < rows.length && rows[end][0] > rows[start][0]) end++;
+  return rows.slice(start, end).map((row) => [row[0] - rows[start][0], ...row.slice(1)]);
+}
 for (const result of results) {
   const page = pages.find((p) => p.name === result.name);
   if (!fs.existsSync(rectsFile("chrome", page)) || !fs.existsSync(rectsFile("blitz", page))) continue;
-  const a = JSON.parse(fs.readFileSync(rectsFile("chrome", page), "utf8")), b = JSON.parse(fs.readFileSync(rectsFile("blitz", page), "utf8"));
+  const a = subtree(JSON.parse(fs.readFileSync(rectsFile("chrome", page), "utf8"))), b = subtree(JSON.parse(fs.readFileSync(rectsFile("blitz", page), "utf8")));
   if (a.length !== b.length || a.some((row, i) => row[1] !== b[i][1])) {
     result.boxes = `element trees differ (chrome ${a.length}, blitz ${b.length})`;
     continue;
