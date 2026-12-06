@@ -67,6 +67,7 @@ mod range;
 pub use range::{RangeLayout, RangePart, RangeValue};
 mod resolve;
 /// Animations that follow scrolling (`animation-timeline: scroll()` and `view()`).
+mod scroll_snap;
 mod scroll_timeline;
 /// Computation of resolved CSS property values (`getComputedStyle()`)
 mod resolved_style;
