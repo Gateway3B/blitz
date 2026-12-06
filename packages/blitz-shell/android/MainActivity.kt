@@ -50,6 +50,13 @@ class MainActivity : NativeActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         drawEdgeToEdge()
+        // No text field has focus when the page starts, so no keyboard either, whatever
+        // the window had before.
+        window.setSoftInputMode(
+            WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or
+                (window.attributes.softInputMode and
+                    WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST)
+        )
         keyboardInput = KeyboardInput(this)
         addContentView(keyboardInput, ViewGroup.LayoutParams(1, 1))
         window.decorView.setOnApplyWindowInsetsListener { view, insets ->
