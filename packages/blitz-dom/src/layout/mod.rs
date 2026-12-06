@@ -412,7 +412,7 @@ impl LayoutPassState<'_> {
                             );
                             return output;
                         }
-                        "text" | "password" | "email" | "tel" | "url" | "search" => {
+                        "text" | "password" | "email" | "number" | "tel" | "url" | "search" => {
                             let text_metrics = element_data
                                 .text_input_data()
                                 .and_then(|input| input.first_baseline_and_height());

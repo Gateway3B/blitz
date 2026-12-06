@@ -76,3 +76,22 @@ fn other_types_are_matched_in_any_case() {
     let checkbox = harness.layout_rect("#checkbox");
     assert!(harness.layout_rect("#after").x < checkbox.x + checkbox.width + 20.0);
 }
+
+#[test]
+fn number_input_is_sized_like_a_text_input() {
+    let harness = page(
+        r#"<div style="display:flex; align-items:baseline">
+               <input id=text type=text value=12><input id=number type=number value=12>
+           </div>
+           <input id=block type=number style="display:block; border:0; padding:0">"#,
+    );
+    assert_eq!(shown(&harness, "#number").as_deref(), Some("12"));
+    let text = harness.layout_rect("#text");
+    let number = harness.layout_rect("#number");
+    assert!(text.height > 0.0);
+    assert_eq!((number.width, number.height), (text.width, text.height));
+    // Both sit on the same baseline.
+    assert_eq!(number.y, text.y);
+    // Without a border or padding, the height is that of the line of text.
+    assert!(harness.layout_rect("#block").height > 10.0);
+}
