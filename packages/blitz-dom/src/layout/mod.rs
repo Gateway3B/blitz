@@ -406,10 +406,10 @@ impl LayoutPassState<'_> {
                             );
                             // A checkbox or radio sits with its bottom border edge on the
                             // baseline (its bottom margin hangs below), as in browsers.
-                            output.baselines = taffy::Baselines {
-                                first: Some(output.size.height),
-                                last: Some(output.size.height),
-                            };
+                            output.baselines = taffy::Baselines::new(
+                                Some(output.size.height),
+                                Some(output.size.height),
+                            );
                             return output;
                         }
                         None | Some("text" | "password" | "email" | "tel" | "url" | "search") => {
@@ -446,10 +446,8 @@ impl LayoutPassState<'_> {
                                     (output.size.height - inset.vertical_axis_sum()).max(0.0);
                                 let centering = ((content_height - text_height) / 2.0).max(0.0);
                                 let baseline = inset.top + centering + baseline;
-                                output.baselines = taffy::Baselines {
-                                    first: Some(baseline),
-                                    last: Some(baseline),
-                                };
+                                output.baselines =
+                                    taffy::Baselines::new(Some(baseline), Some(baseline));
                             }
                             return output;
                         }
