@@ -377,6 +377,9 @@ pub struct BaseDocument {
     /// The animation time of the last [`resolve`](Self::resolve), for
     /// [`flush_layout`](Self::flush_layout).
     pub(crate) last_animation_time: f64,
+    /// The scale the final layout was last rounded at (see `resolve_layout`), so that a pass
+    /// that changed no geometry can skip rounding only if the scale has not changed either.
+    pub(crate) rounded_at_scale: Option<f32>,
     /// Whether and what kind of scroll animation is currently in progress
     pub(crate) scroll_animation: ScrollAnimationState,
     /// Scrollers which have moved and are awaiting a `scrollend` event. Includes scrolls
@@ -671,6 +674,7 @@ impl BaseDocument {
             hovered_scrollbar: None,
             scrollbar_activity: HashMap::new(),
             last_animation_time: 0.0,
+            rounded_at_scale: None,
             scroll_animation: ScrollAnimationState::None,
             active_scroll_nodes: Vec::new(),
             pending_events: EventQueue::default(),
