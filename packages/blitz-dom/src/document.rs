@@ -2926,7 +2926,11 @@ impl BaseDocument {
         }
 
         let node = self.get_node(node_id)?;
-        let (pos, layout) = self.physical_unrounded_geometry(node_id);
+        let (mut pos, layout) = self.physical_unrounded_geometry(node_id);
+        // That position is where the node's *content* starts, which its own scroll offset
+        // moves. The box itself does not move when its content scrolls.
+        pos.x += node.scroll_offset().x as f32;
+        pos.y += node.scroll_offset().y as f32;
         let size = layout.size;
         let mut transform = kurbo::Affine::IDENTITY;
         let scale = self.viewport.scale() as f64;
@@ -2935,7 +2939,10 @@ impl BaseDocument {
             let node = &self.nodes[id];
             if let Some(local) = node.transform().as_deref() {
                 let (origin, _) = self.physical_unrounded_geometry(id);
-                let origin = kurbo::Vec2::new(origin.x as f64, origin.y as f64);
+                let origin = kurbo::Vec2::new(
+                    origin.x as f64 + node.scroll_offset().x,
+                    origin.y as f64 + node.scroll_offset().y,
+                );
                 let css_transform =
                     kurbo::Affine::scale(1.0 / scale) * *local * kurbo::Affine::scale(scale);
                 transform = kurbo::Affine::translate(origin)
