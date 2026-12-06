@@ -92,6 +92,10 @@ pub struct TruncatedLine {
     pub end: f32,
     /// The line's baseline — the block's, not a run's (`vertical-align`).
     pub baseline: f32,
+    /// The line ends with the marker even if its content fits the box: the
+    /// last line a `-webkit-line-clamp` box shows. The marker then follows the
+    /// content, which is cut only as far as needed to make room for it.
+    pub forced: bool,
 }
 
 /// Every candidate line of an inline context, the box width they are
@@ -158,32 +162,62 @@ fn line_bounds<B: Brush>(line: &Line<'_, B>, max_width: f32) -> (f32, f32) {
     )
 }
 
+/// Where a line's content ends on the inline-end side, hanging whitespace
+/// (which is at the inline-end of the line) excluded.
+fn content_end<B: Brush>(line: &Line<'_, B>, is_rtl: bool) -> f32 {
+    let metrics = line.metrics();
+    let left = metrics.inline_min_coord + metrics.offset;
+    if is_rtl {
+        left + metrics.hanging_advance
+    } else {
+        left + metrics.advance - metrics.hanging_advance
+    }
+}
+
 /// Post-layout: the lines whose content ends outside their line box (see
 /// [`line_bounds`], layout units) on the inline-end side.
 pub fn overflowing_lines<B: Brush>(layout: &Layout<B>, max_width: f32) -> Vec<TruncatedLine> {
     let is_rtl = layout.is_rtl();
     let mut lines = Vec::new();
     for (line_index, line) in layout.lines().enumerate() {
-        let metrics = line.metrics();
         let (min, max) = line_bounds(&line, max_width);
-        let left = metrics.inline_min_coord + metrics.offset;
-        // Hanging whitespace is at the inline-end of the line.
-        let (end, overflows) = if is_rtl {
-            let end = left + metrics.hanging_advance;
-            (end, end < min - OVERFLOW_SLACK)
+        let end = content_end(&line, is_rtl);
+        let overflows = if is_rtl {
+            end < min - OVERFLOW_SLACK
         } else {
-            let end = left + metrics.advance - metrics.hanging_advance;
-            (end, end > max + OVERFLOW_SLACK)
+            end > max + OVERFLOW_SLACK
         };
         if overflows && line.items().next().is_some() {
             lines.push(TruncatedLine {
                 line_index,
                 end,
-                baseline: metrics.baseline,
+                baseline: line.metrics().baseline,
+                forced: false,
             });
         }
     }
     lines
+}
+
+/// Post-layout: makes line `line_index` end with the marker whether or not it
+/// overflows (see [`TruncatedLine::forced`]), adding it to `lines` if needed.
+pub fn force_marker<B: Brush>(
+    layout: &Layout<B>,
+    lines: &mut Vec<TruncatedLine>,
+    line_index: usize,
+) {
+    if let Some(line) = lines.iter_mut().find(|l| l.line_index == line_index) {
+        line.forced = true;
+    } else if let Some(line) = layout.get(line_index)
+        && line.items().next().is_some()
+    {
+        lines.push(TruncatedLine {
+            line_index,
+            end: content_end(&line, layout.is_rtl()),
+            baseline: line.metrics().baseline,
+            forced: true,
+        });
+    }
 }
 
 /// Calls `visit(start, end)` for the atoms of the line that overlap the view
@@ -378,7 +412,7 @@ pub fn resolve<B: Brush>(
     let advance = overflow.marker.advance;
 
     if overflow.is_rtl {
-        if truncated.end >= visible_start - 0.5 {
+        if !truncated.forced && truncated.end >= visible_start - 0.5 {
             return None;
         }
         let limit = visible_start + advance;
@@ -395,7 +429,11 @@ pub fn resolve<B: Brush>(
             }
         });
         let first_in_view = first_in_view?;
-        let cut_x = first_fitting.map_or(first_in_view, |x| x.min(first_in_view));
+        let mut cut_x = first_fitting.map_or(first_in_view, |x| x.min(first_in_view));
+        if truncated.forced {
+            // The marker follows the content, not its hanging whitespace.
+            cut_x = cut_x.max(truncated.end);
+        }
         return Some(Cut {
             cut_x,
             marker_x: cut_x - advance,
@@ -403,7 +441,7 @@ pub fn resolve<B: Brush>(
         });
     }
 
-    if truncated.end <= visible_end + 0.5 {
+    if !truncated.forced && truncated.end <= visible_end + 0.5 {
         return None;
     }
     let limit = visible_end - advance;
@@ -420,7 +458,11 @@ pub fn resolve<B: Brush>(
         }
     });
     let first_in_view = first_in_view?;
-    let cut_x = last_fitting.map_or(first_in_view, |x| x.max(first_in_view));
+    let mut cut_x = last_fitting.map_or(first_in_view, |x| x.max(first_in_view));
+    if truncated.forced {
+        // The marker follows the content, not its hanging whitespace.
+        cut_x = cut_x.min(truncated.end);
+    }
     Some(Cut {
         cut_x,
         marker_x: cut_x,
