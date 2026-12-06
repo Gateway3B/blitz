@@ -210,7 +210,10 @@ pub(crate) fn handle_pointermove(
     let y = event.page_y();
     let buttons = event.buttons;
 
-    let mut changed = doc.set_pointer_hover_to(event.id, x, y);
+    // A finger that is scrolling the page hovers nothing new (the event driver has already hit
+    // tested to target this move).
+    let panning = matches!(doc.drag_mode, DragMode::Panning(_)) && event.id.is_finger();
+    let mut changed = !panning && doc.set_pointer_hover_to(event.id, x, y);
 
     // Check if we've moved enough to be considered a selection drag (2px threshold).
     // A captured pointer is being dragged by the application, so it doesn't select text.
