@@ -321,6 +321,12 @@ impl LayoutPassState<'_> {
             }
             NodeData::Element(element_data) | NodeData::AnonymousBlock(element_data) => {
                 // TODO: deduplicate with single-line text input
+                // The height of a line of the control's text: the editor's own line box, which
+                // unlike `resolved_line_height` knows the font's metrics for `line-height: normal`.
+                let editor_line_height = element_data
+                    .text_input_data()
+                    .and_then(|input| input.first_line_height())
+                    .or(resolved_line_height);
                 if *element_data.name.local == *"textarea" {
                     let rows = element_data
                         .attr(local_name!("rows"))
@@ -339,7 +345,7 @@ impl LayoutPassState<'_> {
                             width: cols
                                 .map(|cols| cols * font_size.unwrap_or(16.0) * 0.6)
                                 .unwrap_or(300.0),
-                            height: resolved_line_height.unwrap_or(16.0) * rows,
+                            height: editor_line_height.unwrap_or(16.0) * rows,
                         },
                     );
                     if inputs.run_mode == RunMode::PerformLayout {
@@ -376,8 +382,8 @@ impl LayoutPassState<'_> {
                         Some("hidden") => {
                             return taffy::LayoutOutput::HIDDEN;
                         }
-                        Some("checkbox") => {
-                            return compute_leaf_layout(
+                        Some("checkbox" | "radio") => {
+                            let mut output = compute_leaf_layout(
                                 inputs,
                                 &node.layout_style(),
                                 resolve_calc_value,
@@ -398,9 +404,19 @@ impl LayoutPassState<'_> {
                                     }
                                 },
                             );
+                            // A checkbox or radio sits with its bottom border edge on the
+                            // baseline (its bottom margin hangs below), as in browsers.
+                            output.baselines = taffy::Baselines {
+                                first: Some(output.size.height),
+                                last: Some(output.size.height),
+                            };
+                            return output;
                         }
                         None | Some("text" | "password" | "email" | "tel" | "url" | "search") => {
-                            return compute_leaf_layout(
+                            let text_metrics = element_data
+                                .text_input_data()
+                                .and_then(|input| input.first_baseline_and_height());
+                            let mut output = compute_leaf_layout(
                                 inputs,
                                 &node.layout_style(),
                                 resolve_calc_value,
@@ -410,9 +426,32 @@ impl LayoutPassState<'_> {
                                         AvailableSpace::MinContent => 0.0,
                                         AvailableSpace::MaxContent => 300.0,
                                     },
-                                    height: resolved_line_height.unwrap_or(16.0),
+                                    height: editor_line_height.unwrap_or(16.0),
                                 },
                             );
+                            // The baseline of a text input is that of its line of text, which is
+                            // centred in the content box. Without one, an inline-level input
+                            // would sit with its bottom edge on the line's baseline and the
+                            // line's descent would be added below it.
+                            if let Some((baseline, text_height)) = text_metrics {
+                                let style = node.layout_style();
+                                let inset = style
+                                    .padding()
+                                    .resolve_or_zero(inputs.parent_size.width, resolve_calc_value)
+                                    + style.border().resolve_or_zero(
+                                        inputs.parent_size.width,
+                                        resolve_calc_value,
+                                    );
+                                let content_height =
+                                    (output.size.height - inset.vertical_axis_sum()).max(0.0);
+                                let centering = ((content_height - text_height) / 2.0).max(0.0);
+                                let baseline = inset.top + centering + baseline;
+                                output.baselines = taffy::Baselines {
+                                    first: Some(baseline),
+                                    last: Some(baseline),
+                                };
+                            }
+                            return output;
                         }
                         _ => {}
                     }
