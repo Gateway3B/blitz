@@ -28,7 +28,8 @@ impl ElementCx<'_, '_> {
         let width = self.frame.border_box.width();
         let height = self.frame.border_box.height();
         let min_dimension = width.min(height);
-        let scale = (min_dimension - 4.0).max(0.0) / 16.0;
+        // The shapes below are drawn for a 20px box.
+        let scale = min_dimension / 20.0;
 
         let frame = self.frame.border_box.to_rounded_rect(scale * 2.0);
 

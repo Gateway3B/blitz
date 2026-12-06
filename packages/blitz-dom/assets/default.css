@@ -69,16 +69,19 @@ input[type="hidden" i] {
     display: none !important;
 }
 
+/* 13px border boxes, as in Chrome and Firefox. */
 input[type="checkbox"] {
-    width: 14px;
-    height: 14px;
+    width: 13px;
+    height: 13px;
+    padding: 0;
     margin: 3px 3px 3px 4px;
 }
 
 input[type="radio"] {
-    width: 14px;
-    height: 14px;
-    border-radius: 14px;
+    width: 13px;
+    height: 13px;
+    padding: 0;
+    border-radius: 13px;
     border: none;
     margin: 3px 3px 3px 4px;
 }
@@ -90,14 +93,32 @@ textarea {
     background-color: white;
 }
 
+/* Controls do not inherit the font: every browser gives them the system
+   font at 13.33px ("font: -webkit-small-control" / "-moz-field"), so author
+   CSS that sizes a control in em, or leaves its font alone, depends on it. */
 input,
 select,
 button {
-    font-family: system-ui, sans-serif;
+    font: 400 13.3333px system-ui, sans-serif;
 }
 
 textarea {
-    font-family: monospace;
+    font: 400 13.3333px monospace;
+}
+
+/* https://html.spec.whatwg.org/multipage/rendering.html#form-controls */
+input:is([type="radio" i], [type="checkbox" i], [type="reset" i], [type="button" i],
+    [type="submit" i], [type="color" i], [type="search" i]),
+select,
+button {
+    box-sizing: border-box;
+}
+
+/* A range input is drawn whole: it has no text box to pad or frame. */
+input[type="range" i] {
+    border: none;
+    padding: 0;
+    background-color: transparent;
 }
 
 /* https://html.spec.whatwg.org/multipage/rendering.html#form-controls */
