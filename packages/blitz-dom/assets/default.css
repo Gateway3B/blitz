@@ -171,8 +171,10 @@ select {
     color: #757575;
 }
 
-input:focus,
-textarea:focus {
+/* A ring where focus should be seen (:focus-visible): after the keyboard moved
+   it, or on a field that takes typed text. */
+input:focus-visible,
+textarea:focus-visible {
     outline: 2px solid #4D90FE;
 }
 

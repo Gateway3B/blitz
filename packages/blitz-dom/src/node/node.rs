@@ -839,10 +839,11 @@ impl Node {
             .is_some_and(|data| data.element_state.contains(ElementState::FOCUS_WITHIN))
     }
 
-    pub fn focus(&mut self, shell_provider: Arc<dyn ShellProvider>) {
+    /// Focuses this node. With `ring` it matches `:focus-visible` as well as `:focus`.
+    pub fn focus(&mut self, shell_provider: Arc<dyn ShellProvider>, ring: bool) {
         if let Some(data) = self.element_data_mut() {
-            data.element_state
-                .insert(ElementState::FOCUS | ElementState::FOCUSRING);
+            data.element_state.insert(ElementState::FOCUS);
+            data.element_state.set(ElementState::FOCUSRING, ring);
         }
         self.mark_ancestors_dirty();
 

@@ -40,6 +40,7 @@ mod flex_br;
 mod flex_grid_order;
 mod flush_layout;
 mod focus_redraw;
+mod focus_visible;
 mod focus_within;
 mod focusability_updates;
 mod font_element_attributes;
