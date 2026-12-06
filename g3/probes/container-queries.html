@@ -1,0 +1,120 @@
+<!doctype html>
+<!-- G3 container query probes. Same format as css-features.html: 20px rows,
+     a 20x16 swatch at x=0 that is GREEN when the behaviour is right.
+     ".c" is the query container; it sits at x=0 and holds the swatch. -->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; background: #fff; font: 12px/20px sans-serif; color: #000; }
+  .row { height: 20px; display: flex; align-items: center; }
+  .c { flex: none; margin-right: 6px; height: 16px; container-type: inline-size; }
+  .s { width: 20px; height: 16px; flex: none; background: red; }
+  .g .s { background: green; }            /* rows that must NOT be changed by a query */
+  .w300 { width: 300px; } .w100 { width: 100px; } .w200 { width: 200px; }
+
+  @container (min-width: 200px) { #minw .s { background: green; } }
+  @container (min-width: 200px) { #minw-no .s { background: red; } }
+  @container (max-width: 150px) { #maxw .s { background: green; } }
+  @container (width >= 200px) { #range .s { background: green; } }
+  @container (200px <= width <= 400px) { #range2 .s { background: green; } }
+  @container (min-width: 200px) and (max-width: 400px) { #and .s { background: green; } }
+  @container (min-width: 400px) or (max-width: 350px) { #or .s { background: green; } }
+  @container not (min-width: 400px) { #not .s { background: green; } }
+  @container (min-width: 10em) { #em .s { background: green; } }
+  @container (inline-size > 250px) { #logical .s { background: green; } }
+
+  /* nearest container wins */
+  @container (min-width: 200px) { #nearest .s { background: red; } }
+  /* a named query skips unnamed/other containers */
+  #named .outer { container: outer / inline-size; }
+  @container outer (min-width: 200px) { #named .s { background: green; } }
+  #named-no .outer { container-name: other; }
+  @container outer (min-width: 1px) { #named-no .s { background: red; } }
+
+  /* size containers answer height queries; inline-size containers don't */
+  #height .c { container-type: size; }
+  @container (min-height: 10px) { #height .s { background: green; } }
+  @container (min-height: 1px) { #height-no .s { background: red; } }
+  @container (orientation: landscape) { #orient .s { background: green; } }
+  #orient .c { container-type: size; }
+  @container (aspect-ratio > 2) { #aspect .s { background: green; } }
+  #aspect .c { container-type: size; }
+
+  /* an element is not its own container */
+  #self .c { background: green; width: 20px; }
+  @container (min-width: 1px) { #self .c { background: red; } }
+
+  /* container sized by its parent rather than by a length */
+  #percent .p { width: 600px; flex: none; }
+  #percent .c { width: 50%; margin: 0; }
+  @container (min-width: 290px) and (max-width: 310px) { #percent .s { background: green; } }
+  #flex .p { width: 300px; flex: none; display: flex; }
+  #flex .c { flex: 1; margin: 0; }
+  @container (min-width: 290px) { #flex .s { background: green; } }
+  #block .p { width: 300px; flex: none; }
+  #block .c { margin: 0; }
+  @container (min-width: 290px) { #block .s { background: green; } }
+
+  /* deeper descendants and pseudo-elements */
+  @container (min-width: 200px) { #deep .s { background: green; } }
+  #pseudo .s { background: none; }
+  #pseudo .s::before { content: ""; display: block; width: 20px; height: 16px; background: red; }
+  @container (min-width: 200px) { #pseudo .s::before { background: green; } }
+
+  /* units */
+  #cqw .s { width: 0; background: green; } #cqw .s { width: 10cqw; }
+  #cqi .s { width: 0; background: green; } #cqi .s { width: 10cqi; }
+  #cqmin .c { container-type: size; height: 16px; }
+  #cqmin .s { width: 0; height: 0; background: green; } #cqmin .s { width: 125cqmin; height: 100cqmin; }
+  #cqh .c { container-type: size; height: 16px; }
+  #cqh .s { height: 0; background: green; } #cqh .s { height: 100cqh; }
+  #cqcalc .s { width: 0; background: green; } #cqcalc .s { width: calc(5cqw + 10px); }
+  /* with no container, cq units use the small viewport: 1200px wide -> 2cqw = 24px */
+  #cqnone .s { width: 0; background: green; } #cqnone .s { width: 2cqw; }
+
+  /* a query changes layout inside the container */
+  #layout .s { display: none; background: green; }
+  @container (min-width: 200px) { #layout .s { display: block; } }
+  /* nested: the inner container's size depends on a query against the outer */
+  #nested .outer { container-type: inline-size; width: 300px; flex: none; margin-right: 6px; height: 16px; }
+  #nested .c { width: 50px; margin: 0; }
+  @container (min-width: 250px) { #nested .c { width: 220px; } }
+  @container (min-width: 200px) { #nested .s { background: green; } }
+</style>
+</head>
+<body>
+<div class="row" id="baseline"><div class="c w300 g"><div class="s"></div></div>baseline (must be green)</div>
+<div class="row" id="minw"><div class="c w300"><div class="s"></div></div>min-width matches</div>
+<div class="row g" id="minw-no"><div class="c w100"><div class="s"></div></div>min-width does not match a narrow container</div>
+<div class="row" id="maxw"><div class="c w100"><div class="s"></div></div>max-width matches</div>
+<div class="row" id="range"><div class="c w300"><div class="s"></div></div>range syntax (width &gt;= 200px)</div>
+<div class="row" id="range2"><div class="c w300"><div class="s"></div></div>range syntax, two-sided</div>
+<div class="row" id="and"><div class="c w300"><div class="s"></div></div>and</div>
+<div class="row" id="or"><div class="c w300"><div class="s"></div></div>or</div>
+<div class="row" id="not"><div class="c w300"><div class="s"></div></div>not</div>
+<div class="row" id="em"><div class="c w300"><div class="s"></div></div>em in the condition</div>
+<div class="row" id="logical"><div class="c w300"><div class="s"></div></div>inline-size feature</div>
+<div class="row g" id="nearest"><div class="c w300"><div class="c w100" style="margin:0"><div class="s"></div></div></div>nearest container is used</div>
+<div class="row" id="named"><div class="c w300 outer"><div class="c w100" style="margin:0"><div class="s"></div></div></div>named container skips the nearer one</div>
+<div class="row g" id="named-no"><div class="c w300 outer"><div class="s"></div></div>name that matches no container</div>
+<div class="row" id="height"><div class="c w300"><div class="s"></div></div>container-type: size answers min-height</div>
+<div class="row g" id="height-no"><div class="c w300"><div class="s"></div></div>inline-size container does not answer min-height</div>
+<div class="row" id="orient"><div class="c w300"><div class="s"></div></div>orientation</div>
+<div class="row" id="aspect"><div class="c w300"><div class="s"></div></div>aspect-ratio</div>
+<div class="row" id="self"><div class="c"></div>an element is not its own container</div>
+<div class="row" id="percent"><div class="p"><div class="c"><div class="s"></div></div></div>container with percentage width</div>
+<div class="row" id="flex"><div class="p"><div class="c"><div class="s"></div></div></div>container as a flex item</div>
+<div class="row" id="block"><div class="p"><div class="c"><div class="s"></div></div></div>container as an auto-width block</div>
+<div class="row" id="deep"><div class="c w300"><div><div><div class="s"></div></div></div></div>deep descendant</div>
+<div class="row" id="pseudo"><div class="c w300"><div class="s"></div></div>::before of a descendant</div>
+<div class="row" id="cqw"><div class="c w200"><div class="s"></div></div>cqw</div>
+<div class="row" id="cqi"><div class="c w200"><div class="s"></div></div>cqi</div>
+<div class="row" id="cqmin"><div class="c w200"><div class="s"></div></div>cqmin</div>
+<div class="row" id="cqh"><div class="c w200"><div class="s"></div></div>cqh</div>
+<div class="row" id="cqcalc"><div class="c w200"><div class="s"></div></div>cq units in calc()</div>
+<div class="row" id="cqnone"><div class="s"></div>cq units without a container use the viewport</div>
+<div class="row" id="layout"><div class="c w300"><div class="s"></div></div>query switches display</div>
+<div class="row" id="nested"><div class="outer"><div class="c"><div class="s"></div></div></div>nested containers settle (inner sized by outer's query)</div>
+</body>
+</html>

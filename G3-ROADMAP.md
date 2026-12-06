@@ -67,9 +67,13 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
 | Frame pacing to display refresh | #1311 | ☐ |
 
 ### W2 — Original engine work (nothing upstream yet)
-- ☐ **Container queries** (`@container`, `container-type`, `cq*` units; 82
-  rules, the g3-ui app shell depends on them). Stylo parses them; Blitz has to
-  supply container sizes and re-style after layout.
+- ◐ **Container queries** (`@container`, `container-type`, `cq*` units; 82
+  rules, the g3-ui app shell depends on them). Working on
+  `g3-own/container-queries`: all 32 rows of `g3/probes/container-queries.html`
+  pass (as in Chrome). Needed a Stylo patch, because Stylo only parsed
+  `@container` and `cq*` for Gecko. Left: size containment of the container's
+  intrinsic size (Taffy has no `contain: size`), WPT numbers, publishing the
+  Stylo fork.
 - ☐ `overflow: auto` (scrollbars only when content overflows).
 - ☐ Scroll snap (`scroll-snap-type`/`-align`/`-stop`; carousels).
 - ☐ Input types `email`/`url`/`tel`/`number`/`search` as text inputs with the
