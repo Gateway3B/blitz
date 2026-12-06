@@ -128,7 +128,7 @@ impl BaseDocument {
             timer.record_time("pconstruct");
 
             // Next we resolve layout with the data resolved by stlist
-            self.resolve_layout();
+            let geometry_changed = self.resolve_layout();
 
             // Container queries: a size container whose content box no longer
             // matches the size its descendants were styled against needs those
@@ -155,9 +155,17 @@ impl BaseDocument {
             let resolve_all = self.flags.contains(DocumentFlags::RESOLVE_ALL_TRANSFORMS);
             self.flags.remove(DocumentFlags::RESOLVE_ALL_TRANSFORMS);
             self.resolve_transforms(root_node_id, resolve_all);
-            #[cfg(feature = "svg-native")]
-            self.resolve_svg_layout();
             timer.record_time("transform");
+            // SVG content is laid out against its root's box and its own styles: with no box
+            // moved or resized and nothing damaged, every root would be checked for nothing
+            // (a few hundred icons in a list cost a quarter of a millisecond a frame).
+            #[cfg(feature = "svg-native")]
+            if geometry_changed || self.root_node().has_damaged_descendants() {
+                self.resolve_svg_layout();
+            }
+            #[cfg(not(feature = "svg-native"))]
+            let _ = geometry_changed;
+            timer.record_time("svg");
 
             // Build paint children / stacking contexts for damaged subtrees. Runs
             // after layout and transforms so that stacking-context roots created by
@@ -497,7 +505,9 @@ impl BaseDocument {
     ///
     /// TODO: update taffy to use an associated type instead of slab key
     /// TODO: update taffy to support traited styles so we don't even need to rely on taffy for storage
-    pub fn resolve_layout(&mut self) {
+    /// Lays out the document, and says whether any box may have moved or changed size:
+    /// false when every box answered from its layout cache.
+    pub fn resolve_layout(&mut self) -> bool {
         let size = self.stylist.device().au_viewport_size();
 
         let available_space = taffy::Size {
@@ -527,7 +537,7 @@ impl BaseDocument {
         // pass rounded, and rounding it again would be a walk over the whole tree for the
         // same result.
         if state.computed == 0 && state.rounded_at_scale == Some(scale) {
-            return;
+            return false;
         }
         // Edges are rounded to device pixels, not CSS pixels. At a scale such as 1.5 a whole
         // CSS pixel is a pixel and a half: rounded to those, edges land on half device pixels
@@ -541,5 +551,6 @@ impl BaseDocument {
 
         // println!("\n\n");
         // taffy::print_tree(self, root_node_id)
+        true
     }
 }

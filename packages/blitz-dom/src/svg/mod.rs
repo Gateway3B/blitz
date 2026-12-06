@@ -223,11 +223,20 @@ pub struct SvgRootData {
     /// The root's layout, with `content_transform` from the content box (in
     /// CSS px) to the root user space. `None` before the first layout pass.
     pub layout: Option<SvgLayout>,
+    /// The content box size (in CSS px) `layout` was made for. While it is
+    /// the same and no descendant is damaged, the root is not looked at
+    /// again: a page scrolling past a few hundred icons checks each with two
+    /// comparisons, not a viewport computation.
+    pub laid_out_for: Option<(f32, f32)>,
 }
 
 impl SvgRootData {
     pub fn new(dims: SvgIntrinsicDimensions) -> Self {
-        Self { dims, layout: None }
+        Self {
+            dims,
+            layout: None,
+            laid_out_for: None,
+        }
     }
 }
 
@@ -346,6 +355,12 @@ impl BaseDocument {
         let Some(data) = node.element_data().and_then(|el| el.svg_root_data()) else {
             return false;
         };
+        if data.layout.is_some()
+            && data.laid_out_for == Some((width, height))
+            && !node.has_damaged_descendants()
+        {
+            return false;
+        }
         let dims = data.dims;
         // Without a viewBox, a user unit is a CSS px before zoom.
         let zoom = node
@@ -377,6 +392,7 @@ impl BaseDocument {
             }) if *old_transform == content_transform && *old_viewport == viewport
         );
         if !force && !node.has_damaged_descendants() {
+            self.set_svg_laid_out_for(root_id, (width, height));
             return false;
         }
         let (bbox, has_blending) = self.layout_svg_children(root_id, viewport, force);
@@ -400,7 +416,17 @@ impl BaseDocument {
         {
             data.layout = Some(root_layout);
         }
+        self.set_svg_laid_out_for(root_id, (width, height));
         true
+    }
+
+    fn set_svg_laid_out_for(&mut self, root_id: NodeId, size: (f32, f32)) {
+        if let Some(SpecialElementData::SvgRoot(data)) = self.nodes[root_id]
+            .element_data_mut()
+            .map(|el| &mut el.special_data)
+        {
+            data.laid_out_for = Some(size);
+        }
     }
 
     /// Lay out the children of `parent_id` and return the union of their
