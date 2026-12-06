@@ -641,7 +641,10 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
         // Use the viewport in scene coordinates so outlines, shadows and overflowing
         // descendants are not clipped to the element's border box.
         let blend = convert_blend_mode(effects.mix_blend_mode);
-        let isolate = styles.get_box().isolation == Isolation::Isolate;
+        // Drawn offscreen only when something inside blends: otherwise the group
+        // composites to what drawing its content directly gives.
+        let isolate = styles.get_box().isolation == Isolation::Isolate
+            && self.dom.isolation_needs_group(node_id);
         let blend_layer_pushed = self.layer_manager.maybe_push_layer(
             scene,
             isolate || blend != BlendMode::default(),

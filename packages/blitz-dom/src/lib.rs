@@ -73,6 +73,8 @@ pub use select_overlay::{SelectOverlay, SelectOverlayRow};
 mod selection;
 /// `position: sticky` offsets, resolved after layout and on scroll.
 mod sticky;
+/// Elements with a `mix-blend-mode`, which make `isolation: isolate` matter.
+mod blending;
 /// Implementations that interact with servo's style engine
 mod stylo;
 mod stylo_to_cursor_icon;

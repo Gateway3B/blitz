@@ -417,6 +417,8 @@ pub struct BaseDocument {
     pub(crate) nodes_to_id: HashMap<String, SmallVec<[NodeId; 1]>>,
     /// The document's `position: sticky` boxes, outermost first (see `sticky.rs`).
     pub(crate) sticky_nodes: Vec<crate::sticky::StickyEntry>,
+    /// Elements whose `mix-blend-mode` is not `normal` (`blending.rs`).
+    pub(crate) blending_nodes: Vec<blitz_traits::node_id::NodeId>,
     /// Map of `<style>` and `<link>` node IDs to their associated stylesheet
     pub(crate) nodes_to_stylesheet: BTreeMap<NodeId, DocumentStyleSheet>,
     /// Incremented whenever `nodes_to_stylesheet` changes (a stylesheet is
@@ -603,6 +605,7 @@ impl BaseDocument {
             snapshots,
             nodes_to_id,
             sticky_nodes: Vec::new(),
+            blending_nodes: Vec::new(),
             viewport,
             media_type,
             pending_device_changes: DeviceChanges::empty(),

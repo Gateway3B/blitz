@@ -64,6 +64,8 @@ bitflags! {
         const IS_INLINE_WITH_ONLY_BLOCK_CHILDREN = 0b00001000;
         /// Whether the node is in the document's list of `position: sticky` boxes (`sticky.rs`)
         const IS_STICKY = 0b00010000;
+        /// Whether the node is in the document's list of blending elements (`blending.rs`)
+        const IS_BLENDING = 0b00100000;
     }
 }
 
