@@ -1552,7 +1552,9 @@ impl ElementCx<'_, '_> {
     ) -> SmallVec<[(Affine, anyrender::NonUniformRoundedRect); 2]> {
         let tree = self.node.tree();
         let mut clips = SmallVec::new();
-        let mut current = tree.get(child_id).and_then(|child| child.containing_block());
+        let mut current = tree
+            .get(child_id)
+            .and_then(|child| child.containing_block());
         while let Some(id) = current {
             if id == root_id {
                 clips.reverse();
