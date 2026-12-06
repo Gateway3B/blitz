@@ -1537,6 +1537,41 @@ impl Node {
     ///
     /// TODO: z-index
     /// (If multiple children are positioned at the position then a random one will be recursed into)
+    /// Whether a box between this stacking-context root and its hoisted descendant
+    /// `child_id`, on the descendant's containing-block chain, clips away the point (`x`,
+    /// `y`) in this node's content coordinates: the descendant is painted inside those
+    /// boxes' clips, so it is not hit outside them.
+    fn clips_hoisted_child_at(&self, child_id: NodeId, x: f32, y: f32) -> bool {
+        let tree = self.tree();
+        let mut clipped = false;
+        let mut current = tree.get(child_id).and_then(|child| child.containing_block());
+        while let Some(id) = current {
+            if id == self.id {
+                return clipped;
+            }
+            let Some(node) = tree.get(id) else {
+                return false;
+            };
+            if let Some(style) = node.primary_styles() {
+                let clips_x = style.clone_overflow_x() != Overflow::Visible;
+                let clips_y = style.clone_overflow_y() != Overflow::Visible;
+                if clips_x || clips_y {
+                    let position = crate::hoisted_child_position(tree, self.id, id);
+                    let location = node.visual_location();
+                    let layout = node.final_layout();
+                    let left = position.x + location.x + layout.border.left;
+                    let top = position.y + location.y + layout.border.top;
+                    let right = position.x + location.x + layout.size.width - layout.border.right;
+                    let bottom = position.y + location.y + layout.size.height - layout.border.bottom;
+                    clipped |= (clips_x && (x < left || x > right))
+                        || (clips_y && (y < top || y > bottom));
+                }
+            }
+            current = node.containing_block();
+        }
+        false
+    }
+
     pub fn hit(&self, x: f32, y: f32, scale: f64) -> Option<HitResult> {
         self.hit_inner(x, y, scale, &mut None)
     }
@@ -1696,6 +1731,9 @@ impl Node {
                     let Some(child) = self.tree().get(hoisted_child.node_id) else {
                         continue;
                     };
+                    if self.clips_hoisted_child_at(hoisted_child.node_id, x, y) {
+                        continue;
+                    }
                     let pos = hoisted_child.position(self.tree(), self.id);
                     let x = x - pos.x;
                     let y = y - pos.y;
@@ -1742,6 +1780,9 @@ impl Node {
                     let Some(child) = self.tree().get(hoisted_child.node_id) else {
                         continue;
                     };
+                    if self.clips_hoisted_child_at(hoisted_child.node_id, x, y) {
+                        continue;
+                    }
                     let pos = hoisted_child.position(self.tree(), self.id);
                     let x = x - pos.x;
                     let y = y - pos.y;

@@ -119,6 +119,7 @@ mod scrollend;
 mod select_element;
 mod sharp_boxes_draw_as_rects;
 mod stale_dirty_descendants;
+mod sticky_clip;
 mod stale_interaction_state;
 mod stale_node_mapping;
 mod sticky_position;

@@ -1449,17 +1449,7 @@ impl ElementCx<'_, '_> {
 
         if let Some(hoisted) = &self.node.stacking_context {
             for hoisted_child in hoisted.neg_z_hoisted_children() {
-                let position = hoisted_child.position(self.node.tree(), self.node.id);
-                let pos = kurbo::Vec2 {
-                    x: position.x as f64 * self.scale,
-                    y: position.y as f64 * self.scale,
-                };
-                self.render_node(
-                    scene,
-                    hoisted_child.node_id,
-                    parent_style_transform.pre_translate(pos),
-                    clip_rect,
-                );
+                self.render_hoisted_child(scene, hoisted_child, parent_style_transform, clip_rect);
             }
         }
 
@@ -1502,19 +1492,94 @@ impl ElementCx<'_, '_> {
         // Positive z_index hoisted nodes
         if let Some(hoisted) = &self.node.stacking_context {
             for hoisted_child in hoisted.pos_z_hoisted_children() {
-                let position = hoisted_child.position(self.node.tree(), self.node.id);
-                let pos = kurbo::Vec2 {
-                    x: position.x as f64 * self.scale,
-                    y: position.y as f64 * self.scale,
-                };
-                self.render_node(
-                    scene,
-                    hoisted_child.node_id,
-                    parent_style_transform.pre_translate(pos),
-                    clip_rect,
-                );
+                self.render_hoisted_child(scene, hoisted_child, parent_style_transform, clip_rect);
             }
         }
+    }
+
+    /// Paints a child hoisted to this stacking context for its `z-index`. The boxes between
+    /// here and the child on its containing-block chain still clip it, as they clip all they
+    /// contain: the sticky first column of a table in a scroll box stays inside the box.
+    fn render_hoisted_child(
+        &self,
+        scene: &mut impl PaintScene,
+        hoisted_child: &blitz_dom::HoistedPaintChild,
+        parent_style_transform: Affine,
+        clip_rect: Rect,
+    ) {
+        let tree = self.node.tree();
+        let position = hoisted_child.position(tree, self.node.id);
+        let pos = kurbo::Vec2 {
+            x: position.x as f64 * self.scale,
+            y: position.y as f64 * self.scale,
+        };
+        let clips = self.clips_between(self.node.id, hoisted_child.node_id, parent_style_transform);
+        let pushed: SmallVec<[bool; 2]> = clips
+            .iter()
+            .map(|(transform, shape)| {
+                self.layer_manager.maybe_push_layer(
+                    scene,
+                    true,
+                    BlendMode::default(),
+                    1.0,
+                    *transform,
+                    shape,
+                    None,
+                    None,
+                )
+            })
+            .collect();
+        self.render_node(
+            scene,
+            hoisted_child.node_id,
+            parent_style_transform.pre_translate(pos),
+            clip_rect,
+        );
+        for pushed in pushed.into_iter().rev() {
+            self.layer_manager.maybe_pop_layer(scene, pushed);
+        }
+    }
+
+    /// The overflow clips of the boxes strictly between the stacking-context root `root_id`
+    /// and its hoisted descendant `child_id` on the descendant's containing-block chain, in
+    /// the root's (scrolled) coordinates, outermost first. None if the chain does not lead
+    /// to the root (a fixed box in the top layer).
+    fn clips_between(
+        &self,
+        root_id: NodeId,
+        child_id: NodeId,
+        root_transform: Affine,
+    ) -> SmallVec<[(Affine, anyrender::NonUniformRoundedRect); 2]> {
+        let tree = self.node.tree();
+        let mut clips = SmallVec::new();
+        let mut current = tree.get(child_id).and_then(|child| child.containing_block());
+        while let Some(id) = current {
+            if id == root_id {
+                clips.reverse();
+                return clips;
+            }
+            let Some(node) = tree.get(id) else {
+                break;
+            };
+            if let Some(styles) = node.primary_styles() {
+                let axes = self.context.clipped_axes(node, &styles);
+                if axes.x || axes.y {
+                    let position = blitz_dom::hoisted_child_position(tree, root_id, id);
+                    let location = node.visual_location();
+                    let origin = kurbo::Vec2 {
+                        x: (position.x + location.x) as f64 * self.scale,
+                        y: (position.y + location.y) as f64 * self.scale,
+                    };
+                    let frame = create_css_rect(&styles, node.final_layout(), self.scale);
+                    clips.push((
+                        root_transform.pre_translate(origin),
+                        overflow_clip_shape(&frame, axes),
+                    ));
+                }
+            }
+            current = node.containing_block();
+        }
+        SmallVec::new()
     }
 
     #[cfg(feature = "svg-usvg")]
