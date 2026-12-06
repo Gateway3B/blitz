@@ -62,6 +62,9 @@ mod mutator;
 /// The `popover` attribute: showing and hiding popovers, and the top layer.
 mod popover;
 mod query_selector;
+/// `<input type=range>`: its value, its parts, and changing it.
+mod range;
+pub use range::{RangeLayout, RangePart, RangeValue};
 mod resolve;
 /// Computation of resolved CSS property values (`getComputedStyle()`)
 mod resolved_style;

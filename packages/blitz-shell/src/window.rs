@@ -13,7 +13,7 @@ use blitz_traits::events::{
     BlitzPointerEvent, BlitzPointerId, BlitzWheelDelta, BlitzWheelEvent, BlitzWheelPhase,
     BlitzWheelSource, MouseEventButton, MouseEventButtons, PointerCoords, PointerDetails, UiEvent,
 };
-use blitz_traits::shell::Viewport;
+use blitz_traits::shell::{Insets, Viewport, ViewportFit};
 use winit::dpi::{LogicalPosition, PhysicalInsets, PhysicalPosition, PhysicalSize};
 use winit::keyboard::PhysicalKey;
 
@@ -36,9 +36,28 @@ use crate::accessibility::AccessibilityState;
 fn get_safe_area_insets(_window: &dyn Window) -> PhysicalInsets<u32> {
     Default::default()
 }
-#[cfg(not(target_os = "macos"))]
+// Winit does not know Android's insets: the activity reports them (see `android.rs`).
+#[cfg(target_os = "android")]
+fn get_safe_area_insets(_window: &dyn Window) -> PhysicalInsets<u32> {
+    crate::android::system_insets()
+}
+#[cfg(not(any(target_os = "macos", target_os = "android")))]
 fn get_safe_area_insets(window: &dyn Window) -> PhysicalInsets<u32> {
     window.safe_area()
+}
+
+/// Splits the system's insets between the shell and the page. A page that covers the screen
+/// (`viewport-fit=cover`) is laid out under the system's bars and told where they are through
+/// `env(safe-area-inset-*)`; otherwise the shell keeps the viewport clear of them, and the
+/// page is told of none. Returns the insets the shell keeps clear and those the page is told.
+fn split_insets(system: PhysicalInsets<u32>, fit: ViewportFit) -> (PhysicalInsets<u32>, Insets) {
+    match fit {
+        ViewportFit::Cover => (
+            PhysicalInsets::new(0, 0, 0, 0),
+            Insets::new(system.top, system.right, system.bottom, system.left),
+        ),
+        ViewportFit::Auto => (system, Insets::ZERO),
+    }
 }
 
 fn content_size(size: PhysicalSize<u32>, insets: PhysicalInsets<u32>) -> (u32, u32) {
@@ -555,12 +574,19 @@ impl<Rend: WindowRenderer> View<Rend> {
 
     #[cfg(any(target_os = "android", target_os = "ios"))]
     fn refresh_safe_area(&mut self) {
-        // Winit can request a redraw for a safe-area change without resizing the surface.
-        let insets = get_safe_area_insets(&*self.window);
-        if insets != self.safe_area_insets {
-            self.safe_area_insets = insets;
+        // Winit can request a redraw for a safe-area change without resizing the surface, and
+        // the page can change its `viewport-fit`.
+        let fit = self.doc.inner().viewport_fit();
+        let (kept_clear, told) = split_insets(get_safe_area_insets(&*self.window), fit);
+        let changed = kept_clear != self.safe_area_insets
+            || self.doc.inner().viewport().safe_area_insets != told;
+        if changed {
             let size = self.window.surface_size();
-            self.doc.inner_mut().viewport_mut().window_size = content_size(size, insets);
+            self.safe_area_insets = kept_clear;
+            self.with_viewport(|viewport| {
+                viewport.window_size = content_size(size, kept_clear);
+                viewport.safe_area_insets = told;
+            });
         }
     }
 
@@ -619,6 +645,16 @@ impl<Rend: WindowRenderer> View<Rend> {
         self.request_redraw();
     }
 
+    /// Takes in what the Android activity reported: the keyboard's edits go to the focused
+    /// text field, and changed insets are picked up by the next redraw.
+    #[cfg(target_os = "android")]
+    pub fn handle_android_event(&mut self, event: crate::android::AndroidEvent) {
+        if let crate::android::AndroidEvent::Ime(ime) = event {
+            self.doc.handle_ui_event(UiEvent::Ime(ime));
+        }
+        self.request_redraw();
+    }
+
     #[cfg(target_os = "macos")]
     pub fn handle_apple_standard_keybinding(&mut self, command: &str) {
         use blitz_traits::SmolStr;
@@ -663,7 +699,10 @@ impl<Rend: WindowRenderer> View<Rend> {
                 }
             },
             WindowEvent::SurfaceResized(physical_size) => {
-                self.safe_area_insets = get_safe_area_insets(&*self.window);
+                let fit = self.doc.inner().viewport_fit();
+                let (kept_clear, told) = split_insets(get_safe_area_insets(&*self.window), fit);
+                self.safe_area_insets = kept_clear;
+                self.doc.inner_mut().viewport_mut().safe_area_insets = told;
                 // On WASM, defer the apply: wgpu's surface.configure clears the canvas,
                 // so running it every frame flickers during a drag. The browser stretches
                 // the stale backing store until the debounce timer settles.

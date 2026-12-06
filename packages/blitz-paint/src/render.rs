@@ -938,7 +938,6 @@ struct ElementCx<'dom, 'a> {
     text_input: Option<&'dom TextInputData>,
     list_item: Option<&'dom ListItemLayout>,
     devtools: &'dom DevtoolSettings,
-    #[cfg_attr(not(feature = "custom-widget"), expect(unused))]
     custom_widget_scene: Option<&'a Scene>,
     /// See [`ElementCx::text_overflow_cuts`].
     text_overflow_cuts: OnceCell<Vec<(usize, Cut)>>,

@@ -71,6 +71,9 @@ pub struct DocumentMutator<'doc> {
 
     // Tracked nodes for deferred processing when mutations have completed
     title_node: Option<NodeId>,
+    /// Whether a `<meta>` element was added, changed or removed, which may change the page's
+    /// `viewport-fit`.
+    meta_changed: bool,
     style_nodes: HashSet<NodeId>,
     form_nodes: HashSet<NodeId>,
 
@@ -105,6 +108,7 @@ impl DocumentMutator<'_> {
             doc,
             eager_op_queue: Vec::new(),
             title_node: None,
+            meta_changed: false,
             style_nodes: HashSet::new(),
             form_nodes: HashSet::new(),
             recompute_is_animating: false,
@@ -1267,6 +1271,10 @@ impl<'doc> DocumentMutator<'doc> {
             self.doc.shell_provider.set_window_title(title);
         }
 
+        if std::mem::take(&mut self.meta_changed) {
+            self.doc.refresh_viewport_fit();
+        }
+
         // Add/Update inline stylesheets (<style> elements)
         for id in self.style_nodes.drain() {
             self.doc.process_style_element(id);
@@ -1350,6 +1358,7 @@ impl<'doc> DocumentMutator<'doc> {
             }
             match tag {
                 "title" => self.title_node = Some(node_id),
+                "meta" => self.meta_changed = true,
                 "style" => {
                     self.style_nodes.insert(node_id);
                 }
@@ -1390,7 +1399,14 @@ impl<'doc> DocumentMutator<'doc> {
     }
 
     fn process_removed_subtree(&mut self, node_id: NodeId) {
+        let meta_changed = &mut self.meta_changed;
         self.doc.iter_subtree_mut(node_id, |node_id, doc| {
+            if doc.nodes[node_id]
+                .data
+                .is_element_with_tag_name(&local_name!("meta"))
+            {
+                *meta_changed = true;
+            }
             if doc.open_select == Some(node_id) {
                 doc.close_select();
             }
@@ -1493,6 +1509,7 @@ impl<'doc> DocumentMutator<'doc> {
 
         match tag_name.as_ref() {
             "title" => self.title_node = Some(node_id),
+            "meta" => self.meta_changed = true,
             "style" => {
                 self.style_nodes.insert(node_id);
             }

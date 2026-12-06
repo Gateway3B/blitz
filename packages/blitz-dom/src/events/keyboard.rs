@@ -68,6 +68,14 @@ pub(crate) fn handle_key_or_input_event(
             return;
         }
 
+        if let KeyboardOrTextInputEvent::KeyPress(event) = &event
+            && event.state.is_pressed()
+            && !doc.nodes[node_id].attr(local_name!("disabled")).is_some()
+            && doc.step_range_with_key(node_id, &event.key)
+        {
+            return;
+        }
+
         let node = &mut doc.nodes[node_id];
         let Some(element_data) = node.element_data_mut() else {
             return;
