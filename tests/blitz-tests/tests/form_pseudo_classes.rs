@@ -3,6 +3,8 @@
 
 use blitz_dom::{QualName, ns};
 use blitz_test_harness::Harness;
+use blitz_traits::events::BlitzImeEvent;
+use keyboard_types::{Key, NamedKey};
 
 /// A page whose `#mark` is 20px wide while the control before it matches `selector`.
 fn page(selector: &str, controls: &str) -> Harness {
@@ -131,4 +133,61 @@ fn required_follows_the_required_and_type_attributes() {
     assert!(!marked(&harness));
     clear(&mut harness, "required");
     assert!(marked(&harness));
+}
+
+#[test]
+fn placeholder_shown_matches_empty_controls_with_a_placeholder() {
+    let harness = page(
+        "placeholder-shown",
+        r#"<input id=shown placeholder=Name><input id=filled placeholder=Name value=Ada>
+           <input id=none><input id=blank placeholder=""><input id=password type=password placeholder=x>
+           <input id=checkbox type=checkbox placeholder=x><textarea id=area placeholder=Notes></textarea>
+           <textarea id=area-filled placeholder=Notes>Some notes</textarea>"#,
+    );
+    assert_eq!(
+        matching(&harness, ":placeholder-shown"),
+        ["shown", "password", "area"]
+    );
+    // A textarea's text arrives after the element: the first style pass already sees it.
+    let harness = page(
+        "placeholder-shown",
+        "<textarea id=control placeholder=Notes>Some notes</textarea>",
+    );
+    assert!(!marked(&harness));
+}
+
+#[test]
+fn placeholder_shown_follows_typing_and_composition() {
+    let mut harness = page(
+        "placeholder-shown",
+        "<input id=control autofocus placeholder=Name>",
+    );
+    assert!(marked(&harness));
+    harness.type_text("a");
+    assert!(!marked(&harness), "typed text hides the placeholder");
+    harness.press(Key::Named(NamedKey::Backspace));
+    assert!(marked(&harness), "an emptied input shows it again");
+
+    harness.ime(BlitzImeEvent::Preedit("ka".into(), None));
+    assert!(!marked(&harness), "so does text that is being composed");
+    harness.ime(BlitzImeEvent::Preedit(String::new(), None));
+    assert!(marked(&harness));
+}
+
+#[test]
+fn placeholder_shown_follows_the_placeholder_value_and_type_attributes() {
+    let mut harness = page("placeholder-shown", "<input id=control>");
+    assert!(!marked(&harness));
+    set(&mut harness, "placeholder", "Name");
+    assert!(marked(&harness));
+    set(&mut harness, "value", "Ada");
+    assert!(!marked(&harness));
+    clear(&mut harness, "value");
+    assert!(marked(&harness));
+    set(&mut harness, "type", "checkbox");
+    assert!(!marked(&harness), "a checkbox has no placeholder");
+    set(&mut harness, "type", "text");
+    assert!(marked(&harness));
+    clear(&mut harness, "placeholder");
+    assert!(!marked(&harness));
 }

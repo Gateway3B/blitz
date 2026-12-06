@@ -47,6 +47,8 @@
   #required .aside:required ~ .s { background: green; }
   #optional .aside:optional ~ .s { background: green; }
   #phshown .aside:placeholder-shown ~ .s { background: green; }
+  #phfilled .s { background: green; }
+  #phfilled .aside:placeholder-shown ~ .s { background: red; }
   #attrci .aside[type="email" i] ~ .s { background: green; }
 </style>
 </head>
@@ -78,6 +80,7 @@
 <div class="row" id="selsize"><div class="wrap"><select class="fill" style="appearance: none; color: transparent"><option>a long enough option label</option></select></div>select is as wide as its label</div>
 <div class="row" id="placeholder"><input class="ink" placeholder="██">placeholder is painted (DioxusLabs/blitz#1325)</div>
 <div class="row" id="phshown"><input class="aside" placeholder="x"><div class="s"></div>:placeholder-shown</div>
+<div class="row" id="phfilled"><input class="aside" placeholder="x" value="y"><div class="s"></div>:placeholder-shown does not match an input with a value</div>
 <div class="row" id="required"><input class="aside" required><div class="s"></div>:required</div>
 <div class="row" id="optional"><input class="aside"><div class="s"></div>:optional</div>
 </body>

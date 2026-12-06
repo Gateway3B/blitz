@@ -1924,6 +1924,40 @@ impl BaseDocument {
         self.restyle_siblings_for_nth_of_state(node_id, state);
     }
 
+    /// Sync the `:placeholder-shown` state of the text control at `node_id` with whether it is
+    /// showing its placeholder, restyling whatever depends on it. Must be called whenever the
+    /// control's text may have become empty or stopped being empty, and whenever its
+    /// `placeholder`, `type` or `value` attribute is set or removed.
+    pub(crate) fn flush_placeholder_shown(&mut self, node_id: NodeId) {
+        let Some(node) = self.nodes.get(node_id) else {
+            return;
+        };
+        let Some(element) = node.element_data() else {
+            return;
+        };
+        let was_shown = element
+            .element_state
+            .contains(ElementState::PLACEHOLDER_SHOWN);
+        let is_shown = element.shows_placeholder(
+            // Only looked at for a `<textarea>` without an editor: don't collect the text of
+            // every other element.
+            element.text_input_data().is_some()
+                || element.name.local != local_name!("textarea")
+                || node.text_content().is_empty(),
+        );
+        if is_shown == was_shown {
+            return;
+        }
+        self.snapshot_node_and(node_id, ElementState::PLACEHOLDER_SHOWN, |node| {
+            if let Some(element) = node.element_data_mut() {
+                element
+                    .element_state
+                    .set(ElementState::PLACEHOLDER_SHOWN, is_shown);
+            }
+            node.mark_ancestors_dirty();
+        });
+    }
+
     // Takes (x, y) co-ordinates (relative to the )
     pub fn hit(&self, x: f32, y: f32) -> Option<HitResult> {
         self.hit_with_scrollbar(x, y).0
