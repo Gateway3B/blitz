@@ -36,8 +36,14 @@ tracing = { workspace = true, optional = true }
 [target.'cfg(not(target_os = "android"))'.dependencies]
 reqwest = { workspace = true, features = ["rustls"] }
 
+# On Android: rustls with the ring provider and Mozilla's root certificates.
+# OpenSSL (native-tls-vendored) has to be built from C with perl and make, and
+# aws-lc with CMake; ring needs only the NDK's C compiler. The platform
+# verifier would need its Java half in the app's activity.
 [target.'cfg(target_os = "android")'.dependencies]
-reqwest = { workspace = true, features = ["native-tls-vendored"] }
+reqwest = { workspace = true, features = ["rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+webpki-roots = "1"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen-futures = { workspace = true }

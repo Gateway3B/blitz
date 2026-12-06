@@ -816,6 +816,7 @@ impl BaseDocument {
         tracing::info!("Fetching image {url}");
         self.pending_images
             .insert(url.as_str().to_string(), vec![waiting]);
+        let requested = url.as_str().to_string();
         self.net_provider.fetch(
             self.id(),
             self.build_request(url),
@@ -824,7 +825,7 @@ impl BaseDocument {
                 self.id(),
                 None, // Don't pass node_id, we'll handle it via pending_images
                 self.shell_provider.clone(),
-                ImageHandler::new(image_type),
+                ImageHandler::new(image_type, requested),
             ),
         );
     }

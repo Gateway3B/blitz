@@ -544,10 +544,13 @@ impl NetHandler for ResourceHandler<DocumentSrcHandler> {
 
 pub struct ImageHandler {
     kind: ImageType,
+    /// The URL the document asked for, which its waiting nodes are keyed by: a redirect
+    /// answers from another URL.
+    requested: String,
 }
 impl ImageHandler {
-    pub fn new(kind: ImageType) -> Self {
-        Self { kind }
+    pub fn new(kind: ImageType, requested: String) -> Self {
+        Self { kind, requested }
     }
 }
 
@@ -557,9 +560,11 @@ impl NetHandler for ResourceHandler<ImageHandler> {
         self.respond(url, Err(error));
     }
 
-    fn bytes(self: Box<Self>, resolved_url: String, bytes: Bytes) {
+    /// The image settles under the URL that was asked for, wherever a redirect fetched it
+    /// from: that is the URL the waiting `<img>` and background images know.
+    fn bytes(self: Box<Self>, _resolved_url: String, bytes: Bytes) {
         let result = self.data.parse(bytes);
-        self.respond(resolved_url, result)
+        self.respond(self.data.requested.clone(), result)
     }
 }
 

@@ -20,7 +20,8 @@ const PNG: &[u8] = &[
 ];
 
 /// Holds every request until `flush`, then serves `*.png` as a PNG and `*.txt` as bytes
-/// that are no image, and fails the rest.
+/// that are no image, and fails the rest. A URL under `/moved/` answers from `/cdn/`, as a
+/// redirect does.
 #[derive(Default)]
 struct Net(Mutex<Vec<(String, Box<dyn NetHandler>)>>);
 
@@ -28,7 +29,7 @@ impl Net {
     fn flush(&self) {
         for (url, handler) in std::mem::take(&mut *self.0.lock().unwrap()) {
             if url.ends_with(".png") {
-                handler.bytes(url, PNG.to_vec().into());
+                handler.bytes(url.replace("/moved/", "/cdn/"), PNG.to_vec().into());
             } else if url.ends_with(".txt") {
                 handler.bytes(url, b"not an image".to_vec().into());
             } else {
@@ -113,6 +114,20 @@ fn a_loaded_image_fires_load_once() {
     net.flush();
     assert_eq!(events(&mut harness), [event(img, "load")]);
     assert_eq!(events(&mut harness), []);
+}
+
+#[test]
+fn a_redirected_image_loads() {
+    let (mut harness, net) = load(r#"<img id="img" src="moved/a.png">"#);
+    let img = harness.node("#img");
+    net.flush();
+    assert_eq!(events(&mut harness), [event(img, "load")]);
+    let doc = harness.base();
+    let element = doc.get_node(img).unwrap().element_data().unwrap();
+    assert!(
+        element.raster_image_data().is_some(),
+        "the image is not shown"
+    );
 }
 
 #[test]
