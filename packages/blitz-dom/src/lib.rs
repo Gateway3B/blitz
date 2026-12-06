@@ -59,6 +59,8 @@ pub mod text_overflow {
     };
 }
 mod mutator;
+/// The `popover` attribute: showing and hiding popovers, and the top layer.
+mod popover;
 mod query_selector;
 mod resolve;
 /// Computation of resolved CSS property values (`getComputedStyle()`)

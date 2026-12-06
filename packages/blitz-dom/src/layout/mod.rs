@@ -19,9 +19,10 @@ use stylo_taffy::TaffyStyloStyle;
 use taffy::{
     AxisStaticEdge, AxisStaticPosition, BlockContext, CalcHandle, CoreStyle as _,
     DetailedLayoutInfo, FlexDirection, LayoutContainingBlock, LayoutPartialTree, MaybeMath as _,
-    NodeId, OofCandidate, ResolveOrZero, RoundTree, RunMode, TraversePartialTree, TraverseTree,
-    compute_block_layout, compute_cached_layout, compute_flexbox_layout, compute_grid_layout,
-    compute_leaf_layout, compute_oof_layout, prelude::*,
+    NodeId, OofCandidate, OofPositioningArea, ResolveOrZero, RoundTree, RunMode,
+    TraversePartialTree, TraverseTree, compute_block_layout, compute_cached_layout,
+    compute_flexbox_layout, compute_grid_layout, compute_leaf_layout, compute_oof_layout,
+    compute_oof_layout_for_area, prelude::*,
 };
 
 pub(crate) mod construct;
@@ -40,6 +41,10 @@ use self::replaced::{
     IntrinsicSizes, ReplacedContext, compute_replaced_layout, is_replaced_element,
 };
 use self::table::TableTreeWrapper;
+
+/// The `position` an out-of-flow candidate carries while it is a box in the top layer on its
+/// way to the root: not `absolute` or `fixed`, so no containing block on the way claims it.
+const TOP_LAYER_CANDIDATE: taffy::Position = taffy::Position::Relative;
 
 /// The default object size for replaced elements
 /// (https://drafts.csswg.org/css-images/#default-object-size).
@@ -90,6 +95,12 @@ pub(crate) fn resolve_calc_value(calc: CalcHandle, parent_size: f32) -> f32 {
 /// paginated layout — and delegates everything else to Blitz).
 pub struct LayoutPassState<'doc> {
     doc: &'doc mut BaseDocument,
+    /// The root of the pass when it is the document's own (`BaseDocument::resolve_layout`):
+    /// the box that hands its top-layer candidates to [`Self::layout_top_layer`].
+    top_layer_root: Option<NodeId>,
+    /// The top-layer boxes that bubbled out of the root, with static positions relative to
+    /// its border box (see [`Self::layout_top_layer`]).
+    top_layer_candidates: Vec<OofCandidate>,
     /// The writing mode of the box whose layout algorithm is currently running (see
     /// `layout::writing_mode`). Child styles read during that algorithm are expressed in its axes.
     #[cfg(feature = "writing-mode")]
@@ -137,6 +148,8 @@ impl<'doc> LayoutPassState<'doc> {
                 doc.root_layout_wm(id)
             }),
             doc,
+            top_layer_root: None,
+            top_layer_candidates: Vec::new(),
             #[cfg(feature = "writing-mode")]
             root_id,
             #[cfg(feature = "writing-mode")]
@@ -146,6 +159,13 @@ impl<'doc> LayoutPassState<'doc> {
             #[cfg(feature = "writing-mode")]
             orthogonal_percent_basis: None,
         }
+    }
+
+    /// Make this the document's own layout pass over `root` (its root element): the boxes in
+    /// the top layer are kept for [`Self::layout_top_layer`] instead of being positioned by
+    /// whichever ancestor would otherwise contain them.
+    pub(crate) fn set_top_layer_root(&mut self, root: NodeId) {
+        self.top_layer_root = Some(root);
     }
 }
 
@@ -238,9 +258,119 @@ impl LayoutPassState<'_> {
     ) -> taffy::tree::LayoutOutput {
         let mut output = self.dispatch_child_layout(node_id, inputs, block_ctx);
         if inputs.run_mode == RunMode::PerformLayout {
+            self.withhold_top_layer_candidates(&mut output);
             compute_oof_layout(self, node_id, &mut output);
         }
         output
+    }
+
+    /// Keep the top-layer boxes among `output`'s out-of-flow candidates from being claimed by
+    /// the node that produced `output` or by any of its ancestors: whatever those are
+    /// (positioned, transformed, a container), the containing block of a box in the top layer
+    /// is the viewport. They carry [`TOP_LAYER_CANDIDATE`] as their position, which no
+    /// containing block claims, until [`Self::layout_top_layer`] lays them out.
+    fn withhold_top_layer_candidates(&self, output: &mut taffy::LayoutOutput) {
+        if self.top_layer_root.is_none()
+            || self.doc.top_layer.is_empty()
+            || output.oof_candidates.is_empty()
+        {
+            return;
+        }
+        for candidate in output.oof_candidates.as_mut_slice() {
+            if self.node_from_id(candidate.node).is_top_layer_box() {
+                candidate.position = TOP_LAYER_CANDIDATE;
+            }
+        }
+    }
+
+    /// Take the top-layer candidates out of the root's layout output, before Taffy's root
+    /// positioning pass sees them. Runs on cached outputs too, which still list them.
+    fn take_top_layer_candidates(&mut self, output: &mut taffy::LayoutOutput) {
+        if !output
+            .oof_candidates
+            .iter()
+            .any(|candidate| candidate.position == TOP_LAYER_CANDIDATE)
+        {
+            self.top_layer_candidates.clear();
+            return;
+        }
+        let (top_layer, rest): (Vec<OofCandidate>, Vec<OofCandidate>) = output
+            .oof_candidates
+            .iter()
+            .partition(|candidate| candidate.position == TOP_LAYER_CANDIDATE);
+        output.oof_candidates.clear();
+        for candidate in rest {
+            output.oof_candidates.push(candidate);
+        }
+        self.top_layer_candidates = top_layer;
+    }
+
+    /// Lay out the boxes in the top layer (showing popovers) after the root: each against
+    /// the viewport, as if it were a child of the root, with the root owning its geometry
+    /// (it becomes a hoisted child of the root, like a fixed box no ancestor contains).
+    ///
+    /// A `position: fixed` box inside a top-layer box surfaces while that box is laid out
+    /// here, so it is positioned against the viewport too and never offered to the
+    /// ancestors of the top-layer box.
+    pub(crate) fn layout_top_layer(
+        &mut self,
+        root: NodeId,
+        available_space: taffy::Size<AvailableSpace>,
+    ) {
+        let mut pending = std::mem::take(&mut self.top_layer_candidates);
+        if pending.is_empty() {
+            return;
+        }
+
+        // The same area as Taffy's root positioning pass: the viewport, at the canvas origin.
+        let layout = *self.node_from_id(root).unrounded_layout();
+        let direction = self.get_core_container_style(root).direction();
+        let viewport = available_space.into_options();
+        let area = OofPositioningArea {
+            size: taffy::Size {
+                width: (viewport.width.unwrap_or(layout.size.width) - layout.scrollbar_size.width)
+                    .max(0.0),
+                height: (viewport.height.unwrap_or(layout.size.height)
+                    - layout.scrollbar_size.height)
+                    .max(0.0),
+            },
+            offset: taffy::Point {
+                x: -layout.location.x,
+                y: -layout.location.y,
+            },
+        };
+
+        let root_id = dom_node_id(root);
+        // A top-layer box inside another comes back unclaimed (it was withheld from the outer
+        // one like from any other ancestor): go round again for those.
+        while !pending.is_empty() {
+            for candidate in &mut pending {
+                use style::properties::generated::longhands::position::computed_value::T as P;
+                candidate.position = match self.node_from_id(candidate.node).position() {
+                    P::Fixed => taffy::Position::Fixed,
+                    _ => taffy::Position::Absolute,
+                };
+            }
+            let result = compute_oof_layout_for_area(
+                self,
+                root,
+                &pending,
+                area,
+                direction,
+                taffy::ContainingBlockClaims::ALL,
+            );
+            // When the root's own layout came from the cache, its hoisted list still holds
+            // the boxes of the previous pass.
+            let mut hoisted_children = self.doc.nodes[root_id].hoisted_children.borrow_mut();
+            for id in result.hoisted.iter().copied().map(dom_node_id) {
+                if !hoisted_children.contains(&id) {
+                    hoisted_children.push(id);
+                }
+                self.doc.nodes[id].oof_containing_block.set(Some(root_id));
+            }
+            drop(hoisted_children);
+            pending = result.unclaimed.iter().copied().collect();
+        }
     }
 
     /// The style of a node being laid out *by* the node whose algorithm is currently running,
@@ -780,9 +910,13 @@ impl LayoutPartialTree for LayoutPassState<'_> {
         node_id: NodeId,
         inputs: taffy::LayoutInput,
     ) -> taffy::LayoutOutput {
-        compute_cached_layout(self, node_id, inputs, |tree, node_id, inputs| {
+        let mut output = compute_cached_layout(self, node_id, inputs, |tree, node_id, inputs| {
             tree.compute_child_layout_internal(node_id, inputs, None)
-        })
+        });
+        if self.top_layer_root == Some(node_id) && inputs.run_mode == RunMode::PerformLayout {
+            self.take_top_layer_candidates(&mut output);
+        }
+        output
     }
 }
 

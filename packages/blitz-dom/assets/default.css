@@ -1184,40 +1184,28 @@ slot {
     }
 }
 
-/* Popover UA style, https://html.spec.whatwg.org/#flow-content-3 */
-/* stylelint-disable-next-line media-query-no-invalid */
-@media (-moz-bool-pref: "dom.element.popover.enabled") {
-    [popover]:not(:popover-open):not(dialog[open]) {
-        display: none;
-    }
+/* Popover UA style, https://html.spec.whatwg.org/#flow-content-3. Not behind Gecko's
+   `dom.element.popover.enabled` media query, which never matches here. A showing popover
+   (`:popover-open`) is in the top layer: see `popover.rs`. */
+[popover]:not(:popover-open):not(dialog[open]) {
+    display: none;
+}
 
-    dialog:popover-open {
-        display: block;
-    }
+dialog:popover-open {
+    display: block;
+}
 
-    [popover] {
-        position: fixed;
-        inset: 0;
-        width: fit-content;
-        height: fit-content;
-        margin: auto;
-        border: solid;
-        padding: 0.25em;
-        overflow: auto;
-        color: CanvasText;
-        background-color: Canvas;
-    }
-
-    :popover-open {
-        -moz-top-layer: top;
-    }
-
-    :popover-open::backdrop {
-        position: fixed;
-        inset: 0;
-        pointer-events: none !important;
-        background-color: transparent;
-    }
+[popover] {
+    position: fixed;
+    inset: 0;
+    width: fit-content;
+    height: fit-content;
+    margin: auto;
+    border: solid;
+    padding: 0.25em;
+    overflow: auto;
+    color: CanvasText;
+    background-color: Canvas;
 }
 
 /* SVG (https://svgwg.org/svg2-draft/styling.html#UAStyleSheet). The svg

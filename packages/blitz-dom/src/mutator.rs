@@ -335,6 +335,10 @@ impl DocumentMutator<'_> {
             self.doc.snapshot_node(node_id, &name.local);
 
             self.restyle_for_attribute_change(node_id, &name.local);
+
+            if name.local == local_name!("popover") {
+                self.doc.popover_attribute_will_change(node_id, Some(value));
+            }
         }
 
         if name.ns == ns!() && name.local == local_name!("id") && node_is_in_document {
@@ -497,6 +501,10 @@ impl DocumentMutator<'_> {
             self.doc.snapshot_node(node_id, &name.local);
 
             self.restyle_for_attribute_change(node_id, &name.local);
+
+            if name.local == local_name!("popover") {
+                self.doc.popover_attribute_will_change(node_id, None);
+            }
         }
 
         if name.ns == ns!() && name.local == local_name!("id") && node_is_in_document {
@@ -1387,6 +1395,7 @@ impl<'doc> DocumentMutator<'doc> {
             }
             doc.select_nodes.remove(&node_id);
             doc.dirty_select_nodes.remove(&node_id);
+            doc.popover_removed_from_document(node_id);
             doc.reset_node_scroll_state(node_id);
             doc.nodes[node_id]
                 .flags

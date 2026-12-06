@@ -545,6 +545,10 @@ pub(crate) fn handle_pointerup(
     event: &BlitzPointerEvent,
     default_prevented: bool,
 ) {
+    // Light dismiss of `auto` popovers is not a default action of the event: a page cannot
+    // prevent it.
+    doc.popover_pointerup(target);
+
     if doc.devtools().highlight_hover {
         let mut node = doc.get_node(target).unwrap();
         if event.button == MouseEventButton::Secondary {
@@ -742,6 +746,16 @@ pub(crate) fn handle_click(doc: &mut BaseDocument, target: NodeId, event: &Blitz
                 {
                     if let Some(form_owner) = doc.controls_to_form.get(&node_id) {
                         doc.submit_form(*form_owner, node_id);
+                    } else if doc.activate_popover_target(node_id) {
+                        break 'matched;
+                    }
+                }
+                // A button that shows, hides or toggles a popover (`popovertarget`)
+                local_name!("input") | local_name!("button")
+                    if el.has_attr(local_name!("popovertarget")) =>
+                {
+                    if doc.activate_popover_target(node_id) {
+                        break 'matched;
                     }
                 }
                 #[cfg(feature = "file-input")]

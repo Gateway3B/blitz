@@ -404,6 +404,12 @@ pub struct BaseDocument {
     pub(crate) dirty_select_nodes: HashSet<NodeId>,
     pub open_select: Option<NodeId>,
     pub(crate) select_pointer_capture: bool,
+    /// The showing popovers in the order they were shown: the top layer, bottom to top
+    /// (see `popover`).
+    pub(crate) top_layer: Vec<NodeId>,
+    /// The popover the pointer was last pressed in (`Some(None)`: outside every popover),
+    /// while any popover is showing. Light dismiss compares it with where the pointer lifts.
+    pub(crate) popover_pointerdown_target: Option<Option<NodeId>>,
     /// Nodes that contain sub documents
     pub(crate) sub_document_nodes: HashSet<NodeId>,
     /// Load state (abort controller and in-flight request id) for each
@@ -627,6 +633,8 @@ impl BaseDocument {
             dirty_select_nodes: HashSet::new(),
             open_select: None,
             select_pointer_capture: false,
+            top_layer: Vec::new(),
+            popover_pointerdown_target: None,
             net_provider,
             navigation_provider,
             shell_provider,
