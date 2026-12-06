@@ -82,9 +82,27 @@ pub struct Provider {
     #[cfg(feature = "cache")]
     cache_manager: CACacheManager,
 }
+/// TLS on Android: rustls with the ring provider, trusting Mozilla's root certificates.
+#[cfg(target_os = "android")]
+#[allow(
+    deprecated,
+    reason = "ring's provider lacks post-quantum key exchange; aws-lc, which has it, needs CMake to cross-compile"
+)]
+fn android_tls() -> rustls::ClientConfig {
+    let mut roots = rustls::RootCertStore::empty();
+    roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+        .with_safe_default_protocol_versions()
+        .expect("ring supports the default TLS versions")
+        .with_root_certificates(roots)
+        .with_no_client_auth()
+}
+
 impl Provider {
     pub fn new(waker: Option<Arc<dyn NetWaker>>) -> Self {
         let builder = reqwest::Client::builder();
+        #[cfg(target_os = "android")]
+        let builder = builder.tls_backend_preconfigured(android_tls());
         #[cfg(feature = "cookies")]
         let builder = builder.cookie_store(true);
         let client = builder.build().unwrap();
