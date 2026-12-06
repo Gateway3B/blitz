@@ -1425,6 +1425,15 @@ impl<'doc> DocumentMutator<'doc> {
                 node.set_has_snapshot(false);
             }
 
+            // Its animations and transitions go with it. The next style pass would drop them
+            // too, but a node created before then may take over the slot, and where a node's
+            // identity cannot hold its whole id (32-bit targets) it would inherit them.
+            let opaque_id = node.opaque();
+            doc.animations
+                .sets
+                .write()
+                .retain(|key, _| key.node != opaque_id);
+
             // If the node has an "id" attribute remove it from the ID map.
             if let Some(id_attr) = node.attr(local_name!("id")).map(ToString::to_string) {
                 doc.remove_from_id_map(&id_attr, node_id);

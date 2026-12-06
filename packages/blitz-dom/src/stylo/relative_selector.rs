@@ -47,8 +47,12 @@ impl crate::document::BaseDocument {
         let snapshots = Snapshots::new(&self.snapshots);
         let quirks_mode = self.stylist.quirks_mode();
         for opaque in self.snapshots.keys() {
-            let id = NodeId::from_u64(opaque.id() as u64);
-            let Some(element) = self.nodes.get(id).map(BlitzNode) else {
+            let Some(element) = self
+                .nodes
+                .id_of_opaque(*opaque)
+                .and_then(|id| self.nodes.get(id))
+                .map(BlitzNode)
+            else {
                 continue;
             };
             if !element.is_element() || !element.flags.is_in_document() {

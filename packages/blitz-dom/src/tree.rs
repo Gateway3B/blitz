@@ -8,6 +8,42 @@ use slotmap::{Key as _, KeyData, SlotMap};
 use style::stylesheets::UrlExtraData;
 
 use crate::Node;
+use style::dom::OpaqueNode;
+
+/// The [`OpaqueNode`] (Stylo's `usize` node identity) of a node id.
+///
+/// On a 64-bit target that is the whole id. A 32-bit `usize` cannot hold a
+/// 32-bit slot index and a 32-bit version, and keeping only the index made
+/// every node of a reused slot share one identity and never resolve back to
+/// its id: on a 32-bit Android tablet an element rebuilt after a page change
+/// stopped restyling when its attributes changed. There it packs the low 24
+/// bits of the index and the low 8 of the version; see [`opaque_parts`].
+#[inline(always)]
+pub(crate) fn opaque_of(id: NodeId) -> OpaqueNode {
+    #[cfg(target_pointer_width = "64")]
+    {
+        OpaqueNode(id.as_u64() as usize)
+    }
+    #[cfg(not(target_pointer_width = "64"))]
+    {
+        OpaqueNode(pack_opaque(id.as_u64()) as usize)
+    }
+}
+
+/// A node id's slot index and version, packed into 32 bits: the low 24 bits
+/// of the index, then the low 8 of the version.
+#[cfg_attr(target_pointer_width = "64", allow(dead_code))]
+pub(crate) fn pack_opaque(raw: u64) -> u32 {
+    let index = raw as u32;
+    let version = (raw >> 32) as u32;
+    (index & 0x00FF_FFFF) | (version << 24)
+}
+
+/// The slot index and the low 8 bits of the version in a packed identity.
+#[cfg_attr(target_pointer_width = "64", allow(dead_code))]
+pub(crate) fn opaque_parts(packed: u32) -> (u32, u32) {
+    (packed & 0x00FF_FFFF, packed >> 24)
+}
 
 slotmap::new_key_type! {
     /// The internal [`slotmap`] key for node storage. Only used at the
@@ -34,6 +70,10 @@ fn to_id(key: NodeKey) -> NodeId {
 /// `None`, and indexing panics) instead of aliasing the new occupant.
 pub struct NodeTree {
     map: SlotMap<NodeKey, Node>,
+    /// The version of the live node in each slot (0 for none), to resolve a
+    /// packed [`OpaqueNode`] back to its id on targets where it cannot hold one.
+    #[cfg(not(target_pointer_width = "64"))]
+    versions: Vec<u32>,
     /// Bumped whenever box geometry may have moved (layout ran or a scroll
     /// offset changed). Values derived from `final_layout()` (e.g. hoisted
     /// paint child offsets) are memoised against it. Starts at 1 so that a
@@ -55,6 +95,8 @@ impl NodeTree {
     pub(crate) fn new(native_svg: bool, url_data: UrlExtraData) -> Self {
         Self {
             map: SlotMap::with_key(),
+            #[cfg(not(target_pointer_width = "64"))]
+            versions: Vec::new(),
             geometry_generation: AtomicU64::new(1),
             viewport_scroll: crate::Point::ZERO,
             native_svg,
@@ -122,12 +164,44 @@ impl NodeTree {
 
     /// Insert a node constructed with knowledge of its own id.
     pub(crate) fn insert_with_key(&mut self, f: impl FnOnce(NodeId) -> Node) -> NodeId {
-        to_id(self.map.insert_with_key(|key| f(to_id(key))))
+        let id = to_id(self.map.insert_with_key(|key| f(to_id(key))));
+        #[cfg(not(target_pointer_width = "64"))]
+        {
+            let index = id.as_u64() as u32 as usize;
+            if self.versions.len() <= index {
+                self.versions.resize(index + 1, 0);
+            }
+            self.versions[index] = (id.as_u64() >> 32) as u32;
+        }
+        id
     }
 
     /// Remove the node with the given id, returning it if it was still live.
     pub(crate) fn remove(&mut self, id: NodeId) -> Option<Node> {
-        self.map.remove(to_key(id))
+        let node = self.map.remove(to_key(id));
+        #[cfg(not(target_pointer_width = "64"))]
+        if node.is_some()
+            && let Some(version) = self.versions.get_mut(id.as_u64() as u32 as usize)
+        {
+            *version = 0;
+        }
+        node
+    }
+
+    /// The id of the live node with this [`OpaqueNode`], if there is one.
+    pub fn id_of_opaque(&self, opaque: OpaqueNode) -> Option<NodeId> {
+        #[cfg(target_pointer_width = "64")]
+        let id = NodeId::from_u64(opaque.id() as u64);
+        #[cfg(not(target_pointer_width = "64"))]
+        let id = {
+            let (index, version_bits) = opaque_parts(opaque.id() as u32);
+            let version = *self.versions.get(index as usize)?;
+            if version == 0 || version & 0xFF != version_bits {
+                return None;
+            }
+            NodeId::from_u64(((version as u64) << 32) | index as u64)
+        };
+        self.contains_key(id).then_some(id)
     }
 
     /// Iterate over all live `(NodeId, &Node)` pairs.
@@ -156,5 +230,31 @@ impl IndexMut<NodeId> for NodeTree {
     #[inline]
     fn index_mut(&mut self, id: NodeId) -> &mut Node {
         &mut self.map[to_key(id)]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{opaque_parts, pack_opaque};
+
+    fn raw(index: u32, version: u32) -> u64 {
+        ((version as u64) << 32) | index as u64
+    }
+
+    #[test]
+    fn a_packed_identity_keeps_the_index_and_the_low_version_bits() {
+        assert_eq!(opaque_parts(pack_opaque(raw(3763, 3))), (3763, 3));
+        assert_eq!(opaque_parts(pack_opaque(raw(0, 1))), (0, 1));
+        assert_eq!(
+            opaque_parts(pack_opaque(raw(0x00FF_FFFF, 255))),
+            (0x00FF_FFFF, 255)
+        );
+        assert_eq!(opaque_parts(pack_opaque(raw(7, 257))), (7, 1));
+    }
+
+    #[test]
+    fn two_versions_of_a_slot_have_different_identities() {
+        // A node, and the node that took its slot after it was dropped.
+        assert_ne!(pack_opaque(raw(3763, 1)), pack_opaque(raw(3763, 3)));
     }
 }
