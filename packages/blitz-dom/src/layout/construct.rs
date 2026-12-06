@@ -23,7 +23,7 @@ use crate::{
     layout::damage::{
         CONSTRUCT_BOX, CONSTRUCT_DESCENDENT, CONSTRUCT_FC, sort_layout_children_by_order,
     },
-    node::{NodeFlags, NodeKind, SpecialElementData, TextInputData, TextLayout},
+    node::{NodeFlags, NodeKind, PlaceholderText, SpecialElementData, TextInputData, TextLayout},
     qual_name,
     text::parley::stylo_to_parley,
     traversal::iter_children_and_pseudos,
@@ -1020,6 +1020,72 @@ fn create_text_editor(
     if !is_multiline {
         editor.refresh_layout(&mut doc.font_ctx.lock().unwrap(), &mut doc.layout_ctx);
     }
+
+    let placeholder = create_placeholder(doc, input_element_id, is_multiline, alignment);
+    if let Some(text_input_data) = doc.nodes[input_element_id]
+        .data
+        .downcast_element_mut()
+        .and_then(|element| element.text_input_data_mut())
+    {
+        text_input_data.placeholder = placeholder;
+        if !is_multiline {
+            text_input_data
+                .relayout_placeholder(&mut doc.font_ctx.lock().unwrap(), &mut doc.layout_ctx);
+        }
+    }
+}
+
+/// A text control's `placeholder` attribute in its `::placeholder` style, not yet laid out.
+fn create_placeholder(
+    doc: &BaseDocument,
+    input_element_id: NodeId,
+    is_multiline: bool,
+    alignment: parley::layout::Alignment,
+) -> Option<Box<PlaceholderText>> {
+    use style::selector_parser::PseudoElement;
+    use style::stylist::RuleInclusion;
+
+    let node = &doc.nodes[input_element_id];
+    let text = node.attr(local_name!("placeholder"))?;
+    // A single-line control shows its placeholder with the line breaks stripped.
+    let text: String = if is_multiline {
+        text.to_string()
+    } else {
+        text.chars().filter(|c| !matches!(c, '\n' | '\r')).collect()
+    };
+    if text.is_empty() {
+        return None;
+    }
+
+    // `::placeholder` is cascaded lazily: only when something asks for its style.
+    let input_style = node.primary_styles()?.clone();
+    let read_guard = doc.guard.read();
+    let guards = StylesheetGuards::same(&read_guard);
+    let style = doc
+        .stylist
+        .lazily_compute_pseudo_element_style(
+            &guards,
+            BlitzNode(node),
+            &PseudoElement::Placeholder,
+            RuleInclusion::All,
+            &input_style,
+            false,
+            None,
+        )
+        .unwrap_or(input_style);
+    drop(read_guard);
+
+    let mut parley_style = stylo_to_parley::style(input_element_id, &style);
+    // A textarea keeps the line breaks and spaces of its placeholder, as it does its value's.
+    if is_multiline {
+        parley_style.white_space_collapse = parley::WhiteSpaceCollapse::Preserve;
+    }
+    Some(Box::new(PlaceholderText::new(
+        text,
+        parley_style,
+        alignment,
+        style.clone_color(),
+    )))
 }
 
 fn create_checkbox_input(doc: &mut BaseDocument, input_element_id: NodeId) {

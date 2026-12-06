@@ -1187,9 +1187,13 @@ impl ElementCx<'_, '_> {
             // within the content box of it's node.
             let y_offset = self.node.text_input_v_centering_offset();
             let subpixel_offset = input_data.content_box_subpixel_offset;
-            let pos = Point {
+            let unscrolled_pos = Point {
                 x: pos.x + subpixel_offset.x as f64,
-                y: pos.y + subpixel_offset.y as f64 + y_offset,
+                y: pos.y + subpixel_offset.y as f64,
+            };
+            let pos = Point {
+                x: unscrolled_pos.x,
+                y: unscrolled_pos.y + y_offset,
             };
 
             // Apply the scroll offset (stored in CSS pixels, scaled here to device pixels) so
@@ -1235,8 +1239,36 @@ impl ElementCx<'_, '_> {
                 };
             }
 
-            // Render text
             let mut draw_text_context = self.context.draw_text_context.borrow_mut();
+
+            // Render the placeholder while the control is empty. It is laid out in the
+            // `::placeholder` style, so it is centred on its own height and painted in its
+            // own colour.
+            if let Some(placeholder) = input_data.shown_placeholder() {
+                let content_box_height = self.node.final_layout().content_box_height();
+                let y_offset = input_data.placeholder_centering_offset(content_box_height);
+                let transform = self.transform
+                    * Affine::translate((
+                        unscrolled_pos.x * self.scale,
+                        (unscrolled_pos.y + y_offset as f64) * self.scale,
+                    ));
+                crate::text::stroke_text(
+                    scene,
+                    placeholder.layout.lines(),
+                    self.context.dom,
+                    transform,
+                    TextPaintOptions {
+                        scale: self.scale,
+                        brush_override: Some(placeholder.color.as_srgb_color()),
+                    },
+                    self.node.id,
+                    &mut draw_text_context,
+                    None,
+                );
+                return;
+            }
+
+            // Render text
             crate::text::stroke_text(
                 scene,
                 input_data.editor.try_layout().unwrap().lines(),
