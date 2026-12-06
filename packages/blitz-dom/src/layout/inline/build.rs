@@ -41,13 +41,25 @@ pub(crate) fn build_inline_layout_into(
             .and_then(|parent_id| nodes[parent_id].primary_styles())
     });
 
-    let parley_style = root_node_style
+    let mut parley_style = root_node_style
         .as_ref()
         .map(|s| stylo_to_parley::style(inline_context_root_node_id, s))
         .unwrap_or_else(|| parley::TextStyle {
             white_space_collapse: WhiteSpaceCollapse::Collapse,
             ..Default::default()
         });
+
+    // A `<select>` shows the label of its selected option, which is layout-only text: it is
+    // not one of the select's children. Its white space is kept and it never wraps.
+    let select_label = root_node
+        .element_data()
+        .and_then(|el| match &el.special_data {
+            crate::node::SpecialElementData::Select(data) => Some(data.label.as_str()),
+            _ => None,
+        });
+    if select_label.is_some() {
+        parley_style.white_space_collapse = WhiteSpaceCollapse::Preserve;
+    }
 
     // Create a parley style run builder
     let mut builder = layout_ctx.style_run_builder(font_ctx, scale, true);
@@ -70,6 +82,31 @@ pub(crate) fn build_inline_layout_into(
         .as_deref()
         .map(|s| stylo_to_parley::case_transform(s))
         .unwrap_or(CaseTransform::NONE);
+
+    if let Some(label) = select_label {
+        text_layout.boxes.clear();
+        let (text, changes) = text_transformer.transform(label, &text_transform, "", false);
+        collapser.push_text(
+            &mut builder,
+            root_style_index,
+            None,
+            inline_context_root_node_id,
+            label,
+            text,
+            changes,
+            WhiteSpace {
+                collapse: WhiteSpaceCollapse::Preserve,
+                wrap: false,
+                ..root_white_space
+            },
+        );
+        let (text, offset_map) = collapser.finish();
+        builder.build_into(&mut text_layout.layout, &text);
+        text_layout.layout.break_all_lines(None);
+        text_layout.text = text;
+        text_layout.offset_map = offset_map;
+        return;
+    }
 
     // Render position-inside list items
     if let Some(ListItemLayout {
