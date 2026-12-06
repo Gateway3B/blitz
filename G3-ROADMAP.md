@@ -106,13 +106,16 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
 - ☐ `env(safe-area-inset-*)` values on mobile.
 - ☐ `backdrop-filter` and full `filter` on the default (non-Skia) renderer.
 
-- ◐ Popovers and the top layer, opened from Rust (`BaseDocument::show_popover`):
-  every g3-ui overlay sits in a `popover="manual"` layer. `g3-own/popover`.
+- ☑ Popovers and the top layer, opened from Rust (`BaseDocument::show_popover`):
+  every g3-ui overlay sits in a `popover="manual"` layer. Left: `::backdrop`,
+  the toggle events, `<dialog>.showModal()`.
 - ☑ Head elements (`document::Style`, `Title`) in a headless `DioxusDocument`.
 
 ### W3 — g3-ui on native
-- ◐ `native` feature in the library: the stylesheet, the shell's width class
-  and the root theme colors are done in Rust; overlays wait on popovers.
+- ◐ `native` feature in the library: the stylesheet, the shell's width class,
+  the root theme colors, the overlay top layer (`layers.js`) and overlay
+  keyboard focus (`focus.js`) are done in Rust, with behaviour tests on a
+  bottom sheet. Next: popover placement and tooltips, then the gestures.
 - ☑ The gallery runs on Dioxus Native: g3-ui branch `native-blitz`, crate
   `native/` (a window, a headless renderer, behaviour tests). No change to
   the library was needed for first paint or for the Rust-handled behaviour
