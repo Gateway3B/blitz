@@ -29,10 +29,10 @@ use blitz_dom::node::{
 };
 use blitz_dom::text_overflow::{self, Cut};
 use blitz_dom::{BaseDocument, ElementData, Node, NodeId, local_name};
-use parley::PositionedLayoutItem;
-use smallvec::SmallVec;
 use blitz_traits::devtools::DevtoolSettings;
 use blitz_traits::events::Point as BlitzPoint;
+use parley::PositionedLayoutItem;
+use smallvec::SmallVec;
 
 use style::values::computed::{BorderCornerRadius, ColorOrAuto};
 use style::{
@@ -262,8 +262,8 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
             scene,
             root_id,
             Affine::translate(Vec2 {
-                x: self.initial_x - (viewport_scroll.x * self.scale),
-                y: self.initial_y - (viewport_scroll.y * self.scale),
+                x: self.initial_x - snap_scroll(viewport_scroll.x * self.scale),
+                y: self.initial_y - snap_scroll(viewport_scroll.y * self.scale),
             }),
             viewport_clip_rect,
         );
@@ -323,8 +323,8 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
 
     fn scrolled_transform(&self, node: &Node, transform: Affine) -> Affine {
         transform.then_translate(Vec2 {
-            x: -node.scroll_offset().x * self.scale,
-            y: -node.scroll_offset().y * self.scale,
+            x: -snap_scroll(node.scroll_offset().x * self.scale),
+            y: -snap_scroll(node.scroll_offset().y * self.scale),
         })
     }
 
@@ -1776,4 +1776,15 @@ fn overflow_clip_shape(
         }
         _ => frame.padding_box_shape(),
     }
+}
+
+/// A scroll offset in device pixels, moved to the nearest whole one for painting.
+///
+/// Layout puts every edge on a device pixel. Scrolled content drawn at a fraction of one
+/// would antialias every edge across two pixels at part strength, a different part on each
+/// frame of a scroll: thin lines and text shimmer as they move. Browsers draw scrolled content
+/// at whole device pixels too. Hit testing keeps the exact offset; the two differ by under
+/// half a device pixel.
+pub(crate) fn snap_scroll(offset: f64) -> f64 {
+    offset.round()
 }

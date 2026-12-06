@@ -506,6 +506,7 @@ impl BaseDocument {
         };
 
         let root_element_id = crate::taffy_node_id(self.root_element().id);
+        let scale = self.viewport.scale();
 
         // println!("\n\nRESOLVE LAYOUT\n===========\n");
 
@@ -525,13 +526,18 @@ impl BaseDocument {
         // Every box answered from its layout cache: the unrounded geometry is what the last
         // pass rounded, and rounding it again would be a walk over the whole tree for the
         // same result.
-        if state.computed == 0 {
+        if state.computed == 0 && state.rounded_at_scale == Some(scale) {
             return;
         }
+        // Edges are rounded to device pixels, not CSS pixels. At a scale such as 1.5 a whole
+        // CSS pixel is a pixel and a half: rounded to those, edges land on half device pixels
+        // (every line antialiased across two) and a border one device pixel wide, which Stylo
+        // snaps a 1px border to, rounds to 0 or 1 CSS pixel depending on where its box falls.
         #[cfg(feature = "writing-mode")]
-        state.physicalise_and_round_layout(root_element_id);
+        state.physicalise_and_round_layout(root_element_id, scale);
         #[cfg(not(feature = "writing-mode"))]
-        taffy::round_layout(&mut state, root_element_id);
+        taffy::round_layout_to_grid(&mut state, root_element_id, scale);
+        state.rounded_at_scale = Some(scale);
 
         // println!("\n\n");
         // taffy::print_tree(self, root_node_id)
