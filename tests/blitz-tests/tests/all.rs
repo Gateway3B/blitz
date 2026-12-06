@@ -109,6 +109,7 @@ mod range_input;
 mod render_blocking_stylesheet;
 mod resize_observer;
 mod resize_restyle;
+mod reveal_above_keyboard;
 mod rotate_z_axis;
 mod safe_area;
 mod scale_change_overflow;

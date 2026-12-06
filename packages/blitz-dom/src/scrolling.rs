@@ -754,6 +754,56 @@ impl BaseDocument {
         }
     }
 
+    /// Scrolls the element's scroll containers, innermost first, so that it sits between
+    /// `top` and `bottom` (in client coordinates) with a little room around it: what a
+    /// browser does for a focused field when a soft keyboard covers the bottom of the
+    /// window. Does nothing if it is there already. Returns whether anything scrolled.
+    pub fn scroll_into_visible_area(&mut self, node_id: NodeId, top: f32, bottom: f32) -> bool {
+        const ROOM: f32 = 16.0;
+        let Some(node) = self.nodes.get(node_id) else {
+            return false;
+        };
+        let position = node.absolute_position(0.0, 0.0);
+        let height = node.final_layout().size.height;
+        let client_top = position.y - self.viewport_scroll().y as f32;
+        let client_bottom = client_top + height;
+        let delta = if client_bottom + ROOM > bottom && height + 2.0 * ROOM <= bottom - top {
+            client_bottom + ROOM - bottom
+        } else if client_top - ROOM < top {
+            client_top - ROOM - top
+        } else {
+            return false;
+        };
+        // Each scroll container takes what it can, innermost first, `overflow: hidden` ones
+        // included (as `scrollIntoView` scrolls them), and the viewport the rest.
+        let mut remaining = delta as f64;
+        let mut current = node.parent;
+        while let Some(id) = current {
+            if remaining.abs() < 0.5 {
+                return true;
+            }
+            let Some(node) = self.nodes.get(id) else {
+                break;
+            };
+            let clips = node
+                .primary_styles()
+                .is_some_and(|style| style.clone_overflow_y() != Overflow::Visible);
+            let parent = node.parent;
+            if clips && node.scroll_height() > node.client_height() {
+                let before = node.scroll_offset().y;
+                self.scroll_by(id, 0.0, remaining, ScrollBehavior::Instant);
+                remaining -= self.nodes[id].scroll_offset().y - before;
+            }
+            current = parent;
+        }
+        if remaining.abs() >= 0.5 {
+            let before = self.viewport_scroll().y;
+            self.scroll_chain_by(None, 0.0, -remaining);
+            remaining -= self.viewport_scroll().y - before;
+        }
+        (remaining - delta as f64).abs() >= 0.5
+    }
+
     /// Scroll the viewport so that the given element has the requested alignment in each axis.
     pub fn scroll_into_view(
         &mut self,

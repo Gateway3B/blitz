@@ -49,15 +49,36 @@ fn get_safe_area_insets(window: &dyn Window) -> PhysicalInsets<u32> {
 /// Splits the system's insets between the shell and the page. A page that covers the screen
 /// (`viewport-fit=cover`) is laid out under the system's bars and told where they are through
 /// `env(safe-area-inset-*)`; otherwise the shell keeps the viewport clear of them, and the
-/// page is told of none. Returns the insets the shell keeps clear and those the page is told.
-fn split_insets(system: PhysicalInsets<u32>, fit: ViewportFit) -> (PhysicalInsets<u32>, Insets) {
-    match fit {
+/// page is told of none. An open soft keyboard (`keyboard`, from the bottom) is kept clear in
+/// either case, as an Android web view shrinks for it: the page fits above it and can scroll
+/// a focused field into view. Returns the insets the shell keeps clear and those the page
+/// is told.
+fn split_insets(
+    system: PhysicalInsets<u32>,
+    keyboard: u32,
+    fit: ViewportFit,
+) -> (PhysicalInsets<u32>, Insets) {
+    let (mut kept_clear, mut told) = match fit {
         ViewportFit::Cover => (
             PhysicalInsets::new(0, 0, 0, 0),
             Insets::new(system.top, system.right, system.bottom, system.left),
         ),
         ViewportFit::Auto => (system, Insets::ZERO),
+    };
+    if keyboard > 0 {
+        kept_clear.bottom = kept_clear.bottom.max(keyboard);
+        // The page's bottom edge is the keyboard's top, which no bar covers.
+        told.bottom = 0;
     }
+    (kept_clear, told)
+}
+
+/// How far an open soft keyboard reaches up from the bottom of the window.
+fn keyboard_inset() -> u32 {
+    #[cfg(target_os = "android")]
+    return crate::android::keyboard_inset();
+    #[cfg(not(target_os = "android"))]
+    0
 }
 
 fn content_size(size: PhysicalSize<u32>, insets: PhysicalInsets<u32>) -> (u32, u32) {
@@ -131,6 +152,10 @@ pub struct View<Rend: WindowRenderer> {
     pub animation_timer: Option<Instant>,
     pub is_visible: bool,
     pub safe_area_insets: PhysicalInsets<u32>,
+    /// The keyboard's height and the focused node when the focused text field was last
+    /// brought above the keyboard.
+    #[cfg(target_os = "android")]
+    keyboard_reveal: (u32, Option<blitz_traits::node_id::NodeId>),
 
     #[cfg(target_arch = "wasm32")]
     pending_resize: Option<winit::dpi::PhysicalSize<u32>>,
@@ -250,6 +275,8 @@ impl<Rend: WindowRenderer> View<Rend> {
             active_events: Arc::new(AtomicRefCell::new(Vec::new())),
             pointer_ids: PointerIds::default(),
             safe_area_insets,
+            #[cfg(target_os = "android")]
+            keyboard_reveal: (0, None),
             #[cfg(target_arch = "wasm32")]
             pending_resize: None,
             #[cfg(target_arch = "wasm32")]
@@ -450,6 +477,10 @@ impl<Rend: WindowRenderer> View<Rend> {
         self.doc
             .resolve_and_settle(animation_time, self.waker.as_ref());
 
+        // After layout, which a keyboard that just opened has shrunk the page for.
+        #[cfg(target_os = "android")]
+        self.reveal_focus_above_keyboard();
+
         let mut inner = self.doc.inner_mut();
 
         // Unregister resources (e.g. textures) from dropped custom widget nodes
@@ -577,7 +608,8 @@ impl<Rend: WindowRenderer> View<Rend> {
         // Winit can request a redraw for a safe-area change without resizing the surface, and
         // the page can change its `viewport-fit`.
         let fit = self.doc.inner().viewport_fit();
-        let (kept_clear, told) = split_insets(get_safe_area_insets(&*self.window), fit);
+        let (kept_clear, told) =
+            split_insets(get_safe_area_insets(&*self.window), keyboard_inset(), fit);
         let changed = kept_clear != self.safe_area_insets
             || self.doc.inner().viewport().safe_area_insets != told;
         if changed {
@@ -588,6 +620,39 @@ impl<Rend: WindowRenderer> View<Rend> {
                 viewport.safe_area_insets = told;
             });
         }
+    }
+
+    /// Brings the focused text field above the soft keyboard, as a browser does, when the
+    /// keyboard opens or grows or the focus moves while it is open.
+    #[cfg(target_os = "android")]
+    fn reveal_focus_above_keyboard(&mut self) {
+        let keyboard = crate::android::keyboard_inset();
+        let mut doc = self.doc.inner_mut();
+        let focus = doc.get_focussed_node_id();
+        let state = (keyboard, focus);
+        if keyboard == 0 || state == self.keyboard_reveal {
+            self.keyboard_reveal = state;
+            return;
+        }
+        self.keyboard_reveal = state;
+        let Some(focus) = focus else {
+            return;
+        };
+        let is_text_field = doc
+            .get_node(focus)
+            .and_then(|node| node.element_data())
+            .is_some_and(|element| element.text_input_data().is_some());
+        if !is_text_field {
+            return;
+        }
+        // The keyboard covers the window from its bottom edge; the viewport starts below
+        // whatever the shell keeps clear at the top.
+        let scale = doc.viewport().scale();
+        let surface_height = self.window.surface_size().height;
+        let top = doc.viewport().safe_area_insets.top as f32 / scale;
+        let bottom =
+            surface_height.saturating_sub(keyboard + self.safe_area_insets.top) as f32 / scale;
+        doc.scroll_into_visible_area(focus, top, bottom);
     }
 
     #[cfg(feature = "accessibility")]
@@ -723,7 +788,7 @@ impl<Rend: WindowRenderer> View<Rend> {
             },
             WindowEvent::SurfaceResized(physical_size) => {
                 let fit = self.doc.inner().viewport_fit();
-                let (kept_clear, told) = split_insets(get_safe_area_insets(&*self.window), fit);
+                let (kept_clear, told) = split_insets(get_safe_area_insets(&*self.window), keyboard_inset(), fit);
                 self.safe_area_insets = kept_clear;
                 self.doc.inner_mut().viewport_mut().safe_area_insets = told;
                 // On WASM, defer the apply: wgpu's surface.configure clears the canvas,
