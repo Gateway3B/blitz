@@ -4,6 +4,7 @@ use blitz_traits::{
 };
 use keyboard_types::{Key, Modifiers, NamedKey};
 use parley::{FontContext, LayoutContext, PlainEditorDriver};
+use std::num::NonZeroUsize;
 use std::ops::{Deref, DerefMut};
 
 use crate::text::parley::TextBrush;
@@ -1040,10 +1041,8 @@ impl TextInputData {
                 before_bytes,
                 after_bytes,
             } => {
-                let _ = before_bytes;
-                let _ = after_bytes;
-                // TODO
-                None
+                let changed = driver.delete_surrounding(before_bytes, after_bytes);
+                changed.then_some(GeneratedTextInputEvent::Input)
             }
         }
     }
@@ -1178,6 +1177,48 @@ impl EditDriver<'_> {
         }
     }
 
+    /// Deletes `before` bytes of text before the selection and `after` bytes after it, as a
+    /// soft keyboard asks to when it corrects a word or deletes past what it is composing.
+    /// The counts are in bytes of the value: of the secret for a masked value. Returns whether
+    /// anything was deleted.
+    fn delete_surrounding(&mut self, before: usize, after: usize) -> bool {
+        let len_before = self.driver.editor.raw_text().len();
+        let (before, after) = if self.is_masked() {
+            self.masked_lengths(before, after)
+        } else {
+            (before, after)
+        };
+        if let Some(after) = NonZeroUsize::new(after) {
+            self.remove(|driver| driver.delete_bytes_after_selection(after));
+        }
+        if let Some(before) = NonZeroUsize::new(before) {
+            self.remove(|driver| driver.delete_bytes_before_selection(before));
+        }
+        self.driver.editor.raw_text().len() != len_before
+    }
+
+    /// Byte counts in the secret around the selection, as byte counts in the mask.
+    fn masked_lengths(&self, before: usize, after: usize) -> (usize, usize) {
+        let Some(secret) = self.secret.as_deref() else {
+            return (before, after);
+        };
+        let selected = self.driver.editor.raw_selection().text_range();
+        let start = char_to_byte(secret, selected.start / Self::MASK_LEN);
+        let end = char_to_byte(secret, selected.end / Self::MASK_LEN);
+        // Only whole characters: a count that ends inside one stops short of it.
+        let mut from = start.saturating_sub(before);
+        while !secret.is_char_boundary(from) {
+            from += 1;
+        }
+        let mut to = (end + after).min(secret.len());
+        while !secret.is_char_boundary(to) {
+            to -= 1;
+        }
+        let chars_before = secret[from..start].chars().count();
+        let chars_after = secret[end..to].chars().count();
+        (chars_before * Self::MASK_LEN, chars_after * Self::MASK_LEN)
+    }
+
     fn set_compose(&mut self, text: &str, cursor: Option<(usize, usize)>) {
         if self.secret.is_none() {
             return self.driver.set_compose(text, cursor);
@@ -1226,5 +1267,38 @@ mod tests {
             BlitzImeEvent::Commit("text".into()),
         );
         assert_eq!(input.editor.text(), "text");
+    }
+
+    /// Types `typed` as a soft keyboard does, then deletes around the caret at its end.
+    fn delete_surrounding(password: bool, typed: &str, before: usize, after: usize) -> String {
+        let mut input = TextInputData::new(false, password);
+        let mut font_ctx = FontContext::new();
+        let mut layout_ctx = LayoutContext::new();
+        let mut ime = |input: &mut TextInputData, event| {
+            input.apply_ime_event(&mut font_ctx, &mut layout_ctx, event)
+        };
+        ime(&mut input, BlitzImeEvent::Commit(typed.into()));
+        let changed = ime(
+            &mut input,
+            BlitzImeEvent::DeleteSurrounding {
+                before_bytes: before,
+                after_bytes: after,
+            },
+        );
+        assert_eq!(changed.is_some(), before + after > 0);
+        input.value()
+    }
+
+    #[test]
+    fn ime_deletes_before_the_caret() {
+        assert_eq!(delete_surrounding(false, "hello", 2, 0), "hel");
+        assert_eq!(delete_surrounding(false, "naïve", 4, 0), "na");
+        assert_eq!(delete_surrounding(false, "hi", 9, 0), "");
+    }
+
+    #[test]
+    fn ime_deletes_from_a_password_by_its_value() {
+        assert_eq!(delete_surrounding(true, "pässword", 6, 0), "pä");
+        assert_eq!(delete_surrounding(true, "pw", 1, 0), "p");
     }
 }
