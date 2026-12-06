@@ -37,8 +37,20 @@ use crate::{
 };
 
 impl BaseDocument {
+    /// Bring style and layout up to date between frames, as reading
+    /// `offsetWidth` does in a browser: for code that changes the document
+    /// and has to measure the result before it is painted (placing a popover
+    /// beside its anchor, say).
+    ///
+    /// Animations are sampled at the time of the last frame, so one that
+    /// starts in this pass starts then rather than at time zero.
+    pub fn flush_layout(&mut self) {
+        self.resolve(self.last_animation_time);
+    }
+
     /// Restyle the tree and then relayout it
     pub fn resolve(&mut self, current_time_for_animations: f64) {
+        self.last_animation_time = current_time_for_animations;
         if self.root_node().first_element_child().is_none() {
             #[cfg(feature = "tracing")]
             tracing::warn!("No DOM - not resolving");

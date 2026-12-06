@@ -362,6 +362,9 @@ pub struct BaseDocument {
     /// When each scroll container's overlay scrollbars were last shown
     /// (scrolled, or the pointer left the thumb); drives their fade-out
     pub(crate) scrollbar_activity: HashMap<NodeId, Instant>,
+    /// The animation time of the last [`resolve`](Self::resolve), for
+    /// [`flush_layout`](Self::flush_layout).
+    pub(crate) last_animation_time: f64,
     /// Whether and what kind of scroll animation is currently in progress
     pub(crate) scroll_animation: ScrollAnimationState,
     /// Scrollers which have moved and are awaiting a `scrollend` event. Includes scrolls
@@ -651,6 +654,7 @@ impl BaseDocument {
             pointer_captures: SmallVec::new(),
             hovered_scrollbar: None,
             scrollbar_activity: HashMap::new(),
+            last_animation_time: 0.0,
             scroll_animation: ScrollAnimationState::None,
             active_scroll_nodes: Vec::new(),
             pending_events: EventQueue::default(),
