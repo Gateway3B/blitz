@@ -18,6 +18,9 @@ pub(crate) fn handle_key_or_input_event(
     event: KeyboardOrTextInputEvent,
 ) {
     if let KeyboardOrTextInputEvent::KeyPress(event) = &event {
+        if doc.handle_select_key(event) {
+            return;
+        }
         if event.key == Key::Named(NamedKey::Tab) {
             let backwards = event.modifiers.contains(Modifiers::SHIFT);
             if backwards {

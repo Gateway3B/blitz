@@ -65,6 +65,9 @@ mod resolve;
 mod resolved_style;
 /// Scrolling of nodes and the viewport, and scroll animations.
 mod scrolling;
+mod select;
+mod select_overlay;
+pub use select_overlay::{SelectOverlay, SelectOverlayRow};
 mod selection;
 /// `position: sticky` offsets, resolved after layout and on scroll.
 mod sticky;

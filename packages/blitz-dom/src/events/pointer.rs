@@ -627,6 +627,18 @@ pub(crate) fn handle_click(doc: &mut BaseDocument, target: NodeId, event: &Blitz
             }
 
             match el.name.local {
+                // A click that did not come from a pointer press on the select itself (those
+                // never get here: see `handle_select_ui_event`), such as one on its label.
+                local_name!("select")
+                    if matches!(el.special_data, SpecialElementData::Select(_)) =>
+                {
+                    if doc.open_select == Some(node_id) {
+                        doc.close_select();
+                    } else {
+                        doc.open_select(node_id);
+                    }
+                    break 'matched;
+                }
                 local_name!("input") if el.input_type() == Some("checkbox") => {
                     let mut is_checked = false;
                     doc.snapshot_node_and(node_id, ElementState::CHECKED, |node| {
