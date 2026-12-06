@@ -114,8 +114,19 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
 ### W3 — g3-ui on native
 - ◐ `native` feature in the library: the stylesheet, the shell's width class,
   the root theme colors, the overlay top layer (`layers.js`) and overlay
-  keyboard focus (`focus.js`) are done in Rust, with behaviour tests on a
-  bottom sheet. Next: popover placement and tooltips, then the gestures.
+  keyboard focus (`focus.js`) and popover placement (`popover.js`) are done
+  in Rust, with behaviour tests on a bottom sheet, a menu and a select.
+  Next: tooltips, then the gestures.
+- ☐ CSS anchor positioning (`anchor-name`, `position-anchor`,
+  `position-area`, `position-try-fallbacks`, `anchor-size()`). It would
+  replace the popover placement code on native and, where browsers have it,
+  `popover.js` on the web, with the same stylesheet. Stylo parses it for
+  Gecko only; the layout is ours to write.
+- ☐ Interactive parity: drive the same clicks in Chrome (the web playground)
+  and in the native gallery and compare, so open overlays are compared too.
+- ◐ Android: the g3-ui gallery builds with `dx build --android --renderer
+  native`, installs and starts on a Galaxy Tab A; not yet looked at on
+  screen.
 - ☑ The gallery runs on Dioxus Native: g3-ui branch `native-blitz`, crate
   `native/` (a window, a headless renderer, behaviour tests). No change to
   the library was needed for first paint or for the Rust-handled behaviour
