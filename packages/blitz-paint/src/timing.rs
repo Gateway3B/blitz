@@ -23,9 +23,6 @@ use anyrender::{
 use kurbo::{Affine, Shape, Stroke, Vec2};
 use peniko::{BlendMode, Color, Fill, FontData, StyleRef};
 
-/// How many more non-rect fills to describe in the log (temporary).
-static DESCRIBE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-
 #[derive(Default, Clone, Copy)]
 struct Tally {
     count: u32,
@@ -201,19 +198,6 @@ impl<S: PaintScene> PaintScene for TimedScene<'_, S> {
         shape: &impl Shape,
         anti_aliasing: anyrender::AntiAliasing,
     ) {
-        if DESCRIBE.load(std::sync::atomic::Ordering::Relaxed) > 0 && shape.as_rect().is_none() {
-            DESCRIBE.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
-            let curves = shape
-                .path_elements(0.1)
-                .filter(|el| matches!(el, kurbo::PathEl::CurveTo(..) | kurbo::PathEl::QuadTo(..)))
-                .count();
-            println!(
-                "paint-shape {} bbox {:?} curves {curves} transform {:?}",
-                std::any::type_name_of_val(shape),
-                shape.bounding_box(),
-                transform.as_coeffs()
-            );
-        }
         let tally = if shape.as_rect().is_some() {
             &mut self.tallies.fill_rect
         } else if is_rounded(shape) {
