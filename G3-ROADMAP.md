@@ -124,6 +124,14 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   Gecko only; the layout is ours to write.
 - ☐ Interactive parity: drive the same clicks in Chrome (the web playground)
   and in the native gallery and compare, so open overlays are compared too.
+- ◐ Smoothness is measured and recorded, not assumed: the engine's work per
+  frame headlessly (also on the device's own CPU over `adb shell`) and the
+  frames that reach the screen from the compositor (`g3/tools/smoothness.mjs`).
+  Numbers live in g3-ui's `docs/native-performance.md`. First finding fixed:
+  every resolve walked the whole tree twice. Still to do: on-screen numbers
+  from the tablet, the first frame of an animation (9 to 12ms of engine work
+  on a Galaxy Tab A), and incremental rounding when only part of the tree
+  was laid out again.
 - ◐ Android: the g3-ui gallery builds with `dx build --android --renderer
   native`, installs and starts on a Galaxy Tab A; not yet looked at on
   screen.
