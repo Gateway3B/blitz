@@ -1,0 +1,85 @@
+<!doctype html>
+<!-- G3 behaviour probes for CSS styling of inline SVG. Same format as
+     css-features.html: each row is 20px tall with a 20x16 swatch at x=0, RED by
+     default and GREEN only when the property under test really changes what is
+     painted. Read a screenshot with tools/probe-report.mjs.
+     Each swatch is an <svg viewBox="0 0 20 16"> on a red CSS background. Where
+     the property under test removes paint, a green rect (attributes only) sits
+     under a red shape that the property has to remove. The report samples the
+     swatch at viewBox points (10,8) and (5,8). -->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; background: #fff; font: 12px/20px sans-serif; color: #000; }
+  .row { height: 20px; display: flex; align-items: center; }
+  .s { width: 20px; height: 16px; flex: none; margin-right: 6px; background: red; }
+  .ok { background: green; }
+  svg { width: 20px; height: 16px; flex: none; margin-right: 6px; background: red; }
+
+  /* paint from classes, inheritance, var() and currentColor */
+  .fill-green { fill: green; }
+  .group-fill { fill: green; }
+  .stroke-current { color: green; }
+  .stroke-current path { fill: none; stroke: currentColor; stroke-width: 16; }
+  #varstroke, #varwidth { --ink: green; --w: 28; }
+  .var-stroke { fill: none; stroke: var(--ink); stroke-width: 16; }
+  .var-width { stroke-width: var(--w); }
+  #descendant svg > g path { fill: none; stroke: green; stroke-width: 16; }
+
+  /* stroke geometry */
+  .cap-square { stroke-linecap: square; }
+  .cap-round { stroke-linecap: round; }
+  .join-bevel { stroke-linejoin: bevel; }
+  .miter-1 { stroke-miterlimit: 1; }
+  .dash { stroke-dasharray: 20 20; }
+  .dashoffset { stroke-dashoffset: 20; }
+
+  /* properties that remove the red shape */
+  .fill-opacity-0 { fill-opacity: 0; }
+  .stroke-opacity-0 { stroke-opacity: 0; }
+  .opacity-0 { opacity: 0; }
+  .hidden { display: none; }
+  .invisible { visibility: hidden; }
+  .evenodd { fill-rule: evenodd; }
+  .no-stroke { stroke: none; }
+  .no-fill { fill: none; }
+
+  /* animations, frozen at a known time */
+  @keyframes dash-move { from { stroke-dashoffset: 20; } to { stroke-dashoffset: 60; } }
+  .anim-dash { animation: dash-move 2s linear -1s paused both; }
+  @keyframes fill-in { from { fill: red; } to { fill: green; } }
+  .anim-fill { animation: fill-in 1s linear -2s forwards; }
+  @keyframes fade-out { from { opacity: 1; } to { opacity: 0; } }
+  .anim-opacity { animation: fade-out 1s linear -2s forwards; }
+</style>
+</head>
+<body>
+<div class="row" id="baseline"><div class="s ok"></div>baseline (must be green)</div>
+<div class="row" id="classfill"><svg viewBox="0 0 20 16"><rect class="fill-green" width="20" height="16" fill="red"/></svg>class rule beats fill attribute</div>
+<div class="row" id="inheritfill"><svg viewBox="0 0 20 16"><g class="group-fill" fill="red"><rect width="20" height="16"/></g></svg>fill inherited from a styled group</div>
+<div class="row" id="descendant"><svg viewBox="0 0 20 16"><g><path d="M0 8 H20"/></g></svg>descendant selector across the svg root</div>
+<div class="row" id="currentstroke"><svg class="stroke-current" viewBox="0 0 20 16"><path d="M0 8 H20"/></svg>stroke: currentColor from CSS</div>
+<div class="row" id="varstroke"><svg viewBox="0 0 20 16"><path class="var-stroke" d="M0 8 H20"/></svg>stroke from var() set on an ancestor</div>
+<div class="row" id="varwidth"><svg viewBox="0 0 20 16"><path class="var-width" d="M0 2 H20" fill="none" stroke="green"/></svg>stroke-width from var()</div>
+<div class="row" id="linecap"><svg viewBox="0 0 20 16"><path class="cap-square" d="M8 8 H12" fill="none" stroke="green" stroke-width="16"/></svg>stroke-linecap: square</div>
+<div class="row" id="linecapround"><svg viewBox="0 0 20 16"><path class="cap-round" d="M10 8 H10.01" fill="none" stroke="green" stroke-width="32"/></svg>stroke-linecap: round</div>
+<div class="row" id="linejoin"><svg viewBox="0 0 20 16"><rect width="20" height="16" fill="green"/><path class="join-bevel" d="M30 6 L14 8 L30 10" fill="none" stroke="red" stroke-width="4" stroke-miterlimit="20"/></svg>stroke-linejoin: bevel</div>
+<div class="row" id="miterlimit"><svg viewBox="0 0 20 16"><rect width="20" height="16" fill="green"/><path class="miter-1" d="M30 6 L14 8 L30 10" fill="none" stroke="red" stroke-width="4" stroke-miterlimit="20"/></svg>stroke-miterlimit</div>
+<div class="row" id="dasharray"><svg viewBox="0 0 20 16"><rect width="20" height="16" fill="green"/><path class="dash" d="M-20 8 H20" fill="none" stroke="red" stroke-width="16"/></svg>stroke-dasharray leaves gaps</div>
+<div class="row" id="dashoffset"><svg viewBox="0 0 20 16"><path class="dashoffset" d="M-20 8 H20" fill="none" stroke="green" stroke-width="16" stroke-dasharray="20 20"/></svg>stroke-dashoffset</div>
+<div class="row" id="fillopacity"><svg viewBox="0 0 20 16"><rect width="20" height="16" fill="green"/><rect class="fill-opacity-0" width="20" height="16" fill="red"/></svg>fill-opacity</div>
+<div class="row" id="strokeopacity"><svg viewBox="0 0 20 16"><rect width="20" height="16" fill="green"/><path class="stroke-opacity-0" d="M0 8 H20" fill="none" stroke="red" stroke-width="16"/></svg>stroke-opacity</div>
+<div class="row" id="opacity"><svg viewBox="0 0 20 16"><rect width="20" height="16" fill="green"/><rect class="opacity-0" width="20" height="16" fill="red"/></svg>opacity on a shape</div>
+<div class="row" id="groupopacity"><svg viewBox="0 0 20 16"><rect width="20" height="16" fill="green"/><g class="opacity-0"><rect width="20" height="16" fill="red"/></g></svg>opacity on a group</div>
+<div class="row" id="displaynone"><svg viewBox="0 0 20 16"><rect width="20" height="16" fill="green"/><rect class="hidden" width="20" height="16" fill="red"/></svg>display: none on a shape</div>
+<div class="row" id="displaynoneg"><svg viewBox="0 0 20 16"><rect width="20" height="16" fill="green"/><g class="hidden"><rect width="20" height="16" fill="red"/></g></svg>display: none on a group</div>
+<div class="row" id="visibility"><svg viewBox="0 0 20 16"><rect width="20" height="16" fill="green"/><rect class="invisible" width="20" height="16" fill="red"/></svg>visibility: hidden on a shape</div>
+<div class="row" id="fillrule"><svg viewBox="0 0 20 16"><rect width="20" height="16" fill="green"/><path class="evenodd" d="M-10 -10 H30 V26 H-10 Z M0 0 H20 V16 H0 Z" fill="red"/></svg>fill-rule: evenodd</div>
+<div class="row" id="strokenone"><svg viewBox="0 0 20 16"><rect width="20" height="16" fill="green"/><path class="no-stroke" d="M0 8 H20" fill="none" stroke="red" stroke-width="16"/></svg>stroke: none beats stroke attribute</div>
+<div class="row" id="fillnone"><svg viewBox="0 0 20 16"><rect width="20" height="16" fill="green"/><rect class="no-fill" width="20" height="16" fill="red"/></svg>fill: none beats fill attribute</div>
+<div class="row" id="animdash"><svg viewBox="0 0 20 16"><path class="anim-dash" d="M0 8 H20" fill="none" stroke="green" stroke-width="16" stroke-dasharray="20 20" stroke-dashoffset="20"/></svg>animated stroke-dashoffset, mid-animation</div>
+<div class="row" id="animfill"><svg viewBox="0 0 20 16"><rect class="anim-fill" width="20" height="16" fill="red"/></svg>animated fill, end state</div>
+<div class="row" id="animopacity"><svg viewBox="0 0 20 16"><rect width="20" height="16" fill="green"/><rect class="anim-opacity" width="20" height="16" fill="red"/></svg>animated opacity, end state</div>
+</body>
+</html>
