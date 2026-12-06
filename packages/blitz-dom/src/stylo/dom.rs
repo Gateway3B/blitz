@@ -316,7 +316,9 @@ impl selectors::Element for BlitzNode<'_> {
             NonTSPseudoClass::Open => self.element_state().contains(ElementState::OPEN),
             NonTSPseudoClass::Optional => self.element_state().contains(ElementState::OPTIONAL_),
             NonTSPseudoClass::OutOfRange => false,
-            NonTSPseudoClass::PopoverOpen => false,
+            NonTSPseudoClass::PopoverOpen => {
+                self.element_state().contains(ElementState::POPOVER_OPEN)
+            }
             NonTSPseudoClass::Required => self.element_state().contains(ElementState::REQUIRED),
             NonTSPseudoClass::UserInvalid => false,
             NonTSPseudoClass::UserValid => false,

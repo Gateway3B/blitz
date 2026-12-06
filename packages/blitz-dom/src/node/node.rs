@@ -1446,6 +1446,11 @@ impl Node {
             return false;
         };
 
+        // https://drafts.csswg.org/css-position-4/#top-layer
+        if self.is_top_layer_box() {
+            return true;
+        }
+
         let position = style.clone_position();
         let has_z_index = !style.clone_z_index().is_auto();
 

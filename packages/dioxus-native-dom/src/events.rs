@@ -197,6 +197,24 @@ impl NodeHandle {
     /// Send the given pointer's events to this node instead of the node under the pointer,
     /// until the pointer is released or cancelled. Returns `false` if the node is not in
     /// the document.
+    /// Show this element as a popover (`HTMLElement.showPopover()`): it needs a `popover`
+    /// attribute. A showing popover matches `:popover-open` and is in the top layer, above
+    /// the rest of the document whatever its ancestors are. Returns whether this call
+    /// showed it.
+    pub fn show_popover(&self) -> bool {
+        self.doc_mut().show_popover(self.node_id)
+    }
+
+    /// Hide this popover (`HTMLElement.hidePopover()`). Returns whether this call hid it.
+    pub fn hide_popover(&self) -> bool {
+        self.doc_mut().hide_popover(self.node_id)
+    }
+
+    /// Whether this element is a popover that is showing.
+    pub fn is_popover_open(&self) -> bool {
+        self.doc().is_popover_open(self.node_id)
+    }
+
     pub fn set_pointer_capture(&self, pointer_id: BlitzPointerId) -> bool {
         self.doc_mut().set_pointer_capture(self.node_id, pointer_id)
     }

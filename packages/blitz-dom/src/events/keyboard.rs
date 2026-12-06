@@ -21,6 +21,13 @@ pub(crate) fn handle_key_or_input_event(
         if doc.handle_select_key(event) {
             return;
         }
+        // Escape closes the topmost `auto` popover
+        if event.key == Key::Named(NamedKey::Escape)
+            && event.state.is_pressed()
+            && doc.close_topmost_auto_popover()
+        {
+            return;
+        }
         if event.key == Key::Named(NamedKey::Tab) {
             let backwards = event.modifiers.contains(Modifiers::SHIFT);
             if backwards {

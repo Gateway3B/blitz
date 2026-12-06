@@ -147,6 +147,7 @@ pub(crate) fn handle_dom_event(
             // action.
             DomEventData::PointerDown(data) => {
                 record_pointerdown(doc, data.page_x(), data.page_y());
+                doc.popover_pointerdown(event.target);
             }
             DomEventData::PointerUp(data) => {
                 handle_pointerup(doc, event.target, data, true);
@@ -250,6 +251,7 @@ pub(crate) fn handle_dom_event(
         }
         DomEventData::PointerDown(event) => {
             record_pointerdown(doc, event.page_x(), event.page_y());
+            doc.popover_pointerdown(target_node_id);
             handle_pointerdown(doc, target_node_id, event);
         }
         DomEventData::MouseDown(_) => {
