@@ -9,11 +9,14 @@
 //! Each `<name>.html` becomes `<out>/<name>.png`, `width * scale` pixels wide
 //! and `height * scale` tall. `--dark` renders with the dark colour scheme.
 //! `--time <seconds>` resolves the document at that time, so CSS animations
-//! and transitions can be sampled part-way (default 0).
+//! and transitions can be sampled part-way (default 0). `--rects` also writes
+//! `<out>/<name>.rects.json`: one `[depth, tag, id, class, x, y, width,
+//! height, font-size]` per element in document order, the border box relative
+//! to the viewport, to compare with `getBoundingClientRect()` in a browser.
 
 use anyrender::{AntiAliasing, PaintScene as _, render_to_buffer};
 use anyrender_vello_cpu::VelloCpuImageRenderer;
-use blitz_dom::{DocumentConfig, util::Color};
+use blitz_dom::{BaseDocument, DocumentConfig, local_name, util::Color};
 use blitz_html::HtmlDocument;
 use blitz_net::Provider;
 use blitz_paint::paint_scene;
@@ -29,6 +32,7 @@ struct Options {
     scale: f32,
     time: f64,
     color_scheme: ColorScheme,
+    rects: bool,
     out: PathBuf,
     files: Vec<PathBuf>,
 }
@@ -40,6 +44,7 @@ fn parse_args() -> Options {
         scale: 2.0,
         time: 0.0,
         color_scheme: ColorScheme::Light,
+        rects: false,
         out: PathBuf::from("."),
         files: Vec::new(),
     };
@@ -53,6 +58,7 @@ fn parse_args() -> Options {
             "--time" => options.time = value("--time").parse().expect("--time"),
             "--out" => options.out = value("--out").into(),
             "--dark" => options.color_scheme = ColorScheme::Dark,
+            "--rects" => options.rects = true,
             _ => options.files.push(arg.into()),
         }
     }
@@ -119,10 +125,13 @@ async fn main() {
             render_height,
         );
 
-        let out_path = options
-            .out
-            .join(path.file_stem().expect("a file name"))
-            .with_extension("png");
+        let stem = path.file_stem().expect("a file name").to_string_lossy();
+        if options.rects {
+            let json = element_rects(document.as_ref());
+            std::fs::write(options.out.join(format!("{stem}.rects.json")), json)
+                .expect("write the rects");
+        }
+        let out_path = options.out.join(format!("{stem}.png"));
         let mut encoder = png::Encoder::new(
             File::create(&out_path).expect("create the PNG"),
             render_width,
@@ -139,4 +148,53 @@ async fn main() {
             started.elapsed().as_millis()
         );
     }
+}
+
+/// Every element's border box as a JSON array, in document order.
+fn element_rects(doc: &BaseDocument) -> String {
+    fn quote(text: &str) -> String {
+        let mut out = String::from("\"");
+        for c in text.chars() {
+            match c {
+                '"' | '\\' => {
+                    out.push('\\');
+                    out.push(c);
+                }
+                c if c.is_control() => out.push(' '),
+                c => out.push(c),
+            }
+        }
+        out.push('"');
+        out
+    }
+
+    let mut rows = Vec::new();
+    doc.visit(|node_id, node| {
+        let Some(element) = node.element_data() else {
+            return;
+        };
+        let mut depth = 0;
+        let mut ancestor = node.parent;
+        while let Some(id) = ancestor {
+            let parent = doc.get_node(id).unwrap();
+            depth += parent.element_data().is_some() as usize;
+            ancestor = parent.parent;
+        }
+        let rect = doc.get_client_bounding_rect(node_id);
+        let (x, y, width, height) = rect.map_or((0.0, 0.0, 0.0, 0.0), |r| (r.x, r.y, r.width, r.height));
+        let font_size = node
+            .primary_styles()
+            .map_or(0.0, |styles| styles.slow_clone_font_size().computed_size().px());
+        rows.push(format!(
+            "[{depth},{},{},{},{x:.2},{y:.2},{width:.2},{height:.2},{font_size:.2}]",
+            quote(&element.name.local),
+            quote(element.id.as_deref().unwrap_or("")),
+            quote(element.attr(local_name!("class")).unwrap_or("")),
+        ));
+    });
+    format!("[
+{}
+]
+", rows.join(",
+"))
 }
