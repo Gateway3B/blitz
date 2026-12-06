@@ -63,6 +63,7 @@ mod interaction_state_canonicalization;
 mod interaction_state_teardown;
 mod lang_attribute;
 mod line_break;
+mod line_clamp;
 mod link_cursor;
 mod link_rel_attribute;
 mod native_pointer_capture;

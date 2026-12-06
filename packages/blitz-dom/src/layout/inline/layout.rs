@@ -1069,6 +1069,19 @@ impl LayoutPassState<'_> {
             }
         }
 
+        // Legacy `-webkit-line-clamp: N`: a box with more than N lines is as tall as its
+        // first N. The later lines stay in the layout; they are clipped by the
+        // `overflow: hidden` that the recipe comes with.
+        let clamped_line = self
+            .webkit_line_clamp(node_id)
+            .filter(|&max_lines| trailing_empty_line.unwrap_or(line_count) > max_lines)
+            .map(|max_lines| max_lines - 1);
+        if let Some(last_visible) = clamped_line
+            && let Some(line) = inline_layout.layout.get(last_visible)
+        {
+            height = height.min(line.metrics().block_max_coord);
+        }
+
         let height = height / scale;
         #[cfg(feature = "floats")]
         let height = if is_bfc_root {
@@ -1116,6 +1129,7 @@ impl LayoutPassState<'_> {
             (final_size.width - content_box_inset.horizontal_axis_sum()).max(0.0) * scale,
             scale,
             had_floats,
+            clamped_line,
         );
 
         // `align-content` aligns the line boxes (as a single unit) within the content box in
@@ -1433,8 +1447,31 @@ fn f32_max(a: f32, b: f32) -> f32 {
 }
 
 impl BaseDocument {
+    /// The number of lines a legacy `-webkit-line-clamp` box shows, if `node_id` is one.
+    ///
+    /// The property only works as part of `display: -webkit-box; -webkit-box-orient:
+    /// vertical; -webkit-line-clamp: N`. Stylo recognises that combination and computes
+    /// the display to `flow-root` (or `inline-block`), keeping `-webkit-box` as the
+    /// original display, so that is what identifies it here.
+    fn webkit_line_clamp(&self, node_id: NodeId) -> Option<usize> {
+        let styles = self.nodes[node_id].primary_styles()?;
+        let box_style = styles.get_box();
+        if box_style.original_display.inside() != DisplayInside::WebkitBox
+            || box_style.display.inside() == DisplayInside::WebkitBox
+        {
+            return None;
+        }
+        let line_clamp = box_style.slow_clone_line_clamp();
+        if !line_clamp.webkit_legacy {
+            return None;
+        }
+        let lines = line_clamp.max_lines.lines_value()?.0;
+        usize::try_from(lines).ok().filter(|&lines| lines > 0)
+    }
+
     /// The `text-overflow` record for an inline root whose content box is `width` wide (in
-    /// layout units, i.e. scaled), or `None` if no line needs a marker.
+    /// layout units, i.e. scaled), or `None` if no line needs a marker. `clamped_line` is
+    /// the last line a `-webkit-line-clamp` box shows, which always ends with an ellipsis.
     fn compute_text_overflow(
         &mut self,
         node_id: NodeId,
@@ -1442,6 +1479,7 @@ impl BaseDocument {
         width: f32,
         scale: f32,
         had_floats: bool,
+        clamped_line: Option<usize>,
     ) -> Option<Box<TextOverflowLayout<TextBrush>>> {
         // The property belongs to the block container. For the anonymous block that wraps
         // inline content next to block siblings that is the parent; the anonymous wrappers
@@ -1455,12 +1493,8 @@ impl BaseDocument {
         let styles: style::servo_arc::Arc<style::properties::ComputedValues> =
             (*self.nodes[owner_id].primary_styles()?).clone();
 
-        // Only boxes that clip their inline overflow get a marker.
-        if styles.get_box().overflow_x == style::values::computed::Overflow::Visible {
-            return None;
-        }
-
-        // Only the inline-end marker is implemented. Stylo stores a single value as
+        // `text-overflow` only gives a marker to boxes that clip their inline overflow. Only
+        // the inline-end marker is implemented. Stylo stores a single value as
         // `(clip, value)` with logical sides, and two values as physical `(left, right)`.
         let is_rtl = layout.is_rtl();
         let text_overflow = styles.slow_clone_text_overflow();
@@ -1469,31 +1503,36 @@ impl BaseDocument {
         } else {
             &text_overflow.second
         };
-        let marker_text = match end_side {
-            TextOverflowSide::Clip => return None,
-            TextOverflowSide::Ellipsis => "\u{2026}",
-            TextOverflowSide::String(s) => s.as_ref(),
-        };
-
-        if owner_id != node_id
-            && !matches!(
-                styles.clone_display().inside(),
-                DisplayInside::Flow | DisplayInside::FlowRoot
-            )
-        {
-            return None;
+        let clips = styles.get_box().overflow_x != style::values::computed::Overflow::Visible
+            && (owner_id == node_id
+                || matches!(
+                    styles.clone_display().inside(),
+                    DisplayInside::Flow | DisplayInside::FlowRoot
+                ));
+        let text_overflow_marker = match end_side {
+            TextOverflowSide::Clip => None,
+            TextOverflowSide::Ellipsis => Some("\u{2026}"),
+            TextOverflowSide::String(s) => Some(s.as_ref()),
         }
+        .filter(|_| clips);
 
         // Without floats every line box is as wide as the container, so if the widest line
         // fits, they all do.
-        if !had_floats && layout.width() <= width + text_overflow::OVERFLOW_SLACK {
-            return None;
+        let mut lines = if text_overflow_marker.is_some()
+            && (had_floats || layout.width() > width + text_overflow::OVERFLOW_SLACK)
+        {
+            text_overflow::overflowing_lines(layout, width)
+        } else {
+            Vec::new()
+        };
+        // The last line of a clamped box ends with an ellipsis, whether it overflows or not.
+        if let Some(line_index) = clamped_line {
+            text_overflow::force_marker(layout, &mut lines, line_index);
         }
-
-        let lines = text_overflow::overflowing_lines(layout, width);
         if lines.is_empty() {
             return None;
         }
+        let marker_text = text_overflow_marker.unwrap_or("\u{2026}");
 
         // The marker is styled by the block (css-overflow §5.2): shape it with the block's
         // parley style, which also gives font fallback.
