@@ -808,6 +808,11 @@ fn flush_pseudo_elements(doc: &mut BaseDocument, node_id: NodeId) {
                 new_node_id,
                 pe_style.clone_position() == PositionProperty::Sticky,
             );
+            doc.note_blending(
+                new_node_id,
+                pe_style.get_effects().mix_blend_mode
+                    != style::computed_values::mix_blend_mode::T::Normal,
+            );
 
             doc.pending_style_image_nodes.push(new_node_id);
         }

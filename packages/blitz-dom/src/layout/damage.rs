@@ -81,10 +81,18 @@ impl BaseDocument {
         // own damage is non-empty whenever it was restyled or inserted, the
         // only ways for it to start or stop being sticky.
         if !own_damage.is_empty() {
-            let is_sticky = self.nodes[node_id]
-                .primary_styles()
-                .is_some_and(|styles| styles.get_box().position == Position::Sticky);
+            let (is_sticky, blends) =
+                self.nodes[node_id]
+                    .primary_styles()
+                    .map_or((false, false), |styles| {
+                        (
+                            styles.get_box().position == Position::Sticky,
+                            styles.get_effects().mix_blend_mode
+                                != style::computed_values::mix_blend_mode::T::Normal,
+                        )
+                    });
             self.note_sticky(node_id, is_sticky);
+            self.note_blending(node_id, blends);
         }
 
         let mut damage_from_children = RestyleDamage::empty();
