@@ -24,8 +24,8 @@ use bitflags::bitflags;
 use blitz_traits::devtools::DevtoolSettings;
 use blitz_traits::events::EventDispatchSource;
 use blitz_traits::events::{
-    BlitzFocusEvent, BlitzPointerEvent, BlitzPointerId, BlitzResizeEvent, DomEvent, DomEventData,
-    HitResult, MouseEventButtons, PointerCoords, UiEvent,
+    BlitzFocusEvent, BlitzLoadEvent, BlitzPointerEvent, BlitzPointerId, BlitzResizeEvent, DomEvent,
+    DomEventData, HitResult, MouseEventButtons, PointerCoords, UiEvent,
 };
 use blitz_traits::navigation::{DummyNavigationProvider, NavigationProvider};
 use blitz_traits::net::{AbortSignal, DummyNetProvider, NetProvider, Request};
@@ -1623,7 +1623,15 @@ impl BaseDocument {
                         "Resource load failed"
                     );
                     #[cfg(not(feature = "tracing"))]
-                    let _ = (waiting_nodes, err);
+                    let _ = err;
+
+                    // An `<img>` waiting for the image is told. Background and mask images fail
+                    // silently.
+                    for (node_id, image_type) in waiting_nodes {
+                        if image_type == ImageType::Image && self.img_awaits(node_id, url) {
+                            self.queue_ua_event(node_id, DomEventData::Error(BlitzLoadEvent));
+                        }
+                    }
                 } else {
                     #[cfg(feature = "tracing")]
                     tracing::warn!(error = err.as_str(), "Resource load failed (no url)");
@@ -1745,6 +1753,30 @@ impl BaseDocument {
         node.insert_damage(ALL_DAMAGE);
     }
 
+    /// Whether `node_id` is an `<img>` element
+    pub(crate) fn is_img(&self, node_id: NodeId) -> bool {
+        self.get_node(node_id)
+            .and_then(|node| node.element_data())
+            .is_some_and(|element| {
+                element.name.ns == markup5ever::ns!(html)
+                    && element.name.local == local_name!("img")
+            })
+    }
+
+    /// Whether the `<img>` `node_id` is still waiting for the image at `url`: it is in the
+    /// document and its `src` points there. It is not once it has been removed or given
+    /// another `src`, and the response for `url` is then stale for it.
+    fn img_awaits(&self, node_id: NodeId, url: &str) -> bool {
+        self.is_img(node_id)
+            && self.get_node(node_id).is_some_and(|node| {
+                node.flags.is_in_document()
+                    && node
+                        .attr(local_name!("src"))
+                        .and_then(|src| self.resolve_url(src))
+                        .is_some_and(|current| current.as_str() == url)
+            })
+    }
+
     /// Whether `node_id` is an SVG `<image>` whose `href` no longer points to
     /// `url`, which it started loading before the `href` changed.
     fn svg_image_href_changed(&self, node_id: NodeId, url: &str) -> bool {
@@ -1783,7 +1815,18 @@ impl BaseDocument {
             };
 
             match image_type {
-                ImageType::Image => self.apply_image_to_node(node_id, image.clone()),
+                ImageType::Image => {
+                    // An `<img>` gets a `load` event with its image, and neither from a
+                    // stale response
+                    let is_img = self.is_img(node_id);
+                    if is_img && !self.img_awaits(node_id, url) {
+                        continue;
+                    }
+                    self.apply_image_to_node(node_id, image.clone());
+                    if is_img {
+                        self.queue_ua_event(node_id, DomEventData::Load(BlitzLoadEvent));
+                    }
+                }
                 ImageType::Background(idx) | ImageType::Mask(idx) => {
                     let layer_image = node.element_data_mut().and_then(|el| {
                         let images = match image_type {

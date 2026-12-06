@@ -11,8 +11,8 @@ use blitz_traits::net::Bytes;
 use dioxus_html::{
     AnimationData, BeforeInputData, CancelData, ClipboardData, CompositionData, DataTransfer,
     DragData, FileData, FocusData, FormData, FormValue, HasDataTransferData, HasDragData,
-    HasFileData, HasFocusData, HasFormData, HasKeyboardData, HasMouseData, HasPointerData,
-    HasResizeData, HasScrollData, HasTouchData, HasTouchPointData, HasWheelData,
+    HasFileData, HasFocusData, HasFormData, HasImageData, HasKeyboardData, HasMouseData,
+    HasPointerData, HasResizeData, HasScrollData, HasTouchData, HasTouchPointData, HasWheelData,
     HtmlEventConverter, ImageData, KeyboardData, MediaData, MountedData, MountedError,
     MountedResult, MouseData, NativeDataTransfer, NativeFileData, PlatformEventData, PointerData,
     RenderedElementBacking, ResizeData, ResizeResult, ScrollBehavior, ScrollData,
@@ -96,8 +96,8 @@ impl HtmlEventConverter for NativeConverter {
         event.downcast::<NativeDragData>().unwrap().clone().into()
     }
 
-    fn convert_image_data(&self, _event: &PlatformEventData) -> ImageData {
-        unimplemented!("todo: convert_image_data in dioxus-native. requires support in blitz")
+    fn convert_image_data(&self, event: &PlatformEventData) -> ImageData {
+        (*event.downcast::<NativeImageData>().unwrap()).into()
     }
 
     fn convert_media_data(&self, _event: &PlatformEventData) -> MediaData {
@@ -667,6 +667,30 @@ pub struct NativeFocusData;
 impl HasFocusData for NativeFocusData {
     fn as_any(&self) -> &dyn Any {
         self as &dyn Any
+    }
+}
+
+/// The data of an `<img>`'s `onload` and `onerror` events
+#[derive(Clone, Copy, Debug)]
+pub struct NativeImageData {
+    pub(crate) load_error: bool,
+}
+
+impl NativeImageData {
+    /// `load_error` is whether the image failed to load: `false` for `onload` and `true`
+    /// for `onerror`
+    pub fn new(load_error: bool) -> Self {
+        Self { load_error }
+    }
+}
+
+impl HasImageData for NativeImageData {
+    fn as_any(&self) -> &dyn Any {
+        self as &dyn Any
+    }
+
+    fn load_error(&self) -> bool {
+        self.load_error
     }
 }
 

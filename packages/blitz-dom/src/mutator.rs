@@ -2,6 +2,7 @@
 use blitz_traits::devtools::{
     AttributeChanged, CharacterDataChanged, MutationRecord, NodeInserted, NodeRemoved,
 };
+use blitz_traits::events::{BlitzLoadEvent, DomEventData};
 use blitz_traits::node_id::NodeId;
 use markup5ever::{LocalName, ns};
 use std::collections::HashSet;
@@ -1589,10 +1590,19 @@ impl<'doc> DocumentMutator<'doc> {
         } else {
             element.attr(local_name!("src"))
         };
-        let Some(raw_src) = raw_src.filter(|src| !src.is_empty()) else {
-            return;
-        };
-        let Some(src) = self.doc.resolve_url(raw_src) else {
+        // An `<img>` is told how loading went in a `load` or `error` event
+        let is_img = self.doc.is_img(target_id);
+        let has_src = raw_src.is_some();
+        let src = raw_src
+            .filter(|src| !src.is_empty())
+            .and_then(|src| self.doc.resolve_url(src));
+        let Some(src) = src else {
+            // A `src` that is empty or not a URL has nothing to fetch, which is an error.
+            // With no `src` there is no image and no event.
+            if is_img && has_src {
+                self.doc
+                    .queue_ua_event(target_id, DomEventData::Error(BlitzLoadEvent));
+            }
             return;
         };
 
@@ -1602,6 +1612,10 @@ impl<'doc> DocumentMutator<'doc> {
             tracing::info!("Loading image {src} from cache");
             let image = cached_image.clone();
             self.doc.apply_image_to_node(target_id, image);
+            if is_img {
+                self.doc
+                    .queue_ua_event(target_id, DomEventData::Load(BlitzLoadEvent));
+            }
             return;
         }
 

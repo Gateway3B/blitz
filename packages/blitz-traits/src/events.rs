@@ -202,6 +202,9 @@ pub enum DomEventKind {
     DragLeave,
     Drop,
 
+    Load,
+    Error,
+
     AppleStandardKeybinding,
 }
 impl DomEventKind {
@@ -261,6 +264,9 @@ impl FromStr for DomEventKind {
             "dragover" => Ok(Self::DragOver),
             "dragleave" => Ok(Self::DragLeave),
             "drop" => Ok(Self::Drop),
+
+            "load" => Ok(Self::Load),
+            "error" => Ok(Self::Error),
             _ => Err(()),
         }
     }
@@ -320,6 +326,11 @@ pub enum DomEventData {
     DragOver(BlitzDragEvent),
     DragLeave(BlitzDragEvent),
     Drop(BlitzDragEvent),
+
+    /// An `<img>` element's image has loaded
+    Load(BlitzLoadEvent),
+    /// An `<img>` element's image could not be fetched or decoded
+    Error(BlitzLoadEvent),
 
     AppleStandardKeybinding(SmolStr),
 }
@@ -386,6 +397,9 @@ impl DomEventData {
             Self::DragLeave { .. } => "dragleave",
             Self::Drop { .. } => "drop",
 
+            Self::Load { .. } => "load",
+            Self::Error { .. } => "error",
+
             Self::AppleStandardKeybinding { .. } => "applekeybinding",
         }
     }
@@ -441,6 +455,9 @@ impl DomEventData {
             Self::DragOver { .. } => DomEventKind::DragOver,
             Self::DragLeave { .. } => DomEventKind::DragLeave,
             Self::Drop { .. } => DomEventKind::Drop,
+
+            Self::Load { .. } => DomEventKind::Load,
+            Self::Error { .. } => DomEventKind::Error,
 
             Self::AppleStandardKeybinding { .. } => DomEventKind::AppleStandardKeybinding,
         }
@@ -498,6 +515,9 @@ impl DomEventData {
             Self::DragLeave { .. } => false,
             Self::Drop { .. } => true,
 
+            Self::Load { .. } => false,
+            Self::Error { .. } => false,
+
             Self::AppleStandardKeybinding { .. } => true,
         }
     }
@@ -553,6 +573,9 @@ impl DomEventData {
             Self::DragOver { .. } => true,
             Self::DragLeave { .. } => true,
             Self::Drop { .. } => true,
+
+            Self::Load { .. } => false,
+            Self::Error { .. } => false,
 
             Self::AppleStandardKeybinding { .. } => false,
         }
@@ -1044,6 +1067,11 @@ pub struct BlitzInputEvent {
 
 #[derive(Clone, Debug)]
 pub struct BlitzFocusEvent;
+
+/// The data of a `load` or `error` event, which has none: the event's kind says whether
+/// the resource loaded.
+#[derive(Clone, Debug)]
+pub struct BlitzLoadEvent;
 
 /// Copy of Winit IME event to avoid lower-level Blitz crates depending on winit
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
