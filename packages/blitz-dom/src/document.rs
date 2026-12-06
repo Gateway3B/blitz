@@ -360,6 +360,10 @@ pub struct BaseDocument {
     pub(crate) pointer_captures: SmallVec<[(BlitzPointerId, NodeId); 2]>,
     /// The node which is currently focussed (if any)
     pub(crate) focus_node_id: Option<NodeId>,
+    /// Whether the focus being set comes from a pointer press, which shows a focus ring
+    /// (`:focus-visible`) only on a text field, as browsers do. See
+    /// [`Self::set_focus_from_pointer`].
+    focus_from_pointer: bool,
     /// The node which is currently active (if any)
     pub(crate) active_node_id: Option<NodeId>,
     /// The node which recieved a mousedown event (if any)
@@ -638,6 +642,7 @@ impl BaseDocument {
             last_client_pointer_position: None,
             hover_follows_layout: true,
             focus_node_id: None,
+            focus_from_pointer: false,
             active_node_id: None,
             mousedown_node_id: None,
             has_active_animations: false,
@@ -2216,11 +2221,16 @@ impl BaseDocument {
             });
         }
 
-        // Focus the new node
+        // Focus the new node. Focus from the keyboard or a script shows a ring; from a
+        // pointer only on a field that takes typed text, where the caret is the point.
+        let ring = !self.focus_from_pointer
+            || self.nodes[focus_node_id]
+                .element_data()
+                .is_some_and(|element| element.text_input_data().is_some());
         self.snapshot_node_and(
             focus_node_id,
             ElementState::FOCUS | ElementState::FOCUSRING,
-            |node| node.focus(shell_provider),
+            |node| node.focus(shell_provider, ring),
         );
 
         // Update :focus-within on the ancestor chains (shared prefix stays)
@@ -2263,6 +2273,15 @@ impl BaseDocument {
     /// Focus the nearest inclusive ancestor of `target` that is focussable (including
     /// `tabindex="-1"` elements), or clear focus if there is none. A disabled element
     /// ends the search without changing focus.
+    /// Runs `focus` (a call that focuses a node) as a pointer press does, which shows no
+    /// focus ring except on a text field.
+    pub(crate) fn set_focus_from_pointer<R>(&mut self, focus: impl FnOnce(&mut Self) -> R) -> R {
+        self.focus_from_pointer = true;
+        let result = focus(self);
+        self.focus_from_pointer = false;
+        result
+    }
+
     pub fn focus_nearest_focussable_ancestor(&mut self, target: NodeId) {
         let mut maybe_node_id = Some(target);
         let focus_target = loop {

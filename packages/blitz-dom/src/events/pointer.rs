@@ -462,7 +462,7 @@ pub(crate) fn handle_pointerdown(
         && doc.nodes[target].attr(local_name!("disabled")).is_none()
     {
         doc.clear_text_selection();
-        doc.set_focus_to(target);
+        doc.set_focus_from_pointer(|doc| doc.set_focus_to(target));
         doc.drag_mode = DragMode::Range(target);
         doc.set_range_value_from_point(target, x);
         return;
@@ -527,7 +527,7 @@ pub(crate) fn handle_pointerdown(
             }
 
             if moves_focus {
-                doc.focus_nearest_focussable_ancestor(target);
+                doc.set_focus_from_pointer(|doc| doc.focus_nearest_focussable_ancestor(target));
             }
         }
         ClickTarget::TextInput {
@@ -557,7 +557,7 @@ pub(crate) fn handle_pointerdown(
                 );
             }
 
-            doc.set_focus_to(hit.node_id);
+            doc.set_focus_from_pointer(|doc| doc.set_focus_to(hit.node_id));
         }
     }
 }
@@ -624,7 +624,7 @@ pub(crate) fn handle_pointerup(
     // Dispatch a click event
     if do_click && event.button == MouseEventButton::Main {
         if event.is_finger() {
-            doc.focus_nearest_focussable_ancestor(target);
+            doc.set_focus_from_pointer(|doc| doc.focus_nearest_focussable_ancestor(target));
         }
         doc.queue_ua_event(target, DomEventData::Click(event.clone()));
     }
