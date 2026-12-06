@@ -101,6 +101,9 @@ pub struct LayoutPassState<'doc> {
     /// The top-layer boxes that bubbled out of the root, with static positions relative to
     /// its border box (see [`Self::layout_top_layer`]).
     top_layer_candidates: Vec<OofCandidate>,
+    /// How many boxes this pass has laid out or measured afresh, rather than answered from
+    /// their layout cache. Zero after a pass means that no geometry changed.
+    pub(crate) computed: usize,
     /// The writing mode of the box whose layout algorithm is currently running (see
     /// `layout::writing_mode`). Child styles read during that algorithm are expressed in its axes.
     #[cfg(feature = "writing-mode")]
@@ -150,6 +153,7 @@ impl<'doc> LayoutPassState<'doc> {
             doc,
             top_layer_root: None,
             top_layer_candidates: Vec::new(),
+            computed: 0,
             #[cfg(feature = "writing-mode")]
             root_id,
             #[cfg(feature = "writing-mode")]
@@ -911,6 +915,7 @@ impl LayoutPartialTree for LayoutPassState<'_> {
         inputs: taffy::LayoutInput,
     ) -> taffy::LayoutOutput {
         let mut output = compute_cached_layout(self, node_id, inputs, |tree, node_id, inputs| {
+            tree.computed += 1;
             tree.compute_child_layout_internal(node_id, inputs, None)
         });
         if self.top_layer_root == Some(node_id) && inputs.run_mode == RunMode::PerformLayout {
