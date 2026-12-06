@@ -710,11 +710,23 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
                 effect_layer_clip.x1 += filter_expansion_area.x1;
                 effect_layer_clip.y1 += filter_expansion_area.y1;
 
+                // An element that paints only its background color takes its opacity in
+                // that color's alpha, with no layer.
+                let opacity_in_background = has_opacity
+                    && filter.is_none()
+                    && backdrop_filter.is_none()
+                    && cx.paints_only_a_solid_background();
+                if opacity_in_background {
+                    cx.background_alpha = opacity;
+                }
+
                 // Opacity/Filter layer if box has opacity or a filter.
                 // Clipped to border-box as it needs to include the background and borders.
                 self.layer_manager.maybe_with_layer(
                     scene,
-                    has_opacity || filter.is_some() || backdrop_filter.is_some(),
+                    (has_opacity && !opacity_in_background)
+                        || filter.is_some()
+                        || backdrop_filter.is_some(),
                     BlendMode::default(),
                     opacity,
                     cx.transform,
@@ -873,6 +885,7 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
             devtools: self.dom.devtools(),
             custom_widget_scene,
             text_overflow_cuts: OnceCell::new(),
+            background_alpha: 1.0,
         }
     }
 }
@@ -929,6 +942,10 @@ struct ElementCx<'dom, 'a> {
     custom_widget_scene: Option<&'a Scene>,
     /// See [`ElementCx::text_overflow_cuts`].
     text_overflow_cuts: OnceCell<Vec<(usize, Cut)>>,
+    /// Multiplies the alpha of the background color: the element's `opacity`, when it is
+    /// folded into its one fill instead of drawn as a layer
+    /// ([`ElementCx::paints_only_a_solid_background`]).
+    background_alpha: f32,
 }
 
 /// Converts parley BoundingBox into peniko Rect
@@ -937,6 +954,51 @@ fn convert_rect(rect: &parley::BoundingBox) -> kurbo::Rect {
 }
 
 impl ElementCx<'_, '_> {
+    /// Whether all this element paints is its background color: no content, children or
+    /// pseudo-elements, no border, shadow, outline or background image. Its `opacity` then
+    /// gives the same pixels multiplied into that color's alpha as drawn as a layer, and a
+    /// layer is drawn twice on the GPU: a fading scrim the size of the screen took a
+    /// tablet's GPU from 14 to 28ms a frame.
+    fn paints_only_a_solid_background(&self) -> bool {
+        use blitz_dom::node::SpecialElementData;
+        use style::values::generics::image::GenericImage;
+
+        let background = self.style.get_background();
+        let border = self.frame.border_width;
+        self.node.children.is_empty()
+            && self.node.before().is_none()
+            && self.node.after().is_none()
+            && matches!(self.element.special_data, SpecialElementData::None)
+            && self.text_input.is_none()
+            && self.list_item.is_none()
+            && self.custom_widget_scene.is_none()
+            && !self.devtools.show_layout
+            && background
+                .background_image
+                .0
+                .iter()
+                .all(|image| matches!(image, GenericImage::None))
+            && background
+                .background_clip
+                .0
+                .iter()
+                .all(|clip| *clip != style::computed_values::background_clip::single_value::T::Text)
+            && border.x0 == 0.0
+            && border.y0 == 0.0
+            && border.x1 == 0.0
+            && border.y1 == 0.0
+            && (self.frame.outline_width == 0.0
+                || matches!(
+                    self.style.get_outline().outline_style,
+                    style::values::computed::OutlineStyle::Auto
+                        | style::values::computed::OutlineStyle::BorderStyle(
+                            style::values::computed::BorderStyle::None
+                                | style::values::computed::BorderStyle::Hidden
+                        )
+                ))
+            && self.style.get_effects().box_shadow.0.is_empty()
+    }
+
     /// Paint overlay scrollbar thumbs for scroll containers: `overflow:
     /// scroll`, or `auto` when the content overflows (never `hidden`/`clip`,
     /// which scroll only programmatically). Thumbs appear on scroll and fade

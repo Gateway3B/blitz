@@ -388,7 +388,8 @@ impl ElementCx<'_, '_> {
         let background_color = &self.style.get_background().background_color;
         let bg_color = background_color
             .resolve_to_absolute(&current_color)
-            .as_srgb_color();
+            .as_srgb_color()
+            .multiply_alpha(self.background_alpha);
 
         if bg_color != Color::TRANSPARENT {
             // Fill the color
