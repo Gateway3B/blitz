@@ -106,9 +106,15 @@ impl BaseDocument {
             GeneratedTextInputEvent::Input => {
                 let value = input_data.raw_value();
                 self.queue_ua_event(node_id, DomEventData::Input(BlitzInputEvent { value }));
+                self.flush_placeholder_shown(node_id);
                 self.shell_provider.request_redraw();
             }
-            GeneratedTextInputEvent::Select | GeneratedTextInputEvent::PreEditChange => {
+            // Text that is being composed hides the placeholder too.
+            GeneratedTextInputEvent::PreEditChange => {
+                self.flush_placeholder_shown(node_id);
+                self.shell_provider.request_redraw();
+            }
+            GeneratedTextInputEvent::Select => {
                 self.shell_provider.request_redraw();
             }
             GeneratedTextInputEvent::Submit => {

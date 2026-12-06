@@ -287,6 +287,8 @@ impl DocumentMutator<'_> {
                 }
                 if let Some(parent_id) = parent_id {
                     self.doc.nodes[parent_id].insert_damage(ALL_DAMAGE);
+                    // The text of a `<textarea>` that has no editor yet is its value.
+                    self.doc.flush_placeholder_shown(parent_id);
                 }
                 Ok(())
             }
@@ -314,6 +316,14 @@ impl DocumentMutator<'_> {
     }
 
     pub fn set_attribute(&mut self, node_id: NodeId, name: QualName, value: &str) {
+        let affects_placeholder = affects_placeholder_shown(&name.local);
+        self.set_attribute_inner(node_id, name, value);
+        if affects_placeholder {
+            self.doc.flush_placeholder_shown(node_id);
+        }
+    }
+
+    fn set_attribute_inner(&mut self, node_id: NodeId, name: QualName, value: &str) {
         let node_is_in_document = self.doc.nodes[node_id].flags.is_in_document();
         if node_is_in_document {
             self.doc
@@ -467,6 +477,14 @@ impl DocumentMutator<'_> {
     }
 
     pub fn clear_attribute(&mut self, node_id: NodeId, name: QualName) {
+        let affects_placeholder = affects_placeholder_shown(&name.local);
+        self.clear_attribute_inner(node_id, name);
+        if affects_placeholder {
+            self.doc.flush_placeholder_shown(node_id);
+        }
+    }
+
+    fn clear_attribute_inner(&mut self, node_id: NodeId, name: QualName) {
         let node_is_in_document = self.doc.nodes[node_id].flags.is_in_document();
         if node_is_in_document {
             self.doc
@@ -1439,6 +1457,8 @@ impl<'doc> DocumentMutator<'doc> {
             "style" => {
                 self.style_nodes.insert(node_id);
             }
+            // The text of a `<textarea>` that has no editor yet is its value.
+            "textarea" => self.doc.flush_placeholder_shown(node_id),
             _ => {}
         }
     }
@@ -1686,6 +1706,15 @@ impl<'doc> DocumentMutator<'doc> {
             self.append_children(button_id, &[button_text_id]);
         }
     }
+}
+
+/// Whether setting or removing the attribute can change whether a text control is showing its
+/// placeholder (`:placeholder-shown`).
+fn affects_placeholder_shown(attr: &LocalName) -> bool {
+    matches!(
+        *attr,
+        local_name!("placeholder") | local_name!("type") | local_name!("value")
+    )
 }
 
 /// Set 'checked' state on an input based on given attributevalue

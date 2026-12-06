@@ -507,6 +507,10 @@ impl ElementData {
         data.flush_open_state();
         data.flush_read_write_state();
         data.flush_required_state();
+        // A new element has no children, so a `<textarea>` has no text yet.
+        let placeholder_shown = data.shows_placeholder(true);
+        data.element_state
+            .set(ElementState::PLACEHOLDER_SHOWN, placeholder_shown);
 
         data
     }
@@ -647,6 +651,38 @@ impl ElementData {
         self.element_state.set(ElementState::REQUIRED, required);
         self.element_state
             .set(ElementState::OPTIONAL_, required_applies && !required);
+    }
+
+    /// Whether this is a text control showing its placeholder: an `<input>` of a type the
+    /// `placeholder` attribute applies to, or a `<textarea>`, that has a placeholder with
+    /// something to show in it and no text, not even text an input method is composing.
+    ///
+    /// Until box construction has given a `<textarea>` its editor, its text is that of its
+    /// children, which the caller has to look at: `textarea_content_is_empty`.
+    ///
+    /// <https://html.spec.whatwg.org/multipage/semantics-other.html#selector-placeholder-shown>
+    pub(crate) fn shows_placeholder(&self, textarea_content_is_empty: bool) -> bool {
+        if self.name.ns != markup5ever::ns!(html) {
+            return false;
+        }
+        let is_textarea = self.name.local == local_name!("textarea");
+        let placeholder_applies = is_textarea
+            || matches!(
+                self.input_type(),
+                Some("text" | "search" | "url" | "tel" | "email" | "password" | "number")
+            );
+        // A placeholder of nothing but line breaks shows nothing.
+        let has_placeholder = self
+            .attr(local_name!("placeholder"))
+            .is_some_and(|text| text.chars().any(|c| !matches!(c, '\n' | '\r')));
+        if !placeholder_applies || !has_placeholder {
+            return false;
+        }
+        match self.text_input_data() {
+            Some(input) => input.editor.raw_text().is_empty(),
+            None if is_textarea => textarea_content_is_empty,
+            None => self.attr(local_name!("value")).is_none_or(str::is_empty),
+        }
     }
 
     pub fn flush_open_state(&mut self) {
