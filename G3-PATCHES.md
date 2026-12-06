@@ -26,6 +26,13 @@ than the patch.
 | #800 | `:nth-child(An+B of S)` with sibling invalidation | Selectors 4 completeness; it failed our CSS feature probe. No uses in g3-ui today | open | Reworked into `stylo/nth_of.rs` on the current mutator. |
 | #1015 (continues #893) | `text-overflow` (ellipsis or string, inline-end side, LTR and RTL) | 37 uses | open | Reworked onto the current inline layout and painter. |
 | #1541, #1542, #1546, #1548, #1551, #1552, #1555, #1554, #1553 | Native inline SVG (`svg-native` feature, `DocumentConfig::native_svg`): shapes laid out and painted from the live DOM so CSS `fill`, `stroke`, custom properties, transitions and animations apply; gradients, text, clip paths, masks, images, hit testing | About 400 CSS-styled SVG uses (every icon in g3-ui, g3-charts, the Swift Circuits board chrome). With usvg an inline SVG is a static image that CSS cannot reach. | all open | Two small conflicts with our own work: the `resolve()` container-query loop (the SVG layout pass now runs inside it) and the `node` re-exports. `g3: tests and probes for CSS-styled native SVG` is ours. |
+| #1279 (with taffy#1361) | Baselines of inline-block, inline-flex and other atomic inlines when their inline context is only measured (the content of a flex item) | A flex item holding one button or input was taller by the font's descent: g3-ui's shelf header, tab panels, stepper field | open | Reworked. Needs the Taffy fork below. |
+| #1798 | CSS transforms in client rects | Rust replacements for scripts measure elements; anchors of popups | open | Applied by hand, 25 lines. |
+| #887, #960 | `position: sticky` | 16 uses (sticky headers and toolbars) | open | Reworked: same model, shifts recomputed on every scroll write instead of cached constraints. Not done: sticky table rows, vertical writing modes. |
+| #756 | `-webkit-line-clamp` (legacy recipe), with the ellipsis on the last line | 14 uses | open | Reworked on our `text-overflow`. Needs the second Stylo commit below. |
+| #1458, #1676 | Input `type` parsed case-insensitively with unknown types as text; number inputs sized as text inputs | email, url, tel, number and search inputs (9 uses) | open | Clean. |
+| #1325 | Placeholders are painted | Every g3-ui text field | open | Reworked: painted beside the editor, so height and baseline do not depend on it. |
+| #1321 | Single-select `<select>`: closed box, popup list, keyboard, `change` events, form submission | 2 uses | open | Large (2,300 lines), ported with its tests. Not done: `multiple`, `size` > 1, optgroup labels. Adds `DomEventData::Change`, which upstream #1622 and #1623 also add. |
 
 ## Our own engine work
 
@@ -35,14 +42,38 @@ than the patch.
 | `g3: password inputs mask their value` | `<input type=password>` shows bullets; the value lives beside the editor, so layout, painting, hit testing and the clipboard only see the mask. | 13 password inputs. Upstream #482 and #1519 mask at paint time and leave the value in the editor. | Offer as an alternative to #482. |
 | `g3: browser defaults for form controls in the UA stylesheet` | Buttons, selects and button-like inputs are border boxes (HTML rendering section); controls get the system font at 13.33px instead of inheriting; 13px checkboxes and radios. | Found by the parity harness: every g3-ui button with a width or height was 2 to 12px too big. | PR to Blitz. |
 | `g3: baselines for text inputs, checkboxes and radios` | A text input's baseline is its text's; a checkbox or radio sits on its bottom border edge. | Found by the parity harness: a block holding one 44px input was 48px tall. | PR to Blitz. |
+| `g3: client rects for table rows and row groups` | `getBoundingClientRect()` on a `tr`, `thead`, `tbody` or `tfoot` spans its cells instead of answering 0x0. | Rows have no layout box in Blitz. | PR to Blitz. |
+| `g3: :read-only and :read-write`, `g3: :required and :optional`, `g3: :placeholder-shown` | The form pseudo-classes, as element state that follows the attributes and the value. | g3-ui styles fields by them; nothing upstream. | PR to Blitz. |
+| `g3: depend on the Stylo and Taffy forks directly`, `g3: round font metrics to CSS pixels (Parley fork)` | The three forks below are git dependencies of the workspace rather than `[patch.crates-io]` entries. | `[patch]` only applies at the root of a build, so every app using this fork would have had to repeat the patches. | Goes away as each fork's change is released upstream. |
 
 ## Stylo
 
-Blitz uses Stylo from crates.io. The `g3` branch patches it (workspace
-`[patch.crates-io]`, pinned by `rev`) to
+Blitz uses Stylo from crates.io. The `g3` branch depends instead (workspace
+git dependencies, pinned by `rev`) on
 [Gateway3B/stylo](https://github.com/Gateway3B/stylo) branch `g3`, which is
 Stylo `v0.25.0` plus:
 
 | Commit | What | Why | Upstream plan |
 | --- | --- | --- | --- |
 | `Enable container queries in Servo mode behind layout.css.container-queries.enabled` | The `@container` rule, the `container` shorthand and the `cq*` units were compiled for Gecko only (`cfg!(feature = "gecko")` / `engine = "gecko"`). They are now gated on the existing preference. | Without it no embedder outside Gecko can evaluate a container query, whatever `query_container_size` returns. | PR to `servo/stylo`. |
+| `Enable -webkit-line-clamp in Servo mode behind layout.css.webkit-line-clamp.enabled` | The `-webkit-line-clamp` shorthand, `-webkit-box-orient` and the style adjustment for the legacy recipe, behind a new preference that is off by default. | Blitz implements the clamp in layout. | Same change as `DioxusLabs/stylo#13`; PR to `servo/stylo`. |
+
+## Taffy
+
+[Gateway3B/taffy](https://github.com/Gateway3B/taffy) branch `g3` is Taffy
+`v0.16.1` plus:
+
+| Commit | What | Why | Upstream plan |
+| --- | --- | --- | --- |
+| `Request and cache baselines in ComputeSize passes (DioxusLabs/taffy#1361)` | The upstream PR squashed onto the release: `LayoutInput::requested_baselines`, baselines stored with cached measurements. | Carried Blitz PR #1279 needs it. | Upstream PR is open. |
+| `Flex: a container's baseline comes from its startmost item even when that item has none` | css-flexbox 8.5: the baseline is the first item's, synthesized from its border edge if it has none. The PR skipped ahead to the first item that has one. | A sortable table header whose button starts with an icon was 3.4px shorter than in Chrome. | Comment on taffy#1361, or a follow-up PR. |
+
+## Parley
+
+[Gateway3B/parley](https://github.com/Gateway3B/parley) branch `g3` is Parley
+`v0.14.0` plus:
+
+| Commit | What | Why | Upstream plan |
+| --- | --- | --- | --- |
+| `Round font metrics to unscaled pixels when quantizing` | A font's ascent, descent and line gap are rounded to whole unscaled (CSS) pixels rather than device pixels. Positions are still rounded to device pixels. | Blink and WebKit do this, so `line-height: normal` gives the same layout at every scale factor. At 2x, 37 of 100 g3-ui gallery pages matched Chrome before and 74 after. | PR to `linebender/parley`. |
+| `Use the published parlance crate` | The workspace's `parlance` dependency has no `path`. | As a git dependency the fork brought a second copy of `parlance`, whose types did not match the ones Stylo uses. | Fork only. |
