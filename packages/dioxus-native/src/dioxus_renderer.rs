@@ -116,6 +116,13 @@ impl DioxusNativeWindowRenderer {
                 {
                     inner_options = inner_options.glyph_caching(true);
                 }
+                // Two frames in flight, so the CPU can build the next frame while the GPU
+                // draws this one. Scrolling a list on a Galaxy Tab A (14ms of GPU a frame),
+                // one in flight missed 5 to 6% of the refreshes and two missed 1 to 2%.
+                #[cfg(not(feature = "vello"))]
+                {
+                    inner_options = inner_options.desired_maximum_frame_latency(2);
+                }
                 let inner_renderer = InnerRenderer::with_options(inner_options);
             } else {
                 let inner_renderer = InnerRenderer::with_options(config);
