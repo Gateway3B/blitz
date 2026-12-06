@@ -24,6 +24,7 @@ anyrender_vello_cpu = { workspace = true }
 # DioxusLabs dependencies
 dioxus-core = { workspace = true }
 dioxus-vdom = { workspace = true }
+dioxus-document = { workspace = true }
 
 # Other dependencies
 style = { workspace = true }

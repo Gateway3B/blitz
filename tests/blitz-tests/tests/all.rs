@@ -24,6 +24,7 @@ mod custom_widget_layout;
 mod detached_attribute;
 mod details_element;
 mod device_coalescing;
+mod dioxus_head_elements;
 mod dioxus_root_element;
 mod dir_attribute;
 mod display_contents;
