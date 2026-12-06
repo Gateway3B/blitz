@@ -10,13 +10,15 @@ homepage = "https://dioxuslabs.com/learn/0.7/getting_started"
 keywords = ["dom", "ui", "gui", "react"]
 
 [features]
-default = ["accessibility", "hot-reload", "net", "html", "svg", "system-fonts", "file-dialog", "vello-gpu", "woff", "text-transform-icu", "apple-font-embolden"]
+default = ["accessibility", "hot-reload", "net", "html", "svg", "system-fonts", "file-dialog", "vello-gpu", "woff", "text-transform-icu", "apple-font-embolden", "image-formats"]
 prelude = ["dep:dioxus-vdom-macro", "dep:dioxus-hooks", "dep:dioxus-stores", "dep:manganis", "dioxus-vdom/manganis_08"]
 
 # DOM features
 svg = ["svg-usvg"]
 svg-usvg = ["blitz-dom/svg-usvg", "blitz-paint/svg-usvg"]
 svg-native = ["blitz-dom/svg-native", "blitz-paint/svg-native"]
+# PNG, JPEG, GIF and WebP in `<img>` and CSS images
+image-formats = ["blitz-dom/image-formats"]
 floats = ["blitz-dom/floats"]
 autofocus = ["blitz-dom/autofocus"]
 system-fonts = ["blitz-dom/system-fonts"]

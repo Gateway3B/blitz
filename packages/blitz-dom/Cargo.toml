@@ -17,8 +17,14 @@ default = [
     "system-fonts",
     "file-input",
     "custom-widget",
-    "text-transform-icu"
+    "text-transform-icu",
+    "image-formats"
 ]
+# The raster formats `<img>` and CSS images decode: PNG, JPEG, GIF and WebP.
+# Without it only what another crate in the build happens to enable in
+# `image` decodes (the usvg backend enables these four), so a build with
+# `svg-native` alone decoded none.
+image-formats = ["image/png", "image/jpeg", "image/gif", "image/webp"]
 custom-widget = ["dep:anyrender", "accessibility"]
 tracing = ["dep:tracing"]
 # SVG backends. `svg-usvg` renders inline `<svg>` and SVG images (`<img>`, CSS
