@@ -506,6 +506,49 @@ impl Node {
         }
     }
 
+    /// `matrix` (this element's transform, in its own coordinates) as its parent's
+    /// `perspective` shows it: the parent's perspective, about its `perspective-origin`,
+    /// applies to its transformed children.
+    fn with_parent_perspective(
+        &self,
+        matrix: euclid::default::Transform3D<f64>,
+    ) -> euclid::default::Transform3D<f64> {
+        use euclid::default::Transform3D;
+        use style::values::generics::box_::Perspective;
+        let Some(parent) = self.parent.and_then(|id| self.tree().get(id)) else {
+            return matrix;
+        };
+        let Some(style) = parent.primary_styles() else {
+            return matrix;
+        };
+        let box_style = style.get_box();
+        let Perspective::Length(distance) = box_style.perspective else {
+            return matrix;
+        };
+        let parent_size = parent.final_layout().size;
+        let origin = &box_style.perspective_origin;
+        let px = origin
+            .horizontal
+            .resolve(CSSPixelLength::new(parent_size.width))
+            .px() as f64;
+        let py = origin
+            .vertical
+            .resolve(CSSPixelLength::new(parent_size.height))
+            .px() as f64;
+        // Where this element's origin is in the parent's border box, as drawn.
+        let location = self.final_layout().location;
+        let scroll = parent.scroll_offset();
+        let (dx, dy) = (
+            location.x as f64 - scroll.x - px,
+            location.y as f64 - scroll.y - py,
+        );
+        let perspective = Transform3D::perspective(distance.0.px().max(1.0) as f64);
+        matrix
+            .then(&Transform3D::translation(dx, dy, 0.0))
+            .then(&perspective)
+            .then(&Transform3D::translation(-dx, -dy, 0.0))
+    }
+
     pub fn set_transform(&mut self, scale: f32) -> Option<Affine> {
         let transform = self.primary_styles().and_then(|s| {
             let size = self.final_layout().size;
@@ -518,7 +561,11 @@ impl Node {
             );
             // Resolve the transform in CSS pixels, then convert it to device-pixel space
             // (S * T * S^-1): translation components are scaled, linear components are not.
-            crate::resolve_2d_transform(s.get_box(), reference_box).map(|t| {
+            let matrix = crate::stylo_to_kurbo::resolve_transform_3d(s.get_box(), reference_box)?;
+            let matrix = self.with_parent_perspective(matrix);
+            let center = (size.width as f64 / 2.0, size.height as f64 / 2.0);
+            let t = crate::stylo_to_kurbo::flatten_transform(&matrix, center);
+            (t != Affine::IDENTITY).then(|| {
                 let scale = scale as f64;
                 let [m11, m12, m21, m22, m41, m42] = t.as_coeffs();
                 Affine::new([m11, m12, m21, m22, m41 * scale, m42 * scale])

@@ -4,8 +4,8 @@
 //! <https://drafts.csswg.org/css-transforms-2/#individual-transforms>
 //!
 //! Every axis form was dropped as 3d, so `rotate: z 90deg` did nothing while
-//! `rotate: 90deg` worked. Only an axis that leaves the plane needs the 3d
-//! support that is still missing.
+//! `rotate: 90deg` worked. An axis that leaves the plane turns the box out of
+//! it, and it is drawn flattened back onto it, as browsers draw it.
 
 use blitz_test_harness::Harness;
 
@@ -57,7 +57,15 @@ fn the_sign_of_the_axis_turns_the_rotation_around() {
 }
 
 #[test]
-fn a_rotation_leaving_the_plane_is_still_dropped() {
+fn a_rotation_leaving_the_plane_is_drawn_flattened() {
+    // A quarter turn about the x axis leaves the box edge-on: full width, no height,
+    // along its middle.
     let harness = page();
-    assert_eq!(transform_coeffs(&harness, "#x"), None);
+    let [a, b, c, d, _, f] = transform_coeffs(&harness, "#x").expect("rotate: x must apply");
+    assert!(
+        (a - 1.0).abs() < 1e-9 && b.abs() < 1e-9 && c.abs() < 1e-9,
+        "{a} {b} {c}"
+    );
+    assert!(d.abs() < 1e-9, "the box keeps a height of {d}");
+    assert!((f - 10.0).abs() < 1e-6, "it is not on its middle: {f}");
 }
