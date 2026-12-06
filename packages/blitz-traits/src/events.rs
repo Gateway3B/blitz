@@ -180,6 +180,7 @@ pub enum DomEventKind {
     ScrollEnd,
     Wheel,
     Resize,
+    Visible,
 
     Click,
     ContextMenu,
@@ -244,6 +245,7 @@ impl FromStr for DomEventKind {
             "scrollend" => Ok(Self::ScrollEnd),
             "wheel" => Ok(Self::Wheel),
             "resize" => Ok(Self::Resize),
+            "visible" => Ok(Self::Visible),
 
             "click" => Ok(Self::Click),
             "contextmenu" => Ok(Self::ContextMenu),
@@ -305,6 +307,8 @@ pub enum DomEventData {
     ScrollEnd(BlitzScrollEvent),
     Wheel(BlitzWheelEvent),
     Resize(BlitzResizeEvent),
+    /// An element observed with `observe_visibility` has come into or gone out of view
+    Visible(BlitzVisibleEvent),
 
     Click(BlitzPointerEvent),
     ContextMenu(BlitzPointerEvent),
@@ -375,6 +379,7 @@ impl DomEventData {
             Self::ScrollEnd { .. } => "scrollend",
             Self::Wheel { .. } => "wheel",
             Self::Resize { .. } => "resize",
+            Self::Visible { .. } => "visible",
 
             Self::Click { .. } => "click",
             Self::ContextMenu { .. } => "contextmenu",
@@ -434,6 +439,7 @@ impl DomEventData {
             Self::ScrollEnd { .. } => DomEventKind::ScrollEnd,
             Self::Wheel { .. } => DomEventKind::Wheel,
             Self::Resize { .. } => DomEventKind::Resize,
+            Self::Visible { .. } => DomEventKind::Visible,
 
             Self::Click { .. } => DomEventKind::Click,
             Self::ContextMenu { .. } => DomEventKind::ContextMenu,
@@ -493,6 +499,7 @@ impl DomEventData {
             Self::ScrollEnd { .. } => false,
             Self::Wheel { .. } => true,
             Self::Resize { .. } => false,
+            Self::Visible { .. } => false,
 
             Self::Click { .. } => true,
             Self::ContextMenu { .. } => true,
@@ -552,6 +559,7 @@ impl DomEventData {
             Self::ScrollEnd { .. } => false,
             Self::Wheel { .. } => true,
             Self::Resize { .. } => false,
+            Self::Visible { .. } => false,
 
             Self::Click { .. } => true,
             Self::ContextMenu { .. } => true,
@@ -961,6 +969,39 @@ pub struct BlitzResizeEvent {
     pub border_box_height: f32,
     pub content_box_width: f32,
     pub content_box_height: f32,
+}
+
+/// A rectangle in CSS pixels, relative to the viewport.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct BlitzRect {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+/// How much of an element is in view, reported when that is first known and then each time
+/// the element comes into or goes out of view. The fields are those of an
+/// `IntersectionObserverEntry` from an observer with the default options: the root is the
+/// viewport, with no margin, and the one threshold is 0.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BlitzVisibleEvent {
+    /// The element's border box
+    pub bounding_client_rect: BlitzRect,
+    /// The part of the border box that is in view: what is left of it once it has been
+    /// clipped by each ancestor that clips its overflow and by the viewport. Empty when
+    /// nothing is.
+    pub intersection_rect: BlitzRect,
+    /// The area of `intersection_rect` as a fraction of the border box's. An element with
+    /// no area has a ratio of 1 while it is intersecting.
+    pub intersection_ratio: f64,
+    /// Whether any of the element is in view. An element that only touches the edge of what
+    /// clips it is, and so is one with no area that lies within it.
+    pub is_intersecting: bool,
+    /// The viewport
+    pub root_bounds: BlitzRect,
+    /// When this was recorded, in milliseconds since the Unix epoch
+    pub time_ms: u64,
 }
 
 // struct PointerInputState {

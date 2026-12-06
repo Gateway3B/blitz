@@ -3,21 +3,21 @@ use blitz_dom::{
     ScrollLogicalPosition as BlitzScrollLogicalPosition,
 };
 use blitz_traits::events::{
-    BlitzDragEvent, BlitzKeyEvent, BlitzPointerEvent, BlitzPointerId, BlitzResizeEvent,
-    BlitzScrollEvent, BlitzWheelDelta, BlitzWheelEvent, BlitzWheelPhase, BlitzWheelSource,
-    MouseEventButton, PointerKind,
+    BlitzDragEvent, BlitzKeyEvent, BlitzPointerEvent, BlitzPointerId, BlitzRect, BlitzResizeEvent,
+    BlitzScrollEvent, BlitzVisibleEvent, BlitzWheelDelta, BlitzWheelEvent, BlitzWheelPhase,
+    BlitzWheelSource, MouseEventButton, PointerKind,
 };
 use blitz_traits::net::Bytes;
 use dioxus_html::{
     AnimationData, BeforeInputData, CancelData, ClipboardData, CompositionData, DataTransfer,
     DragData, FileData, FocusData, FormData, FormValue, HasDataTransferData, HasDragData,
     HasFileData, HasFocusData, HasFormData, HasImageData, HasKeyboardData, HasMouseData,
-    HasPointerData, HasResizeData, HasScrollData, HasTouchData, HasTouchPointData, HasWheelData,
-    HtmlEventConverter, ImageData, KeyboardData, MediaData, MountedData, MountedError,
-    MountedResult, MouseData, NativeDataTransfer, NativeFileData, PlatformEventData, PointerData,
-    RenderedElementBacking, ResizeData, ResizeResult, ScrollBehavior, ScrollData,
+    HasPointerData, HasResizeData, HasScrollData, HasTouchData, HasTouchPointData, HasVisibleData,
+    HasWheelData, HtmlEventConverter, ImageData, KeyboardData, MediaData, MountedData,
+    MountedError, MountedResult, MouseData, NativeDataTransfer, NativeFileData, PlatformEventData,
+    PointerData, RenderedElementBacking, ResizeData, ResizeResult, ScrollBehavior, ScrollData,
     ScrollLogicalPosition, ScrollToOptions, SelectionData, ToggleData, TouchData, TouchPoint,
-    TransitionData, VisibleData, WheelData,
+    TransitionData, VisibleData, VisibleResult, WheelData,
     geometry::{
         ClientPoint, ElementPoint, PagePoint, PixelsRect, PixelsSize, PixelsVector2D, ScreenPoint,
         WheelDelta,
@@ -144,8 +144,8 @@ impl HtmlEventConverter for NativeConverter {
         (*event.downcast::<NativeResizeData>().unwrap()).into()
     }
 
-    fn convert_visible_data(&self, _event: &PlatformEventData) -> VisibleData {
-        unimplemented!("todo: convert_visible_data in dioxus-native. requires support in blitz")
+    fn convert_visible_data(&self, event: &PlatformEventData) -> VisibleData {
+        (*event.downcast::<NativeVisibleData>().unwrap()).into()
     }
 }
 
@@ -752,6 +752,54 @@ impl HasResizeData for NativeResizeData {
             self.0.content_box_width as f64,
             self.0.content_box_height as f64,
         ))
+    }
+}
+
+/// The data of an `onvisible` event: how much of the element is in view, as an
+/// `IntersectionObserver` with the default options reports it
+#[derive(Clone, Copy, Debug)]
+pub struct NativeVisibleData(pub(crate) BlitzVisibleEvent);
+
+impl NativeVisibleData {
+    pub fn new(event: BlitzVisibleEvent) -> Self {
+        Self(event)
+    }
+}
+
+fn pixels_rect(rect: BlitzRect) -> PixelsRect {
+    PixelsRect::new(
+        Point2D::new(rect.x, rect.y),
+        Size2D::new(rect.width, rect.height),
+    )
+}
+
+impl HasVisibleData for NativeVisibleData {
+    fn as_any(&self) -> &dyn Any {
+        self as &dyn Any
+    }
+
+    fn get_bounding_client_rect(&self) -> VisibleResult<PixelsRect> {
+        Ok(pixels_rect(self.0.bounding_client_rect))
+    }
+
+    fn get_intersection_ratio(&self) -> VisibleResult<f64> {
+        Ok(self.0.intersection_ratio)
+    }
+
+    fn get_intersection_rect(&self) -> VisibleResult<PixelsRect> {
+        Ok(pixels_rect(self.0.intersection_rect))
+    }
+
+    fn is_intersecting(&self) -> VisibleResult<bool> {
+        Ok(self.0.is_intersecting)
+    }
+
+    fn get_root_bounds(&self) -> VisibleResult<PixelsRect> {
+        Ok(pixels_rect(self.0.root_bounds))
+    }
+
+    fn get_time(&self) -> VisibleResult<std::time::SystemTime> {
+        Ok(std::time::UNIX_EPOCH + std::time::Duration::from_millis(self.0.time_ms))
     }
 }
 

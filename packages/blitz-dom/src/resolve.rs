@@ -173,6 +173,10 @@ impl BaseDocument {
             timer.record_time("cq_restyle");
         }
 
+        // Tell the nodes observed for it which of them have come into or gone out of view,
+        // now that the geometry that will be painted is settled.
+        self.check_visibility_observers();
+
         // Re-resolve the hover node from the pointer position against the fresh
         // layout. This must run *after* the damage/dirty flags are cleared
         // above, so that the restyle hint and ancestor `dirty_descendants`
