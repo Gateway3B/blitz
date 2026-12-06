@@ -86,6 +86,8 @@ pub mod traversal;
 mod tree;
 
 mod url;
+/// Visibility observation: the `visible` event of a node coming into or going out of view.
+mod visibility;
 
 pub use cssom::{CssRuleInfo, CssomError};
 pub use resolved_style::{

@@ -102,6 +102,7 @@ fn map_dom_event_to_ui_event(
         DomEventData::Scroll(_) => None,
         DomEventData::ScrollEnd(_) => None,
         DomEventData::Resize(_) => None,
+        DomEventData::Visible(_) => None,
         DomEventData::Focus(_) => None,
         DomEventData::Blur(_) => None,
         DomEventData::FocusIn(_) => None,
@@ -344,7 +345,7 @@ pub(crate) fn handle_dom_event(
         DomEventData::Scroll(_) | DomEventData::ScrollEnd(_) => {
             // Handled elsewhere
         }
-        DomEventData::Resize(_) => {
+        DomEventData::Resize(_) | DomEventData::Visible(_) => {
             // Do nothing (no default action)
         }
         DomEventData::Wheel(event) => {

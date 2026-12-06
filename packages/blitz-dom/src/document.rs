@@ -250,6 +250,18 @@ pub(crate) struct ResizeObserverEntry {
     pub(crate) last_size: Option<BlitzResizeEvent>,
 }
 
+/// A node observed with [`BaseDocument::observe_visibility`]
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct VisibilityObserverEntry {
+    /// How many times the node has been observed and not unobserved
+    pub(crate) count: u32,
+    /// Where the node comes among the observed nodes, which is the order they are notified in
+    pub(crate) order: u64,
+    /// Whether the node was intersecting when it was last notified. `None` until it has
+    /// been, and again while it is out of the document.
+    pub(crate) was_intersecting: Option<bool>,
+}
+
 pub struct BaseDocument {
     /// ID of the document
     id: usize,
@@ -375,6 +387,10 @@ pub struct BaseDocument {
     pub(crate) pending_events: EventQueue,
     /// Nodes being observed for layout size changes, refcounted per node.
     pub(crate) resize_observers: HashMap<NodeId, ResizeObserverEntry>,
+    /// The nodes told in a `visible` event when they come into or go out of view
+    pub(crate) visibility_observers: HashMap<NodeId, VisibilityObserverEntry>,
+    /// The [`order`](VisibilityObserverEntry::order) of the next node to be observed
+    pub(crate) next_visibility_observer_order: u64,
     /// The trackpad scroll gesture under way, locked to its main axis
     pub(crate) wheel_gesture: WheelGesture,
 
@@ -659,6 +675,8 @@ impl BaseDocument {
             active_scroll_nodes: Vec::new(),
             pending_events: EventQueue::default(),
             resize_observers: HashMap::new(),
+            visibility_observers: HashMap::new(),
+            next_visibility_observer_order: 0,
             wheel_gesture: WheelGesture::default(),
             text_selection: TextSelection::default(),
             scratch: DocumentScratch::default(),
@@ -1194,6 +1212,7 @@ impl BaseDocument {
     pub(crate) fn remove_node_from_tree(&mut self, node_id: NodeId) -> Option<Node> {
         self.clear_interaction_state_for_removed_node(node_id);
         self.svg_images.remove(&node_id);
+        self.visibility_observers.remove(&node_id);
         self.nodes.remove(node_id)
     }
 
@@ -3024,13 +3043,31 @@ impl BaseDocument {
             return Some(rect);
         }
 
+        self.client_box_rect(node_id, false)
+    }
+
+    /// The size and position relative to the viewport of the layout box of `node_id`: its
+    /// border box, or with `padding_box` its padding box, which is where a box that clips
+    /// its overflow clips it.
+    pub(crate) fn client_box_rect(
+        &self,
+        node_id: NodeId,
+        padding_box: bool,
+    ) -> Option<BoundingRect> {
         let node = self.get_node(node_id)?;
         let (mut pos, layout) = self.physical_unrounded_geometry(node_id);
         // That position is where the node's *content* starts, which its own scroll offset
         // moves. The box itself does not move when its content scrolls.
         pos.x += node.scroll_offset().x as f32;
         pos.y += node.scroll_offset().y as f32;
-        let size = layout.size;
+        let mut size = layout.size;
+        if padding_box {
+            let border = layout.border;
+            pos.x += border.left;
+            pos.y += border.top;
+            size.width = (size.width - border.left - border.right).max(0.0);
+            size.height = (size.height - border.top - border.bottom).max(0.0);
+        }
         let mut transform = kurbo::Affine::IDENTITY;
         let scale = self.viewport.scale() as f64;
         let mut current = Some(node_id);
@@ -3565,6 +3602,13 @@ pub struct BoundingRect {
 }
 
 impl BoundingRect {
+    pub(crate) const ZERO: BoundingRect = BoundingRect {
+        x: 0.0,
+        y: 0.0,
+        width: 0.0,
+        height: 0.0,
+    };
+
     /// The smallest rect containing both `self` and `other`.
     pub fn union(self, other: BoundingRect) -> BoundingRect {
         let x = self.x.min(other.x);

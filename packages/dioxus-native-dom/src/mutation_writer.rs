@@ -390,8 +390,10 @@ impl RealDom for BlitzBackend<'_> {
         self.set_attribute_impl(node, "data-dioxus-id", None, value);
 
         if let Ok(kind) = DomEventKind::from_str(name) {
-            if kind == DomEventKind::Resize {
-                self.docm.doc.observe_resize(node);
+            match kind {
+                DomEventKind::Resize => self.docm.doc.observe_resize(node),
+                DomEventKind::Visible => self.docm.doc.observe_visibility(node),
+                _ => {}
             }
             let idx = kind.discriminant() as usize;
             self.event_handler_counts[idx] += 1;
@@ -400,8 +402,10 @@ impl RealDom for BlitzBackend<'_> {
 
     fn remove_event_listener(&mut self, node: NodeId, _element_id: ElementId, name: &str) {
         if let Ok(kind) = DomEventKind::from_str(name) {
-            if kind == DomEventKind::Resize {
-                self.docm.doc.unobserve_resize(node);
+            match kind {
+                DomEventKind::Resize => self.docm.doc.unobserve_resize(node),
+                DomEventKind::Visible => self.docm.doc.unobserve_visibility(node),
+                _ => {}
             }
             let idx = kind.discriminant() as usize;
             self.event_handler_counts[idx] -= 1;
