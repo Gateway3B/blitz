@@ -17,6 +17,7 @@ mod br_trailing_line;
 mod button_alignment;
 mod button_cursor;
 mod checked_attribute;
+mod click_method;
 mod clipboard;
 mod comment_layout;
 mod container_queries;

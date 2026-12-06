@@ -2538,6 +2538,58 @@ impl BaseDocument {
     }
 
     /// The data of a got/lost pointer capture event, which no input event stands behind
+    /// `HTMLElement.click()`: queue a click on the node, as if it had been clicked at its
+    /// centre with the mouse, for code that activates an element without a pointer.
+    /// The click runs the element's handlers and its default action when queued events
+    /// are next dispatched.
+    ///
+    /// Returns `false`, and queues nothing, if the node is not in the document or is a
+    /// disabled form control.
+    pub fn click(&mut self, node_id: NodeId) -> bool {
+        let Some(node) = self.get_node(node_id) else {
+            return false;
+        };
+        if !node.flags.is_in_document()
+            || node
+                .element_data()
+                .is_some_and(|element| element.attr(local_name!("disabled")).is_some())
+        {
+            return false;
+        }
+        let centre = self.get_client_bounding_rect(node_id).map_or(
+            crate::Point { x: 0.0, y: 0.0 },
+            |rect| crate::Point {
+                x: (rect.x + rect.width / 2.0) as f32,
+                y: (rect.y + rect.height / 2.0) as f32,
+            },
+        );
+        let scroll = self.viewport_scroll();
+        let event = BlitzPointerEvent {
+            id: BlitzPointerId::MOUSE,
+            is_primary: true,
+            coords: PointerCoords {
+                page_x: centre.x + scroll.x as f32,
+                page_y: centre.y + scroll.y as f32,
+                screen_x: centre.x,
+                screen_y: centre.y,
+                client_x: centre.x,
+                client_y: centre.y,
+            },
+            button: Default::default(),
+            buttons: MouseEventButtons::None,
+            mods: Default::default(),
+            details: Default::default(),
+            element: Default::default(),
+            active_pointers: Default::default(),
+        };
+        self.queue_event(DomEvent::new(
+            node_id,
+            DomEventData::Click(event),
+            EventDispatchSource::UserAgent,
+        ));
+        true
+    }
+
     fn pointer_capture_event(&self, pointer_id: BlitzPointerId) -> BlitzPointerEvent {
         let client = self.last_client_pointer_position.unwrap_or_default();
         let scroll = self.viewport_scroll();
