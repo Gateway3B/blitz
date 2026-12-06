@@ -75,6 +75,12 @@ function layers() {
     return shell("dumpsys SurfaceFlinger --list")
         .split(/\r?\n/)
         .map((line) => line.trim())
+        // Android 15 lists `RequestedLayerState{<id> <name> parentId=...}`; `--latency`
+        // wants the name alone.
+        .map((line) => {
+            const wrapped = line.match(/^RequestedLayerState\{(?:[0-9a-f]+ )?(.*?)(?: parentId=.*)?\}$/);
+            return wrapped ? wrapped[1] : line;
+        })
         .filter((line) => line.includes(options.package));
 }
 
