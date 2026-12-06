@@ -185,6 +185,7 @@ impl BaseDocument {
         if clamped != current {
             *self.nodes[node_id].scroll_offset_mut() = clamped;
             self.nodes.bump_geometry_generation();
+            self.refresh_sticky_offsets();
         }
     }
 
@@ -194,6 +195,7 @@ impl BaseDocument {
         {
             layout.scroll_offset = Point::ZERO;
             self.nodes.bump_geometry_generation();
+            self.refresh_sticky_offsets();
         }
         if let ScrollAnimationState::ScrollTo(state) = &self.scroll_animation
             && state.target == ScrollTarget::Node(node_id)
@@ -447,6 +449,9 @@ impl BaseDocument {
                 }
 
                 self.nodes.bump_geometry_generation();
+                // Sticky boxes follow the scroll before any script or hit test
+                // can measure them.
+                self.refresh_sticky_offsets();
                 let event = self.nodes[node_id].scroll_event_data();
                 self.queue_ua_event(node_id, DomEventData::Scroll(event));
 
