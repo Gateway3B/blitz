@@ -2862,6 +2862,12 @@ impl BaseDocument {
             return rects.reduce(BoundingRect::union);
         }
 
+        // Table rows and row groups have no layout box either: their cells are
+        // placed directly in the table's grid. They span their cells.
+        if let Some(rect) = self.table_part_rect(node_id) {
+            return Some(rect);
+        }
+
         let node = self.get_node(node_id)?;
         let (pos, layout) = self.physical_unrounded_geometry(node_id);
         let size = layout.size;
@@ -2945,6 +2951,34 @@ impl BaseDocument {
             Some(rects) => rects.collect(),
             None => self.get_client_bounding_rect(node_id).into_iter().collect(),
         }
+    }
+
+    /// The client rect of a table row or row group: the union of the rects of the cells
+    /// (or rows) it holds. `None` for any other node, and for a row with no boxes in it.
+    fn table_part_rect(&self, node_id: NodeId) -> Option<BoundingRect> {
+        use style::properties::longhands::display::computed_value::T as Display;
+
+        let node = self.get_node(node_id)?;
+        let display = node.primary_styles()?.clone_display();
+        if !matches!(
+            display,
+            Display::TableRow
+                | Display::TableRowGroup
+                | Display::TableHeaderGroup
+                | Display::TableFooterGroup
+        ) {
+            return None;
+        }
+        node.children
+            .iter()
+            .filter(|child_id| {
+                self.get_node(**child_id)
+                    .is_some_and(|child| child.is_element())
+            })
+            .filter_map(|child_id| self.get_client_bounding_rect(*child_id))
+            // A `display: none` cell reports an empty rect at the origin.
+            .filter(|rect| rect.width > 0.0 || rect.height > 0.0)
+            .reduce(BoundingRect::union)
     }
 
     /// Computes per-line-box fragment rects for a non-atomic inline element by walking

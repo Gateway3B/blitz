@@ -104,6 +104,7 @@ mod stale_node_mapping;
 mod style_property_invalidation;
 mod svg_attr_sizing;
 mod svg_background_size;
+mod table_part_client_rects;
 mod text_geometry;
 mod text_offset_map;
 mod text_overflow;
