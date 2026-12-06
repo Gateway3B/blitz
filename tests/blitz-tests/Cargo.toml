@@ -36,6 +36,7 @@ taffy = { workspace = true }
 test-that = { workspace = true }
 usvg = { workspace = true }
 kurbo = { workspace = true }
+peniko = { workspace = true }
 
 [lib]
 path = "lib.rs"
