@@ -105,13 +105,19 @@ impl BaseDocument {
             }
 
             // Propagate damage flags (from mutation and restyles) up and down the tree
-            self.propagate_damage_flags(root_node_id);
+            let tree_damage = self.propagate_damage_flags(root_node_id);
             timer.record_time("damage");
 
-            // Fix up tree for layout (insert anonymous blocks as necessary, etc)
-            self.resolve_layout_children();
-            #[cfg(debug_assertions)]
-            self.assert_layout_parents_consistent();
+            // Fix up tree for layout (insert anonymous blocks as necessary, etc). With no
+            // damage anywhere in a tree that has its boxes there is nothing to fix up, and
+            // the walk over every box is what a frame that only scrolls or does nothing
+            // would spend its time on.
+            let has_boxes = self.root_node().layout_children.borrow().is_some();
+            if !tree_damage.is_empty() || !has_boxes {
+                self.resolve_layout_children();
+                #[cfg(debug_assertions)]
+                self.assert_layout_parents_consistent();
+            }
             timer.record_time("construct");
 
             self.resolve_deferred_tasks();
@@ -516,6 +522,12 @@ impl BaseDocument {
         state.set_top_layer_root(root_element_id);
         taffy::compute_root_layout(&mut state, root_element_id, available_space);
         state.layout_top_layer(root_element_id, available_space);
+        // Every box answered from its layout cache: the unrounded geometry is what the last
+        // pass rounded, and rounding it again would be a walk over the whole tree for the
+        // same result.
+        if state.computed == 0 {
+            return;
+        }
         #[cfg(feature = "writing-mode")]
         state.physicalise_and_round_layout(root_element_id);
         #[cfg(not(feature = "writing-mode"))]
