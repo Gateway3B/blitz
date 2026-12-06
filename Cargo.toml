@@ -337,6 +337,9 @@ wgpu_context = { workspace = true }
 
 # g3: Stylo with `@container` parsing in Servo mode (see G3-PATCHES.md).
 [patch.crates-io]
+# g3: Taffy with baselines requested and cached in ComputeSize passes (DioxusLabs/taffy#1361).
+# g3: Taffy with baselines in measurement passes (see G3-PATCHES.md).
+taffy = { git = "https://github.com/Gateway3B/taffy", rev = "df6b2a5cd3387a804bc9159ff69315ec3a2f8bf3" }
 stylo = { git = "https://github.com/Gateway3B/stylo", rev = "402ab2a33efde0aa13af04e77445530329fe9ed4" }
 stylo_traits = { git = "https://github.com/Gateway3B/stylo", rev = "402ab2a33efde0aa13af04e77445530329fe9ed4" }
 stylo_atoms = { git = "https://github.com/Gateway3B/stylo", rev = "402ab2a33efde0aa13af04e77445530329fe9ed4" }
