@@ -506,6 +506,7 @@ impl ElementData {
 
         data.flush_open_state();
         data.flush_read_write_state();
+        data.flush_required_state();
 
         data
     }
@@ -607,6 +608,44 @@ impl ElementData {
         let read_write = self.is_mutable_text_control();
         self.element_state.set(ElementState::READWRITE, read_write);
         self.element_state.set(ElementState::READONLY, !read_write);
+    }
+
+    /// Sync the `:required` and `:optional` bits of `element_state` with the element's
+    /// attributes. Only a `<select>`, a `<textarea>` and an `<input>` of a type the `required`
+    /// attribute applies to are one or the other. Must be called whenever the `required` or
+    /// `type` attribute is set or removed.
+    ///
+    /// <https://html.spec.whatwg.org/multipage/semantics-other.html#selector-required>
+    pub fn flush_required_state(&mut self) {
+        let required_applies = self.name.ns == markup5ever::ns!(html)
+            && match self.name.local {
+                local_name!("select") | local_name!("textarea") => true,
+                local_name!("input") => matches!(
+                    self.input_type(),
+                    Some(
+                        "text"
+                            | "search"
+                            | "url"
+                            | "tel"
+                            | "email"
+                            | "password"
+                            | "date"
+                            | "month"
+                            | "week"
+                            | "time"
+                            | "datetime-local"
+                            | "number"
+                            | "checkbox"
+                            | "radio"
+                            | "file"
+                    )
+                ),
+                _ => false,
+            };
+        let required = required_applies && self.has_attr(local_name!("required"));
+        self.element_state.set(ElementState::REQUIRED, required);
+        self.element_state
+            .set(ElementState::OPTIONAL_, required_applies && !required);
     }
 
     pub fn flush_open_state(&mut self) {

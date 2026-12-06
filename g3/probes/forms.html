@@ -45,6 +45,7 @@
   #rocheckbox .aside:read-only ~ .s { background: green; }
   #disabled .aside:disabled ~ .s { background: green; }
   #required .aside:required ~ .s { background: green; }
+  #optional .aside:optional ~ .s { background: green; }
   #phshown .aside:placeholder-shown ~ .s { background: green; }
   #attrci .aside[type="email" i] ~ .s { background: green; }
 </style>
@@ -78,5 +79,6 @@
 <div class="row" id="placeholder"><input class="ink" placeholder="██">placeholder is painted (DioxusLabs/blitz#1325)</div>
 <div class="row" id="phshown"><input class="aside" placeholder="x"><div class="s"></div>:placeholder-shown</div>
 <div class="row" id="required"><input class="aside" required><div class="s"></div>:required</div>
+<div class="row" id="optional"><input class="aside"><div class="s"></div>:optional</div>
 </body>
 </html>
