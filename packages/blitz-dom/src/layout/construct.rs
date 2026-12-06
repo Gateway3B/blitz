@@ -445,13 +445,14 @@ fn collect_layout_children_with_wrap(
                 .downcast_element()
                 .and_then(|el| el.attr(local_name!("type")));
             if tag_name == "textarea" {
-                create_text_editor(doc, container_node_id, true);
+                create_text_editor(doc, container_node_id, true, false);
                 return;
             } else if matches!(
                 type_attr,
                 None | Some("text" | "password" | "email" | "number" | "search" | "tel" | "url")
             ) {
-                create_text_editor(doc, container_node_id, false);
+                let is_password = type_attr == Some("password");
+                create_text_editor(doc, container_node_id, false, is_password);
                 return;
             } else if matches!(type_attr, Some("checkbox" | "radio")) {
                 create_checkbox_input(doc, container_node_id);
@@ -900,7 +901,12 @@ fn collect_complex_layout_children(
     out.maybe_push_anon_block(doc);
 }
 
-fn create_text_editor(doc: &mut BaseDocument, input_element_id: NodeId, is_multiline: bool) {
+fn create_text_editor(
+    doc: &mut BaseDocument,
+    input_element_id: NodeId,
+    is_multiline: bool,
+    is_password: bool,
+) {
     let node = &mut doc.nodes[input_element_id];
     let parley_style = node
         .primary_styles()
@@ -924,9 +930,8 @@ fn create_text_editor(doc: &mut BaseDocument, input_element_id: NodeId, is_multi
     let is_focussed = node.is_focussed();
     let element = &mut node.data.downcast_element_mut().unwrap();
     if !matches!(element.special_data, SpecialElementData::TextInput(_)) {
-        let mut text_input_data = TextInputData::new(is_multiline);
-        let editor = &mut text_input_data.editor;
-        editor.set_text(&initial_text);
+        let mut text_input_data = TextInputData::new(is_multiline, is_password);
+        text_input_data.replace_text(&initial_text);
         element.special_data = SpecialElementData::TextInput(text_input_data);
 
         // An input focused before its editor existed (e.g. focused before the first layout)
@@ -940,6 +945,12 @@ fn create_text_editor(doc: &mut BaseDocument, input_element_id: NodeId, is_multi
         unreachable!();
     };
 
+    // The `type` attribute may have changed to or from `password` since the editor was created.
+    text_input_data.set_password(
+        &mut doc.font_ctx.lock().unwrap(),
+        &mut doc.layout_ctx,
+        is_password,
+    );
     text_input_data.set_scale(doc.viewport.scale());
     text_input_data.set_wrap_width(None);
     let editor = &mut text_input_data.editor;

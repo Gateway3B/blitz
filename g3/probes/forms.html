@@ -1,0 +1,82 @@
+<!doctype html>
+<!-- G3 form control probes, in the format of css-features.html: each row is 20px tall with a
+     20x16 swatch at x=0 that is GREEN when the feature works and RED when it doesn't, so
+     tools/probe-report can read a screenshot of it.
+
+     "Ink" rows make the control itself the swatch: it is red, its text is green, and its value
+     is two full-block characters in a font far larger than the box. The swatch is only green
+     if the control really paints its value (or label, or placeholder) as text.
+
+     What a swatch can't show is tested in tests/blitz-tests instead: that a password paints
+     bullets rather than its value (password_input.rs), editing, the clipboard and the
+     keyboard hints (text_input_editing.rs, input_types.rs), and choosing a <select> option
+     (select_element.rs). -->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; background: #fff; font: 12px/20px sans-serif; color: #000; }
+  .row { height: 20px; display: flex; align-items: center; }
+  .s { width: 20px; height: 16px; flex: none; margin-right: 6px; background: red; }
+  .ok { background: green; }
+
+  /* A control that is its own swatch. */
+  .ink {
+    box-sizing: border-box; display: block; flex: none; width: 20px; height: 16px;
+    margin: 0 6px 0 0; border: 0; padding: 0; outline: 0; border-radius: 0;
+    appearance: none; overflow: hidden;
+    background: red; color: green; font: 40px/16px monospace;
+  }
+  .ink::placeholder { color: green; opacity: 1; }
+  /* Chrome reserves room for these inside a search field. */
+  .ink::-webkit-search-cancel-button { display: none; }
+  .ink::-webkit-search-decoration { display: none; }
+  textarea.ink { resize: none; }
+
+  /* A swatch that is green where the control inside it covers it. */
+  .wrap { width: 20px; height: 16px; flex: none; margin-right: 6px; background: red; overflow: hidden; }
+  .fill { display: block; box-sizing: border-box; margin: 0; border: 0; padding: 0; height: 16px; background: green; }
+
+  /* A control that only drives the swatch before it through a selector. */
+  .aside { order: 2; flex: none; box-sizing: border-box; width: 40px; height: 12px; margin: 0 0 0 6px; }
+  #readonly .aside:read-only ~ .s { background: green; }
+  #readwrite .aside:read-write ~ .s { background: green; }
+  #rodisabled .aside:read-only ~ .s { background: green; }
+  #rocheckbox .aside:read-only ~ .s { background: green; }
+  #disabled .aside:disabled ~ .s { background: green; }
+  #required .aside:required ~ .s { background: green; }
+  #phshown .aside:placeholder-shown ~ .s { background: green; }
+  #attrci .aside[type="email" i] ~ .s { background: green; }
+</style>
+</head>
+<body>
+<div class="row" id="baseline"><div class="s ok"></div>baseline (must be green)</div>
+<div class="row" id="text"><input class="ink" type="text" value="██">input type=text paints its value</div>
+<div class="row" id="notype"><input class="ink" value="██">input without a type paints its value</div>
+<div class="row" id="email"><input class="ink" type="email" value="██">input type=email paints its value</div>
+<div class="row" id="url"><input class="ink" type="url" value="██">input type=url paints its value</div>
+<div class="row" id="tel"><input class="ink" type="tel" value="██">input type=tel paints its value</div>
+<div class="row" id="search"><input class="ink" type="search" value="██">input type=search paints its value</div>
+<div class="row" id="uppercase"><input class="ink" type="EMAIL" value="██">input type=EMAIL (any case) is a text input</div>
+<div class="row" id="unknown"><input class="ink" type="bogus" value="██">input with an unknown type is a text input</div>
+<div class="row" id="textsize"><div class="wrap"><input class="fill" type="text"></div>input type=text has a default width</div>
+<div class="row" id="emailsize"><div class="wrap"><input class="fill" type="email"></div>input type=email has a default width</div>
+<div class="row" id="numbersize"><div class="wrap"><input class="fill" type="number"></div>input type=number has a default width</div>
+<div class="row" id="passwordsize"><div class="wrap"><input class="fill" type="password"></div>input type=password has a default width</div>
+<div class="row" id="textarea"><textarea class="ink" rows="1">██</textarea>textarea paints its value</div>
+<div class="row" id="readonly"><input class="aside" readonly><div class="s"></div>:read-only matches a readonly input</div>
+<div class="row" id="readwrite"><input class="aside"><div class="s"></div>:read-write matches an editable input</div>
+<div class="row" id="rodisabled"><input class="aside" disabled><div class="s"></div>:read-only matches a disabled input</div>
+<div class="row" id="rocheckbox"><input class="aside" type="checkbox"><div class="s"></div>:read-only matches a checkbox</div>
+<div class="row" id="disabled"><input class="aside" disabled><div class="s"></div>:disabled</div>
+<div class="row" id="attrci"><input class="aside" type="EMAIL"><div class="s"></div>[type="email" i] attribute selector</div>
+<div class="row" id="select"><select class="ink"><option>██</option></select>select paints its option's label</div>
+<div class="row" id="selselected"><select class="ink"><option>xx</option><option selected>██</option><option>xx</option></select>select paints the selected option</div>
+<div class="row" id="sellabel"><select class="ink"><option label="██">xx</option></select>select paints an option's label attribute</div>
+<div class="row" id="seldisabled"><select class="ink"><option disabled>xx</option><option>██</option></select>select starts on the first enabled option</div>
+<div class="row" id="selsize"><div class="wrap"><select class="fill" style="appearance: none; color: transparent"><option>a long enough option label</option></select></div>select is as wide as its label</div>
+<div class="row" id="placeholder"><input class="ink" placeholder="██">placeholder is painted (DioxusLabs/blitz#1325)</div>
+<div class="row" id="phshown"><input class="aside" placeholder="x"><div class="s"></div>:placeholder-shown</div>
+<div class="row" id="required"><input class="aside" required><div class="s"></div>:required</div>
+</body>
+</html>
