@@ -28,7 +28,9 @@ const FLING_DISTANCE_MS: f64 = 0.95 / 0.003;
 
 /// How long a glide onto a snap position takes when the finger lifts without a fling,
 /// and the bounds for one after a fling, in milliseconds. A glide after a fling starts at
-/// the fling's speed: a cubic ease-out over `d` at speed `v` takes `3d / v`.
+/// the fling's speed (a cubic ease-out over `d` at speed `v` takes `3d / v`), but takes no
+/// longer than `GLIDE_MS` plus a millisecond a pixel: a slow release would otherwise
+/// crawl into place.
 const GLIDE_MS: f64 = 250.0;
 const SHORTEST_GLIDE_MS: f64 = 120.0;
 const LONGEST_GLIDE_MS: f64 = 1200.0;
@@ -79,7 +81,8 @@ impl BaseDocument {
             return true;
         }
         let duration = if speed > 0.0 {
-            (3.0 * distance / speed).clamp(SHORTEST_GLIDE_MS, LONGEST_GLIDE_MS)
+            let longest = (GLIDE_MS + distance).min(LONGEST_GLIDE_MS);
+            (3.0 * distance / speed).clamp(SHORTEST_GLIDE_MS, longest)
         } else {
             GLIDE_MS
         };
