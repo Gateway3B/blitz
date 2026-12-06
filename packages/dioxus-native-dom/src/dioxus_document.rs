@@ -2,8 +2,8 @@
 use crate::NodeId;
 use crate::events::{
     BlitzKeyboardData, NativeConverter, NativeDragData, NativeFocusData, NativeFormData,
-    NativePointerData, NativeResizeData, NativeScrollData, NativeTouchData, NativeWheelData,
-    NodeHandle,
+    NativeImageData, NativePointerData, NativeResizeData, NativeScrollData, NativeTouchData,
+    NativeWheelData, NodeHandle,
 };
 use crate::mutation_writer::DioxusState;
 use crate::qual_name;
@@ -426,6 +426,9 @@ impl EventHandler for DioxusEventHandler<'_> {
             DomEventData::Blur(_) => Some(wrap_event_data(NativeFocusData)),
             DomEventData::FocusIn(_) => Some(wrap_event_data(NativeFocusData)),
             DomEventData::FocusOut(_) => Some(wrap_event_data(NativeFocusData)),
+
+            DomEventData::Load(_) => Some(wrap_event_data(NativeImageData::new(false))),
+            DomEventData::Error(_) => Some(wrap_event_data(NativeImageData::new(true))),
 
             DomEventData::KeyDown(kevent)
             | DomEventData::KeyUp(kevent)

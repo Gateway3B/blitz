@@ -48,23 +48,19 @@ mod data_uri_net_provider {
 
     impl NetProvider for DataUriNetProvider {
         fn fetch(&self, _doc_id: usize, request: Request, handler: Box<dyn NetHandler>) {
-            // let callback = &self.resource_callback;
+            let url = request.url.to_string();
             match request.url.scheme() {
                 "data" => {
                     let Ok(data_url) = DataUrl::process(request.url.as_str()) else {
-                        // callback.call(doc_id, Err(Some(String::from("Failed to parse data uri"))));
-                        return;
+                        return handler.error(url, String::from("Failed to parse data uri"));
                     };
                     let Ok(decoded) = data_url.decode_to_vec() else {
-                        // callback.call(doc_id, Err(Some(String::from("Failed to decode data uri"))));
-                        return;
+                        return handler.error(url, String::from("Failed to decode data uri"));
                     };
                     let bytes = Bytes::from(decoded.0);
-                    handler.bytes(request.url.to_string(), bytes);
+                    handler.bytes(url, bytes);
                 }
-                _ => {
-                    // callback.call(doc_id, Err(Some(String::from("UnsupportedScheme"))));
-                }
+                _ => handler.error(url, String::from("Unsupported scheme")),
             };
         }
     }
