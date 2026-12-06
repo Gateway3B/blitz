@@ -505,6 +505,7 @@ impl ElementData {
         }
 
         data.flush_open_state();
+        data.flush_read_write_state();
 
         data
     }
@@ -562,6 +563,50 @@ impl ElementData {
         if self.is_link() {
             self.element_state.insert(ElementState::UNVISITED);
         }
+    }
+
+    /// Whether this is a text control that the user can edit: a `<textarea>`, or an `<input>`
+    /// of a type the `readonly` attribute applies to, that is neither `readonly` nor `disabled`.
+    ///
+    /// <https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#concept-fe-mutable>
+    pub fn is_mutable_text_control(&self) -> bool {
+        let readonly_applies = self.name.ns == markup5ever::ns!(html)
+            && match self.name.local {
+                local_name!("textarea") => true,
+                local_name!("input") => matches!(
+                    self.input_type(),
+                    Some(
+                        "text"
+                            | "search"
+                            | "url"
+                            | "tel"
+                            | "email"
+                            | "password"
+                            | "date"
+                            | "month"
+                            | "week"
+                            | "time"
+                            | "datetime-local"
+                            | "number"
+                    )
+                ),
+                _ => false,
+            };
+        readonly_applies
+            && !self.has_attr(local_name!("readonly"))
+            && !self.has_attr(local_name!("disabled"))
+    }
+
+    /// Sync the `:read-write` and `:read-only` bits of `element_state` with the element's
+    /// attributes. Every element that is not `:read-write` is `:read-only`, and both bits are
+    /// kept so that a change to either selector's match is seen by Stylo's invalidation. Must
+    /// be called whenever the `readonly`, `disabled` or `type` attribute is set or removed.
+    ///
+    /// <https://html.spec.whatwg.org/multipage/semantics-other.html#selector-read-write>
+    pub fn flush_read_write_state(&mut self) {
+        let read_write = self.is_mutable_text_control();
+        self.element_state.set(ElementState::READWRITE, read_write);
+        self.element_state.set(ElementState::READONLY, !read_write);
     }
 
     pub fn flush_open_state(&mut self) {
