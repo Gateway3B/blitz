@@ -13,6 +13,8 @@
 //! `<out>/<name>.rects.json`: one `[depth, tag, id, class, x, y, width,
 //! height, font-size]` per element in document order, the border box relative
 //! to the viewport, to compare with `getBoundingClientRect()` in a browser.
+//! Inline `<svg>` is rendered natively from the DOM (so CSS applies to its
+//! shapes); `--usvg` renders it as a static image instead.
 
 use anyrender::{AntiAliasing, PaintScene as _, render_to_buffer};
 use anyrender_vello_cpu::VelloCpuImageRenderer;
@@ -33,6 +35,7 @@ struct Options {
     time: f64,
     color_scheme: ColorScheme,
     rects: bool,
+    usvg: bool,
     out: PathBuf,
     files: Vec<PathBuf>,
 }
@@ -45,6 +48,7 @@ fn parse_args() -> Options {
         time: 0.0,
         color_scheme: ColorScheme::Light,
         rects: false,
+        usvg: false,
         out: PathBuf::from("."),
         files: Vec::new(),
     };
@@ -59,6 +63,7 @@ fn parse_args() -> Options {
             "--out" => options.out = value("--out").into(),
             "--dark" => options.color_scheme = ColorScheme::Dark,
             "--rects" => options.rects = true,
+            "--usvg" => options.usvg = true,
             _ => options.files.push(arg.into()),
         }
     }
@@ -90,6 +95,7 @@ async fn main() {
                     options.scale,
                     options.color_scheme,
                 )),
+                native_svg: Some(!options.usvg),
                 ..Default::default()
             },
         );
