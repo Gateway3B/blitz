@@ -129,18 +129,27 @@ pub(crate) struct ScrollToState {
     pub(crate) start_time: f64,
     /// Total duration of the animation in milliseconds.
     pub(crate) duration: f64,
+    /// Whether the animation starts at full speed and slows to a stop (a glide onto a snap
+    /// position, see `scroll_snap`), rather than easing in and out.
+    pub(crate) ease_out: bool,
 }
 
 impl ScrollToState {
-    fn progress(&self) -> f64 {
+    /// How far along the animation is, eased: 0 at `start`, 1 at `end`.
+    fn eased(&self) -> f64 {
         let time_ms = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_millis() as u64 as f64;
+        let elapsed = (time_ms - self.start_time).max(0.0);
         if self.duration <= 0.0 {
-            1.0
+            return 1.0;
+        }
+        let t = (elapsed / self.duration).clamp(0.0, 1.0);
+        if self.ease_out {
+            1.0 - (1.0 - t).powi(3)
         } else {
-            ((time_ms - self.start_time) / self.duration).clamp(0.0, 1.0)
+            ease_in_out_cubic(t)
         }
     }
 }
@@ -226,7 +235,7 @@ impl BaseDocument {
             if current == end || state.start == end {
                 self.scroll_animation = ScrollAnimationState::None;
             } else if end != state.end {
-                let eased = ease_in_out_cubic(state.progress());
+                let eased = state.eased();
                 if eased >= 1.0 {
                     self.scroll_animation = ScrollAnimationState::None;
                 } else if let ScrollAnimationState::ScrollTo(state) = &mut self.scroll_animation {
@@ -486,7 +495,7 @@ impl BaseDocument {
     }
 
     /// Record that a scroller moved, so that it gets a `scrollend` event once it settles
-    fn track_scroll(&mut self, target: ScrollTarget) {
+    pub(crate) fn track_scroll(&mut self, target: ScrollTarget) {
         let target = self.canonical_scroll_target(target);
         if !self.active_scroll_nodes.contains(&target) {
             self.active_scroll_nodes.push(target);
@@ -665,6 +674,7 @@ impl BaseDocument {
             end,
             start_time,
             duration: Self::SMOOTH_SCROLL_DURATION_MS,
+            ease_out: false,
         });
 
         // Ensure the frame loop runs so the animation is driven to completion.
@@ -935,9 +945,8 @@ impl BaseDocument {
             }
             ScrollAnimationState::ScrollTo(scroll_to) => {
                 let scroll_to = scroll_to.clone();
-                // Normalised progress through the animation, clamped to [0, 1].
-                let progress = scroll_to.progress();
-                let eased = ease_in_out_cubic(progress);
+                // Eased progress through the animation, in [0, 1].
+                let eased = scroll_to.eased();
 
                 // Interpolate the target offset and move to it.
                 let target = Point {
@@ -948,7 +957,7 @@ impl BaseDocument {
                     self.track_scroll(scroll_to.target);
                 }
 
-                if progress >= 1.0 {
+                if eased >= 1.0 {
                     self.scroll_animation = ScrollAnimationState::None;
                 }
             }

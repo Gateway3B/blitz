@@ -51,11 +51,11 @@ impl BaseDocument {
                 let Some(progress) = self.timeline_progress(node_id, &animation.timeline) else {
                     continue;
                 };
-                let current = match animation.state {
-                    AnimationState::Paused(progress) => progress,
-                    _ => f64::NAN,
-                };
-                if !((current - progress).abs() < EPSILON) {
+                let settled = matches!(
+                    animation.state,
+                    AnimationState::Paused(current) if (current - progress).abs() < EPSILON
+                );
+                if !settled {
                     animation.state = AnimationState::Paused(progress);
                     moved = true;
                 }

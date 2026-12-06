@@ -116,6 +116,7 @@ mod scale_change_overflow;
 mod scoped_query_selector;
 mod scroll_container_client_rect;
 mod scroll_driven_animations;
+mod scroll_snap;
 mod scrollbar_drag;
 mod scrollbars;
 mod scrollend;

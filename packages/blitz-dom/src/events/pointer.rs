@@ -615,7 +615,11 @@ pub(crate) fn handle_pointerup(
     if let DragMode::Panning(state) = &drag_mode
         && !default_prevented
     {
-        if let Some(fling) = state.generate_fling(time_ms) {
+        let fling = state.generate_fling(time_ms);
+        // A snap container glides onto a snap position instead.
+        if !doc.snap_after_pan(state.target, fling.as_ref())
+            && let Some(fling) = fling
+        {
             doc.scroll_animation = ScrollAnimationState::Fling(fling);
             doc.shell_provider.request_redraw();
         }
