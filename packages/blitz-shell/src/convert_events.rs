@@ -93,6 +93,17 @@ impl PointerIds {
     }
 }
 
+/// The pointer an event of unknown source belongs to.
+///
+/// On a phone or tablet that is a finger. Android reports no tool type for the touchscreen
+/// events that `adb shell input`, UI Automator and accessibility services inject (up to
+/// Android 11), and its own views treat them as touches. As a mouse, such a drag selected
+/// text instead of scrolling.
+#[cfg(any(target_os = "android", target_os = "ios"))]
+const UNKNOWN_POINTER: BlitzPointerId = BlitzPointerId::finger(0);
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+const UNKNOWN_POINTER: BlitzPointerId = BlitzPointerId::MOUSE;
+
 pub(crate) fn pointer_source_to_blitz(
     source: &PointerSource,
     pointer_ids: &mut PointerIds,
@@ -101,9 +112,9 @@ pub(crate) fn pointer_source_to_blitz(
         PointerSource::Mouse => BlitzPointerId::MOUSE,
         PointerSource::Touch { finger_id, .. } => pointer_ids.get_or_assign(*finger_id),
 
-        // TODO: TabletTool and Unknown events
+        // TODO: TabletTool events
         PointerSource::TabletTool { .. } => BlitzPointerId::PEN,
-        PointerSource::Unknown => BlitzPointerId::MOUSE,
+        PointerSource::Unknown => UNKNOWN_POINTER,
         _ => {
             #[cfg(feature = "tracing")]
             tracing::error!("unsupported PointerSource variant: {source:?}");
@@ -120,9 +131,9 @@ pub(crate) fn pointer_kind_to_blitz(
         PointerKind::Mouse => BlitzPointerId::MOUSE,
         PointerKind::Touch(finger_id) => pointer_ids.get_or_assign(*finger_id),
 
-        // TODO: TabletTool and Unknown events
+        // TODO: TabletTool events
         PointerKind::TabletTool(_) => BlitzPointerId::PEN,
-        PointerKind::Unknown => BlitzPointerId::MOUSE,
+        PointerKind::Unknown => UNKNOWN_POINTER,
         _ => {
             #[cfg(feature = "tracing")]
             tracing::error!("unsupported PointerKind variant: {kind:?}");
@@ -140,8 +151,7 @@ pub(crate) fn button_source_to_blitz(
         ButtonSource::TabletTool { .. } => BlitzPointerId::PEN,
         ButtonSource::Touch { finger_id, .. } => pointer_ids.get_or_assign(*finger_id),
 
-        // TODO: Unknown events
-        ButtonSource::Unknown(_) => BlitzPointerId::MOUSE,
+        ButtonSource::Unknown(_) => UNKNOWN_POINTER,
         _ => {
             #[cfg(feature = "tracing")]
             tracing::error!("unsupported ButtonSource variant: {source:?}");
