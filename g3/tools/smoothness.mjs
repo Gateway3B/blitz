@@ -103,8 +103,18 @@ function parseRun(text) {
     return { name: text.slice(0, colon).trim(), steps };
 }
 
+// Whether the app under test has the screen. If it has crashed or been left,
+// the next tap would land in whatever is behind it.
+function inFront() {
+    if (!options.package) return true;
+    return shell("dumpsys window | grep mCurrentFocus").includes(options.package);
+}
+
 async function perform(step) {
     const [verb, ...rest] = step;
+    if (verb !== "wait" && !inFront()) {
+        fail(`${options.package} is not in front any more (did it crash?): stopping before "${step.join(" ")}"`);
+    }
     switch (verb) {
         case "swipe": shell(`input swipe ${rest.join(" ")}`); break;
         case "tap": shell(`input tap ${rest.join(" ")}`); break;
