@@ -10,12 +10,13 @@ homepage = "https://dioxuslabs.com/learn/0.7/getting_started"
 keywords = ["dom", "ui", "gui", "react"]
 
 [features]
-default = ["accessibility", "svg", "system-fonts", "text-transform-icu"]
+default = ["accessibility", "svg", "system-fonts", "text-transform-icu", "image-formats"]
 
 # DOM features
 svg = ["svg-usvg"]
 svg-usvg = ["blitz-dom/svg-usvg"]
 svg-native = ["blitz-dom/svg-native"]
+image-formats = ["blitz-dom/image-formats"]
 floats = ["blitz-dom/floats"]
 accessibility = ["blitz-dom/accessibility"]
 tracing = ["dep:tracing", "blitz-dom/tracing"]
