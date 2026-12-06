@@ -649,8 +649,31 @@ impl<Rend: WindowRenderer> View<Rend> {
     /// text field, and changed insets are picked up by the next redraw.
     #[cfg(target_os = "android")]
     pub fn handle_android_event(&mut self, event: crate::android::AndroidEvent) {
-        if let crate::android::AndroidEvent::Ime(ime) = event {
-            self.doc.handle_ui_event(UiEvent::Ime(ime));
+        use crate::android::AndroidEvent;
+        match event {
+            AndroidEvent::Ime(ime) => self.doc.handle_ui_event(UiEvent::Ime(ime)),
+            // The back callback arrives as the Back key would.
+            AndroidEvent::Back => {
+                use blitz_traits::events::{BlitzKeyEvent, KeyState};
+                use keyboard_types::{Code, Key, Location, Modifiers, NamedKey};
+                for state in [KeyState::Pressed, KeyState::Released] {
+                    let event = BlitzKeyEvent {
+                        key: Key::Named(NamedKey::BrowserBack),
+                        code: Code::BrowserBack,
+                        modifiers: Modifiers::empty(),
+                        location: Location::Standard,
+                        is_auto_repeating: false,
+                        is_composing: false,
+                        state,
+                        text: None,
+                    };
+                    self.doc.handle_ui_event(match state {
+                        KeyState::Pressed => UiEvent::KeyDown(event),
+                        KeyState::Released => UiEvent::KeyUp(event),
+                    });
+                }
+            }
+            AndroidEvent::InsetsChanged => {}
         }
         self.request_redraw();
     }

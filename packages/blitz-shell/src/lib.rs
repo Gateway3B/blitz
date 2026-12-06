@@ -149,6 +149,11 @@ impl ShellProvider for BlitzShellProvider {
         ));
     }
 
+    fn leave_on_back(&self) {
+        #[cfg(target_os = "android")]
+        crate::android::leave();
+    }
+
     fn request_window_close(&self) {
         self.proxy.send_event(BlitzShellEvent::CloseWindow {
             window_id: self.window.id(),

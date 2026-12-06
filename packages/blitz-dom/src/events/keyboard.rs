@@ -28,6 +28,14 @@ pub(crate) fn handle_key_or_input_event(
         {
             return;
         }
+        // The system's Back closes it too, as in Chrome on Android, and with none open it
+        // leaves the app (a page that has its own history handles Back itself).
+        if event.key == Key::Named(NamedKey::BrowserBack) && event.state.is_pressed() {
+            if !doc.close_topmost_auto_popover() {
+                doc.shell_provider.leave_on_back();
+            }
+            return;
+        }
         if event.key == Key::Named(NamedKey::Tab) {
             let backwards = event.modifiers.contains(Modifiers::SHIFT);
             if backwards {

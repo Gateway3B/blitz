@@ -19,6 +19,7 @@ import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
+import android.window.OnBackInvokedDispatcher
 
 /**
  * The activity Blitz draws into: a NativeActivity, with what it leaves out.
@@ -29,6 +30,10 @@ import android.view.inputmethod.InputMethodManager
  * - A view for the soft keyboard to type into. A NativeActivity gives the keyboard no
  *   input connection, so only key events reach the app and most keyboards type nothing.
  *   What the keyboard composes, commits and deletes goes to Blitz as IME events.
+ * - The system's Back. From Android 13 it may come as a back callback rather than the
+ *   Back key (always from Android 16), which a NativeActivity does not pass on; it goes to
+ *   Blitz as the Back key. Blitz closes the page's top popover with it, the page may
+ *   handle it, and otherwise Blitz calls [blitzLeave].
  *
  * Blitz registers the `native` methods once its event loop runs (blitz-shell's
  * `src/android.rs`) and then calls [blitzReady]; nothing is reported before that.
@@ -50,6 +55,13 @@ class MainActivity : NativeActivity() {
         window.decorView.setOnApplyWindowInsetsListener { view, insets ->
             reportInsets(insets)
             view.onApplyWindowInsets(insets)
+        }
+        if (Build.VERSION.SDK_INT >= 33) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT
+            ) {
+                if (ready) nativeBack() else moveTaskToBack(true)
+            }
         }
     }
 
@@ -152,6 +164,9 @@ class MainActivity : NativeActivity() {
         handler.postDelayed(hideKeyboard, 50)
     }
 
+    /** Called by Blitz when nothing handled the system's Back: the app goes to the background. */
+    fun blitzLeave() = runOnUiThread { moveTaskToBack(true) }
+
     private fun hideKeyboardNow() {
         val manager = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
         manager.hideSoftInputFromWindow(keyboardInput.windowToken, 0)
@@ -163,6 +178,7 @@ class MainActivity : NativeActivity() {
     external fun nativeCommitText(text: String)
     external fun nativeSetComposingText(text: String, cursorBytes: Int)
     external fun nativeDeleteSurrounding(beforeBytes: Int, afterBytes: Int)
+    external fun nativeBack()
 }
 
 /** An invisible view the soft keyboard types into. */

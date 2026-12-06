@@ -28,6 +28,9 @@ pub enum AndroidEvent {
     InsetsChanged,
     /// The soft keyboard composed, committed or deleted text.
     Ime(BlitzImeEvent),
+    /// The system's Back, from the back callback that Android 13 and later use in place
+    /// of the Back key (always from Android 16).
+    Back,
 }
 
 /// The system's bars and cutouts, in physical pixels, as the activity last reported them.
@@ -93,6 +96,7 @@ fn connect(proxy: BlitzShellProxy) -> jni::errors::Result<Bridge> {
             "(II)V",
             native_delete_surrounding as *mut c_void,
         ),
+        native("nativeBack", "()V", native_back as *mut c_void),
     ];
     if let Err(error) = env.register_native_methods(&class, &methods) {
         let _ = env.exception_clear();
@@ -146,6 +150,13 @@ pub(crate) fn set_keyboard_visible(visible: bool) -> bool {
         },
     );
     true
+}
+
+/// Puts the app in the background, as Android does with a Back nothing handled.
+pub(crate) fn leave() {
+    if let Some(Some(bridge)) = BRIDGE.get() {
+        call(bridge, "blitzLeave");
+    }
 }
 
 fn send(event: AndroidEvent) {
@@ -216,6 +227,10 @@ extern "system" fn native_delete_surrounding(
         before_bytes: count(before_bytes) as usize,
         after_bytes: count(after_bytes) as usize,
     }));
+}
+
+extern "system" fn native_back(_env: JNIEnv, _activity: JObject) {
+    send(AndroidEvent::Back);
 }
 
 /// Writes to logcat, where stderr does not go unless the app redirects it.
