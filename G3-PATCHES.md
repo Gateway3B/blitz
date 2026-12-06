@@ -45,6 +45,7 @@ than the patch.
 | `g3: client rects for table rows and row groups` | `getBoundingClientRect()` on a `tr`, `thead`, `tbody` or `tfoot` spans its cells instead of answering 0x0. | Rows have no layout box in Blitz. | PR to Blitz. |
 | `g3: :read-only and :read-write`, `g3: :required and :optional`, `g3: :placeholder-shown` | The form pseudo-classes, as element state that follows the attributes and the value. | g3-ui styles fields by them; nothing upstream. | PR to Blitz. |
 | `g3: depend on the Stylo and Taffy forks directly`, `g3: round font metrics to CSS pixels (Parley fork)` | The three forks below are git dependencies of the workspace rather than `[patch.crates-io]` entries. | `[patch]` only applies at the root of a build, so every app using this fork would have had to repeat the patches. | Goes away as each fork's change is released upstream. |
+| `g3: head elements in a headless DioxusDocument`, `g3: NodeHandle::try_doc_mut` | A `DioxusDocument` puts `document::Style`, `Title`, `Link` and `Meta` in its head without a window providing a document; `NodeHandle` has a non-panicking mutable borrow. | g3-ui inlines its stylesheet from the head on native, and its headless tests and renderer mount the real app; effects reach the document through the handle. | PR to Blitz. |
 
 ## Stylo
 
