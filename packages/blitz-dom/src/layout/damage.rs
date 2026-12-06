@@ -77,6 +77,16 @@ impl BaseDocument {
             }
         }
 
+        // Keep the list of `position: sticky` boxes in step with this node. Its
+        // own damage is non-empty whenever it was restyled or inserted, the
+        // only ways for it to start or stop being sticky.
+        if !own_damage.is_empty() {
+            let is_sticky = self.nodes[node_id]
+                .primary_styles()
+                .is_some_and(|styles| styles.get_box().position == Position::Sticky);
+            self.note_sticky(node_id, is_sticky);
+        }
+
         let mut damage_from_children = RestyleDamage::empty();
         let children = std::mem::take(&mut self.nodes[node_id].children);
         for child in children.iter() {
