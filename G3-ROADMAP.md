@@ -87,8 +87,10 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   15px in Chrome. Fixed in the Parley fork: gallery pages matching Chrome at
   2x went from 37 to 74 of 100 (mean difference 1.6% to 0.4%).
 - ☑ Client rects for table rows. ☐ Client rects for native SVG shapes.
-- ☐ A table narrower than its columns keeps its container's width (its cells
-  overflow it); in a browser the table grows to its columns.
+- ☐ Table widths, two cases measured against Chrome: a `width: 100%` table
+  whose columns need more keeps its container's width (its cells overflow
+  it) where a browser grows the table to its columns; and a cell `width` is
+  treated as rigid where a browser shrinks such columns to fit the table.
 - ☐ An inline-block whose only content is an `overflow: hidden` block sits on
   its bottom edge in browsers (CSS 2 §10.8.1); here it takes the inner text's
   baseline.
@@ -104,8 +106,13 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
 - ☐ `env(safe-area-inset-*)` values on mobile.
 - ☐ `backdrop-filter` and full `filter` on the default (non-Skia) renderer.
 
+- ◐ Popovers and the top layer, opened from Rust (`BaseDocument::show_popover`):
+  every g3-ui overlay sits in a `popover="manual"` layer. `g3-own/popover`.
+- ☑ Head elements (`document::Style`, `Title`) in a headless `DioxusDocument`.
+
 ### W3 — g3-ui on native
-- ☐ `native` feature in the library.
+- ◐ `native` feature in the library: the stylesheet, the shell's width class
+  and the root theme colors are done in Rust; overlays wait on popovers.
 - ☑ The gallery runs on Dioxus Native: g3-ui branch `native-blitz`, crate
   `native/` (a window, a headless renderer, behaviour tests). No change to
   the library was needed for first paint or for the Rust-handled behaviour
@@ -165,5 +172,11 @@ a bug.
   file aside, restore `Cargo.lock` from git and run `cargo metadata`.
 - Apps and libraries depend on this fork by git (`branch = "g3"`); the same
   config file points that URL at this checkout for local builds.
+- An app turns the native renderer on with a cargo feature named `native`
+  that enables this fork's `dioxus-native`, and calls `dioxus_native::launch`
+  under it. The name matters: `dx --renderer native` uses a feature called
+  `native` if the crate has one, and otherwise enables `dioxus/native`, which
+  is Dioxus's own copy built on Blitz from crates.io and cannot be in the same
+  build as this fork (two Stylos).
 - Toolchain: Blitz needs Rust 1.96+; use `cargo +1.99.1` on the Windows box.
 - Headless rendering: `cargo run --release --example screenshot <file-or-url>`.
