@@ -156,7 +156,9 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
 - ◐ Component gallery parity against Chrome (first paint, no script): 100
   pages (50 components, iOS and Material) at 390x844. On 2026-12-06: at 1x 93
   match (under 0.5% of cells differ), 5 close, 2 off, mean 0.2%; at 2x 74
-  match, 24 close, 2 off, mean 0.4%. It started at mean 2.2% with 30 matching.
+  match, 24 close, 2 off, mean 0.4%, and 87 match, 11 close, 2 off, mean 0.3%
+  once layout was rounded to device pixels. It started at mean 2.2% with 30
+  matching.
   Left: the picker wheel's 3D transform, the table width item in W2, and
   states after interaction.
 - ☐ Replace each `document::eval` (23 call sites) with a renderer-neutral Rust
