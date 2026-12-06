@@ -60,6 +60,58 @@ pub struct TextInputData {
     /// `final_layout`. Paint draws text from the unrounded origin so that it keeps its sub-pixel
     /// position while box edges stay snapped. Set by the `writing-mode` layout pass; zero otherwise.
     pub content_box_subpixel_offset: taffy::Point<f32>,
+    /// The `placeholder` attribute laid out in the `::placeholder` style. It is painted while
+    /// the control has no text in it, and is never masked.
+    pub placeholder: Option<Box<PlaceholderText>>,
+}
+
+/// A text control's placeholder: its text, laid out, and the colour it is painted in.
+#[derive(Clone)]
+pub struct PlaceholderText {
+    pub layout: parley::Layout<TextBrush>,
+    /// The `color` of the control's `::placeholder` style.
+    pub color: style::color::AbsoluteColor,
+    text: String,
+    style: parley::TextStyle<'static, 'static, TextBrush>,
+    alignment: parley::Alignment,
+}
+
+impl PlaceholderText {
+    pub(crate) fn new(
+        text: String,
+        style: parley::TextStyle<'static, 'static, TextBrush>,
+        alignment: parley::Alignment,
+        color: style::color::AbsoluteColor,
+    ) -> Self {
+        Self {
+            layout: parley::Layout::new(),
+            color,
+            text,
+            style,
+            alignment,
+        }
+    }
+
+    /// The placeholder's text. A single-line control's has no line breaks in it.
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
+    /// Shapes the text and breaks it at `wrap_width` device pixels (`None` for a single line).
+    fn relayout(
+        &mut self,
+        font_ctx: &mut FontContext,
+        layout_ctx: &mut LayoutContext<TextBrush>,
+        scale: f32,
+        wrap_width: Option<f32>,
+    ) {
+        let mut builder = layout_ctx.tree_builder(font_ctx, scale, true, &self.style);
+        builder.push_text(&self.text);
+        builder.build_into(&mut self.layout);
+        self.layout
+            .set_alignment(self.alignment, parley::AlignmentOptions::default());
+        self.layout.break_all_lines(wrap_width);
+    }
 }
 
 // FIXME: Implement Clone for PlainEditor
@@ -79,6 +131,40 @@ impl TextInputData {
             is_multiline,
             scroll_offset: 0.0,
             content_box_subpixel_offset: taffy::Point::ZERO,
+            placeholder: None,
+        }
+    }
+
+    /// The placeholder, if it is showing: the control has one and has no text in it, not even
+    /// text that an input method is composing.
+    pub fn shown_placeholder(&self) -> Option<&PlaceholderText> {
+        self.placeholder
+            .as_deref()
+            .filter(|_| self.editor.raw_text().is_empty())
+    }
+
+    /// Lays the placeholder out again, as after the fonts, the scale or the wrap width changed.
+    pub(crate) fn relayout_placeholder(
+        &mut self,
+        font_ctx: &mut FontContext,
+        layout_ctx: &mut LayoutContext<TextBrush>,
+    ) {
+        let scale = self.editor.get_scale();
+        let wrap_width = self.wrap_width.map(|width| width * scale);
+        if let Some(placeholder) = self.placeholder.as_deref_mut() {
+            placeholder.relayout(font_ctx, layout_ctx, scale, wrap_width);
+        }
+    }
+
+    /// Returns the CSS-pixel offset that centers the placeholder of a single-line control in
+    /// the content box. It is that of the text unless `::placeholder` changes the font.
+    pub fn placeholder_centering_offset(&self, content_box_height: f32) -> f32 {
+        match self.placeholder.as_deref() {
+            Some(placeholder) if !self.is_multiline => {
+                let layout = &placeholder.layout;
+                ((content_box_height - layout.height() / layout.scale()) / 2.0).max(0.0)
+            }
+            _ => 0.0,
         }
     }
 

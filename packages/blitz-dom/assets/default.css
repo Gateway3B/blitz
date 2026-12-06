@@ -148,6 +148,11 @@ select {
     line-height: initial;
 }
 
+/* The colour browsers give a placeholder in the light colour scheme. */
+::placeholder {
+    color: #757575;
+}
+
 input:focus,
 textarea:focus {
     outline: 2px solid #4D90FE;

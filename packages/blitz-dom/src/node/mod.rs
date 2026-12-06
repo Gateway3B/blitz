@@ -33,4 +33,4 @@ pub use stylo_data::ComputedStyleRef;
 pub use svg::SvgImageData;
 #[cfg(any(feature = "svg-usvg", feature = "svg-native"))]
 pub use svg::{SvgIntrinsicDimensions, SvgTransform, SvgViewBox};
-pub use text::{GeneratedTextInputEvent, PASSWORD_MASK, TextInputData};
+pub use text::{GeneratedTextInputEvent, PASSWORD_MASK, PlaceholderText, TextInputData};

@@ -560,6 +560,7 @@ impl BaseDocument {
                 if !input.is_multiline {
                     let mut font_ctx = font_ctx.lock().unwrap();
                     input.editor.refresh_layout(&mut font_ctx, layout_ctx);
+                    input.relayout_placeholder(&mut font_ctx, layout_ctx);
                 }
                 node.insert_damage(ONLY_RELAYOUT);
             }
