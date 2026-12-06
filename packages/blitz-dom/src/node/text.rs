@@ -106,6 +106,22 @@ impl TextInputData {
         })
     }
 
+    /// The baseline of the first line, from the top of the text, and the height of the text, in
+    /// CSS pixels, if the editor's layout is up to date.
+    pub(crate) fn first_baseline_and_height(&self) -> Option<(f32, f32)> {
+        let layout = self.editor.try_layout()?;
+        let line = layout.lines().next()?;
+        let scale = layout.scale();
+        Some((line.metrics().baseline / scale, layout.height() / scale))
+    }
+
+    /// The height of the first line box in CSS pixels, if the editor's layout is up to date.
+    pub(crate) fn first_line_height(&self) -> Option<f32> {
+        let layout = self.editor.try_layout()?;
+        let line = layout.lines().next()?;
+        Some(line.metrics().line_height / layout.scale())
+    }
+
     /// Handles a click at a CSS-pixel point relative to the scrolled text origin.
     pub(crate) fn click_at_point(
         &mut self,
