@@ -127,14 +127,28 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
 - ◐ Smoothness is measured and recorded, not assumed: the engine's work per
   frame headlessly (also on the device's own CPU over `adb shell`) and the
   frames that reach the screen from the compositor (`g3/tools/smoothness.mjs`).
-  Numbers live in g3-ui's `docs/native-performance.md`. First finding fixed:
-  every resolve walked the whole tree twice. Still to do: on-screen numbers
-  from the tablet, the first frame of an animation (9 to 12ms of engine work
-  on a Galaxy Tab A), and incremental rounding when only part of the tree
-  was laid out again.
-- ◐ Android: the g3-ui gallery builds with `dx build --android --renderer
-  native`, installs and starts on a Galaxy Tab A; not yet looked at on
-  screen.
+  Numbers live in g3-ui's `docs/native-performance.md`.
+- ◐ **60 frames a second on a Galaxy Tab A (Mali-G71).** The g3-ui gallery
+  runs there: lists scroll and fling, sheets and selects animate, evenly, at
+  30 to 34 frames a second. It started at "panics before the first frame",
+  then 9. A frame takes about 22ms, 14 to 17 of them the hybrid renderer
+  turning the whole screen into strips on the CPU, every frame. To get under
+  16.7ms, in the order that looks worth trying:
+  - ☐ do not redraw what did not change: keep the strips or the pixels of
+    unchanged subtrees, and move a scrolled container's pixels instead of
+    rebuilding them (a compositor with layers or tiles);
+  - ☐ cheaper paths for what a UI is made of (rounded rectangles are
+    flattened from arcs every frame; hit testing and paint-tree offsets are
+    7 to 12% of a frame);
+  - ☐ strip generation on more than one core;
+  - ☐ a renderer that suits old mobile GPUs better: classic Vello loses the
+    device there, Skia does not build for armv7 Android here.
+- ☐ Incremental rounding when only part of the tree was laid out again, and
+  the first frame of an animation (9 to 12ms of engine work on the tablet).
+- ☑ Android: the g3-ui gallery builds with `dx build --android --renderer
+  native`, and runs on a Galaxy Tab A. Left: safe-area insets (it draws
+  under the status bar), system Back, and why the first launch after an
+  install does not come to the front.
 - ☑ The gallery runs on Dioxus Native: g3-ui branch `native-blitz`, crate
   `native/` (a window, a headless renderer, behaviour tests). No change to
   the library was needed for first paint or for the Rust-handled behaviour
