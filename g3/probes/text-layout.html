@@ -1,0 +1,88 @@
+<!doctype html>
+<!-- G3 behaviour probes for text-overflow, -webkit-line-clamp and position: sticky.
+     Same format as css-features.html: each row is 20px tall, with a 20x16 swatch at x=0
+     that is RED by default and GREEN only when the feature really works (not merely
+     parses). Read a screenshot with tools/probe-report.mjs. Chrome passes every row.
+     The text rows need Arial (metrics are relied on) and a font with U+2588. -->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; background: #fff; font: 12px/20px sans-serif; color: #000; }
+  .row { height: 20px; display: flex; align-items: center; }
+  .s { width: 20px; height: 16px; flex: none; margin-right: 6px; background: red; position: relative; overflow: hidden; }
+  .ok { background: green; }
+
+  /* Full blocks at 80px in a 16px line: every pixel of the line box is ink, and the dots
+     of an ellipsis (on the baseline, about 44px down) are clipped out of it. */
+  .blocks { position: absolute; right: 0; top: 0; width: 300px; height: 16px; overflow: hidden;
+            white-space: nowrap; font: 80px/16px Arial, sans-serif; }
+
+  /* Control: the block glyph has ink. Green text over the red swatch. */
+  #glyph .blocks { color: green; }
+
+  /* The swatch shows the last 20px of a 300px box of red blocks on green. Clipped text
+     paints red up to the edge; with an ellipsis the marker's advance (80px in Arial) is
+     free of text at this height, so the green background shows. */
+  #ellipsisgap .blocks { background: green; color: red; text-overflow: ellipsis; }
+
+  /* Without the ellipsis the same box must be red at the edge (the probe above is not
+     passing because text is missing): green here means clip still paints to the edge. */
+  #clipedge .blocks { background: red; color: green; }
+
+  /* The marker is painted, in the block's colour. A 100px inline-block is the first atom
+     and always kept; the first 250px-wide M no longer fits before the 300px-wide marker,
+     so the marker starts at x=100. The swatch is a window onto its first dot (Arial: about
+     26..56px into the glyph, 30px up from the baseline, which is 272px down the line). */
+  #ellipsismark .dots { position: absolute; left: -134px; top: -249px; width: 500px; height: 336px;
+                        overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+                        font: 300px/336px Arial; color: green; background: red; }
+  #ellipsismark .dots i { display: inline-block; width: 100px; height: 10px; }
+  #ellipsismark .dots span { color: red; }
+
+  /* Flex item pattern used throughout g3-ui: min-width: 0 lets the item shrink, and its
+     text is truncated with an ellipsis. Same reading as #ellipsisgap. */
+  #ellipsisflex .flex { position: absolute; right: 0; top: 0; width: 300px; height: 16px; display: flex; }
+  #ellipsisflex .flex > b { flex: none; width: 100px; }
+  #ellipsisflex .flex > span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+                               font: 80px/16px Arial, sans-serif; background: green; color: red; }
+
+  /* -webkit-line-clamp: a 3-line clamp of 4px lines is 12px tall. The green bar below the
+     clamped box crosses the middle of the swatch only when the box is 11..14px tall. */
+  .lift { position: absolute; left: 0; top: -6px; width: 20px; }
+  .lift > .bar { height: 4px; background: green; }
+  .clamp { font: 4px/4px sans-serif; color: transparent; overflow: hidden;
+           display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+  #clampnone .clamp { -webkit-line-clamp: none; height: 12px; }
+
+  /* position: sticky. Nothing here is scrolled: both rows are about where a sticky box
+     sits before any scrolling. */
+  .scroller { width: 20px; height: 16px; overflow: hidden; }
+  /* The insets are sticking thresholds, not relative offsets: this box has no room to
+     move in its containing block, so it stays put. */
+  #stickyinset .scroller > i { display: block; height: 16px; background: green; position: sticky; top: 30px; }
+  /* A bottom-stuck footer whose in-flow position is below the scrollport is pulled up
+     into view. */
+  #stickybottom .scroller > b { display: block; height: 100px; }
+  #stickybottom .scroller > i { display: block; height: 16px; background: green; position: sticky; bottom: 0; }
+  /* A top-stuck header in a nested scroll container that scrolls with the page content
+     only as far as its section: here it stays at the top while unscrolled and is not
+     moved by a larger inset than its containing block allows. */
+  #stickyclamp .scroller > section { height: 16px; }
+  #stickyclamp .scroller > section > i { display: block; height: 16px; background: green; position: sticky; top: 8px; }
+</style>
+</head>
+<body>
+<div class="row" id="baseline"><div class="s ok"></div>baseline (must be green)</div>
+<div class="row" id="glyph"><div class="s"><div class="blocks">&#x2588;&#x2588;&#x2588;&#x2588;&#x2588;&#x2588;&#x2588;&#x2588;&#x2588;&#x2588;&#x2588;&#x2588;</div></div>control: full-block glyphs paint</div>
+<div class="row" id="clipedge"><div class="s"><div class="blocks">&#x2588;&#x2588;&#x2588;&#x2588;&#x2588;&#x2588;&#x2588;&#x2588;&#x2588;&#x2588;&#x2588;&#x2588;</div></div>control: clipped text paints up to the edge</div>
+<div class="row" id="ellipsisgap"><div class="s"><div class="blocks">&#x2588;&#x2588;&#x2588;&#x2588;&#x2588;&#x2588;&#x2588;&#x2588;&#x2588;&#x2588;&#x2588;&#x2588;</div></div>text-overflow: ellipsis cuts the text before the marker</div>
+<div class="row" id="ellipsismark"><div class="s"><div class="dots"><i></i><span>MMMMMMMM</span></div></div>text-overflow: ellipsis paints the marker, in the block's colour</div>
+<div class="row" id="ellipsisflex"><div class="s"><div class="flex"><b></b><span>&#x2588;&#x2588;&#x2588;&#x2588;&#x2588;&#x2588;&#x2588;&#x2588;&#x2588;&#x2588;&#x2588;&#x2588;</span></div></div>text-overflow: ellipsis in a min-width: 0 flex item</div>
+<div class="row" id="clampnone"><div class="s"><div class="lift"><div class="clamp">a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a</div><div class="bar"></div></div></div>control: 12px box reads green</div>
+<div class="row" id="clamp3"><div class="s"><div class="lift"><div class="clamp">a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a</div><div class="bar"></div></div></div>-webkit-line-clamp: 3 box is 3 lines tall</div>
+<div class="row" id="stickyinset"><div class="s"><div class="scroller"><i></i></div></div>position: sticky insets are not relative offsets</div>
+<div class="row" id="stickybottom"><div class="s"><div class="scroller"><b></b><i></i></div></div>position: sticky; bottom: 0 sticks to the scrollport bottom</div>
+<div class="row" id="stickyclamp"><div class="s"><div class="scroller"><section><i></i></section><b style="display:block;height:100px"></b></div></div>position: sticky stays inside its containing block</div>
+</body>
+</html>

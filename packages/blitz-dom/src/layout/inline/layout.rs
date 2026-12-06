@@ -1,6 +1,7 @@
 use blitz_traits::node_id::NodeId;
 use parley::{AlignmentOptions, BreakReason, IndentOptions};
 use style::values::specified::box_::{DisplayInside, DisplayOutside};
+use style::values::specified::text::TextOverflowSide;
 use style::values::{
     computed::{BaselineSource, CSSPixelLength, Contain},
     generics::text::GenericTextIndent,
@@ -21,9 +22,12 @@ use taffy::{BlockItemStyle as _, Clear, ContentSlot, Float, FloatInsets};
 
 use stylo_taffy::StyleFlags;
 
+use crate::BaseDocument;
 use crate::layout::LayoutPassState;
 use crate::layout::resolve_calc_value;
+use crate::layout::text_overflow::{self, Marker, TextOverflowLayout};
 use crate::node::InlineLayoutBoxKind;
+use crate::text::parley::TextBrush;
 use crate::text::parley::stylo_to_parley;
 
 /// Subtract a child's margins from the definite axes of the available space it is laid out in.
@@ -824,6 +828,13 @@ impl LayoutPassState<'_> {
         #[cfg(feature = "floats")]
         let mut line_count_so_far = 0usize;
 
+        // Whether any line may have been laid out next to a float, and so be shorter than the
+        // container (read by `text-overflow`).
+        #[cfg(not(feature = "floats"))]
+        let had_floats = false;
+        #[cfg(feature = "floats")]
+        let mut had_floats = false;
+
         // Perform inline layout
         #[cfg(feature = "floats")]
         {
@@ -833,6 +844,7 @@ impl LayoutPassState<'_> {
             let mut breaker = inline_layout.layout.break_lines();
             let mut line_slot = block_ctx.find_content_slot(0.0, 0.0, Clear::None, None);
             let mut has_active_floats = line_slot.segment_id.is_some();
+            had_floats |= has_active_floats;
             let mut pending_floats: Vec<PendingFloat> = Vec::new();
             let state = breaker.state_mut();
             state.set_layout_max_advance(max_advance);
@@ -860,6 +872,7 @@ impl LayoutPassState<'_> {
                             pending_floats.clear();
                             line_slot = retry_slot;
                             has_active_floats = line_slot.segment_id.is_some();
+                            had_floats |= has_active_floats;
                             breaker.revert_to(saved_state);
                             set_line_slot(breaker.state_mut(), &line_slot, scale, slack);
                             line_start_state = has_active_floats.then(|| breaker.state().clone());
@@ -882,6 +895,7 @@ impl LayoutPassState<'_> {
                                 );
                             }
                             has_active_floats = true;
+                            had_floats |= has_active_floats;
                         }
 
                         if has_active_floats {
@@ -889,6 +903,7 @@ impl LayoutPassState<'_> {
                             line_slot =
                                 block_ctx.find_content_slot(min_y as f32, 0.0, Clear::None, None);
                             has_active_floats = line_slot.segment_id.is_some();
+                            had_floats |= has_active_floats;
                             set_line_slot(state, &line_slot, scale, slack);
                         } else {
                             state.set_line_x(0.0);
@@ -959,6 +974,7 @@ impl LayoutPassState<'_> {
                             line_slot =
                                 block_ctx.find_content_slot(min_y as f32, 0.0, Clear::None, None);
                             has_active_floats = line_slot.segment_id.is_some();
+                            had_floats |= has_active_floats;
                             set_line_slot(state, &line_slot, scale, slack);
 
                             // The float can't be unplaced, so the line can no longer be retried
@@ -1065,6 +1081,18 @@ impl LayoutPassState<'_> {
         .maybe_max(container_pb.sum_axes().map(Some));
 
         let container_direction = self.nodes[node_id].layout_style().direction();
+
+        // `text-overflow`: the lines are final now, so find the ones that end outside the
+        // content box and shape their marker. This is read from style here rather than at box
+        // construction so that a style-only change (which relayouts without reconstructing) is
+        // honoured. Line breaking and sizes are not affected: the marker is a paint-time effect.
+        inline_layout.overflow = self.compute_text_overflow(
+            node_id,
+            &inline_layout.layout,
+            (final_size.width - content_box_inset.horizontal_axis_sum()).max(0.0) * scale,
+            scale,
+            had_floats,
+        );
 
         // `align-content` aligns the line boxes (as a single unit) within the content box in
         // the block axis. Floats are positioned relative to the formatting context and are not
@@ -1381,4 +1409,92 @@ impl LayoutPassState<'_> {
 #[inline(always)]
 fn f32_max(a: f32, b: f32) -> f32 {
     a.max(b)
+}
+
+impl BaseDocument {
+    /// The `text-overflow` record for an inline root whose content box is `width` wide (in
+    /// layout units, i.e. scaled), or `None` if no line needs a marker.
+    fn compute_text_overflow(
+        &mut self,
+        node_id: NodeId,
+        layout: &parley::Layout<TextBrush>,
+        width: f32,
+        scale: f32,
+        had_floats: bool,
+    ) -> Option<Box<TextOverflowLayout<TextBrush>>> {
+        // The property belongs to the block container. For the anonymous block that wraps
+        // inline content next to block siblings that is the parent; the anonymous wrappers
+        // around flex/grid items do not qualify.
+        let node = &self.nodes[node_id];
+        let owner_id = if node.is_anonymous() {
+            node.parent?
+        } else {
+            node_id
+        };
+        let styles: style::servo_arc::Arc<style::properties::ComputedValues> =
+            (*self.nodes[owner_id].primary_styles()?).clone();
+
+        // Only boxes that clip their inline overflow get a marker.
+        if styles.get_box().overflow_x == style::values::computed::Overflow::Visible {
+            return None;
+        }
+
+        // Only the inline-end marker is implemented. Stylo stores a single value as
+        // `(clip, value)` with logical sides, and two values as physical `(left, right)`.
+        let is_rtl = layout.is_rtl();
+        let text_overflow = styles.slow_clone_text_overflow();
+        let end_side = if is_rtl && !text_overflow.sides_are_logical {
+            &text_overflow.first
+        } else {
+            &text_overflow.second
+        };
+        let marker_text = match end_side {
+            TextOverflowSide::Clip => return None,
+            TextOverflowSide::Ellipsis => "\u{2026}",
+            TextOverflowSide::String(s) => s.as_ref(),
+        };
+
+        if owner_id != node_id
+            && !matches!(
+                styles.clone_display().inside(),
+                DisplayInside::Flow | DisplayInside::FlowRoot
+            )
+        {
+            return None;
+        }
+
+        // Without floats every line box is as wide as the container, so if the widest line
+        // fits, they all do.
+        if !had_floats && layout.width() <= width + text_overflow::OVERFLOW_SLACK {
+            return None;
+        }
+
+        let lines = text_overflow::overflowing_lines(layout, width);
+        if lines.is_empty() {
+            return None;
+        }
+
+        // The marker is styled by the block (css-overflow §5.2): shape it with the block's
+        // parley style, which also gives font fallback.
+        let parley_style = stylo_to_parley::style(owner_id, &styles);
+        let brush = parley_style.brush;
+        let marker_layout = {
+            let mut font_ctx = self.font_ctx.lock().unwrap();
+            let mut builder =
+                self.layout_ctx
+                    .tree_builder(&mut font_ctx, scale, true, &parley_style);
+            builder.push_text(marker_text);
+            let mut marker_layout = builder.build().0;
+            marker_layout.break_all_lines(None);
+            marker_layout
+        };
+        let marker = Marker::from_layout(&marker_layout, brush)?;
+
+        Some(Box::new(TextOverflowLayout {
+            max_width: width,
+            is_rtl,
+            marker,
+            lines,
+        }))
+    }
 }
