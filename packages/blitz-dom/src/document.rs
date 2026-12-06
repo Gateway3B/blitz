@@ -353,6 +353,9 @@ pub struct BaseDocument {
     pub(crate) hover_node_is_text: bool,
     /// The last known pointer position in client coordinates (viewport-relative, unscrolled).
     pub(crate) last_client_pointer_position: Option<taffy::Point<f32>>,
+    /// Whether hover follows the content under `last_client_pointer_position` when layout or
+    /// scrolling moves it (see `refresh_hover`): for a mouse or a pen, not for a finger.
+    pub(crate) hover_follows_layout: bool,
     /// The node each captured pointer's events are sent to, instead of the node under it
     pub(crate) pointer_captures: SmallVec<[(BlitzPointerId, NodeId); 2]>,
     /// The node which is currently focussed (if any)
@@ -628,6 +631,7 @@ impl BaseDocument {
             hover_hit_node_id: None,
             hover_node_is_text: false,
             last_client_pointer_position: None,
+            hover_follows_layout: true,
             focus_node_id: None,
             active_node_id: None,
             mousedown_node_id: None,
@@ -2432,6 +2436,7 @@ impl BaseDocument {
     /// Like [`Self::set_hover_to`], except that a captured pointer hovers its capture
     /// target wherever it is, so the target keeps `:hover` and its cursor during a drag.
     pub fn set_pointer_hover_to(&mut self, pointer_id: BlitzPointerId, x: f32, y: f32) -> bool {
+        self.hover_follows_layout = !pointer_id.is_finger();
         let Some(target) = self.pointer_capture_target(pointer_id) else {
             return self.set_hover_to(x, y);
         };
@@ -2510,6 +2515,13 @@ impl BaseDocument {
         let Some(pos) = self.last_client_pointer_position else {
             return false;
         };
+        // A finger hovers what it touches, when it touches it: content moving under where a
+        // finger was (or is, while it scrolls the page) does not change hover, as in a browser.
+        // Hit testing the whole document again on every frame of a scroll was 4% of the work
+        // of a frame on a tablet.
+        if !self.hover_follows_layout {
+            return false;
+        }
         // A captured pointer hovers its capture target, whatever is under it
         if !self.pointer_captures.is_empty() {
             return false;
