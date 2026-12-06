@@ -3,7 +3,8 @@ use blitz_traits::{
     shell::ShellProvider,
 };
 use keyboard_types::{Key, Modifiers, NamedKey};
-use parley::{FontContext, LayoutContext};
+use parley::{FontContext, LayoutContext, PlainEditorDriver};
+use std::ops::{Deref, DerefMut};
 
 use crate::text::parley::TextBrush;
 use crate::util::ACTION_MOD;
@@ -16,9 +17,36 @@ pub enum GeneratedTextInputEvent {
     Submit,
 }
 
+/// The character a password input shows in place of each character of its value.
+pub const PASSWORD_MASK: char = '\u{2022}';
+
+/// `text` with every character replaced by [`PASSWORD_MASK`].
+fn mask(text: &str) -> String {
+    text.chars().map(|_| PASSWORD_MASK).collect()
+}
+
+/// The byte offset of the `index`th character of `text`, or its length if it is shorter.
+fn char_to_byte(text: &str, index: usize) -> usize {
+    text.char_indices()
+        .nth(index)
+        .map_or(text.len(), |(i, _)| i)
+}
+
+/// How many characters of `text` come before the byte offset `byte`.
+fn byte_to_char(text: &str, byte: usize) -> usize {
+    text.char_indices().take_while(|(i, _)| *i < byte).count()
+}
+
 pub struct TextInputData {
-    /// A parley TextEditor instance
+    /// A parley TextEditor instance.
+    ///
+    /// For a password input this holds one [`PASSWORD_MASK`] per character of the value rather
+    /// than the value itself, so read the value with [`value`](Self::value) and change it with
+    /// [`set_text`](Self::set_text) rather than through the editor.
     pub editor: Box<parley::PlainEditor<TextBrush>>,
+    /// The value of a password input. Keeping it out of the editor means that layout, painting,
+    /// hit testing and the clipboard only ever see the mask.
+    secret: Option<String>,
     wrap_width: Option<f32>,
     /// Whether the input is a singleline or multiline input
     pub is_multiline: bool,
@@ -37,15 +65,16 @@ pub struct TextInputData {
 // FIXME: Implement Clone for PlainEditor
 impl Clone for TextInputData {
     fn clone(&self) -> Self {
-        TextInputData::new(self.is_multiline)
+        TextInputData::new(self.is_multiline, self.is_password())
     }
 }
 
 impl TextInputData {
-    pub fn new(is_multiline: bool) -> Self {
+    pub fn new(is_multiline: bool, is_password: bool) -> Self {
         let editor = Box::new(parley::PlainEditor::new(16.0));
         Self {
             editor,
+            secret: is_password.then(String::new),
             wrap_width: None,
             is_multiline,
             scroll_offset: 0.0,
@@ -88,10 +117,13 @@ impl TextInputData {
     ) {
         let scale = self.editor.get_scale();
         let (x, y) = (point.x * scale, point.y * scale);
+        let is_password = self.is_password();
         let mut driver = self.editor.driver(font_ctx, layout_ctx);
         match click_count {
             1 if shift => driver.shift_click_extension(x, y),
             1 => driver.move_to_point(x, y),
+            // A mask has no words in it to select.
+            2 if is_password => driver.select_all(),
             2 => driver.select_word_at_point(x, y),
             _ => driver.select_hard_line_at_point(x, y),
         }
@@ -110,15 +142,94 @@ impl TextInputData {
             .extend_selection_to_point(point.x * scale, point.y * scale);
     }
 
+    /// Whether this is a password input, whose value is shown as [`PASSWORD_MASK`]s.
+    pub fn is_password(&self) -> bool {
+        self.secret.is_some()
+    }
+
+    /// The control's value, without any text that an input method is still composing.
+    pub fn value(&self) -> String {
+        match &self.secret {
+            Some(secret) => secret.clone(),
+            None => self.editor.text().to_string(),
+        }
+    }
+
+    /// The control's value including any text that an input method is composing in it. The
+    /// composing text of a password input is never kept, so there it is the same as
+    /// [`value`](Self::value).
+    pub fn raw_value(&self) -> String {
+        match &self.secret {
+            Some(secret) => secret.clone(),
+            None => self.editor.raw_text().to_string(),
+        }
+    }
+
+    /// Replaces the value without laying the text out again.
+    pub(crate) fn replace_text(&mut self, text: &str) {
+        match &mut self.secret {
+            Some(secret) => {
+                text.clone_into(secret);
+                self.editor.set_text(&mask(text));
+            }
+            None => self.editor.set_text(text),
+        }
+    }
+
     pub fn set_text(
         &mut self,
         font_ctx: &mut FontContext,
         layout_ctx: &mut LayoutContext<TextBrush>,
         text: &str,
     ) {
-        if self.editor.text() != text {
-            self.editor.set_text(text);
+        let unchanged = match &self.secret {
+            Some(secret) => secret == text,
+            None => self.editor.text() == text,
+        };
+        if !unchanged {
+            self.replace_text(text);
             self.editor.driver(font_ctx, layout_ctx).refresh_layout();
+        }
+    }
+
+    /// Switches between showing the value and masking it, as when an `<input>`'s `type` changes
+    /// to or from `password`. The value and the selection are kept.
+    pub(crate) fn set_password(
+        &mut self,
+        font_ctx: &mut FontContext,
+        layout_ctx: &mut LayoutContext<TextBrush>,
+        is_password: bool,
+    ) {
+        if is_password == self.is_password() {
+            return;
+        }
+        let mut driver = self.editor.driver(font_ctx, layout_ctx);
+        driver.clear_compose();
+        let shown = driver.editor.raw_text();
+        let selection = driver.editor.raw_selection();
+        let anchor = byte_to_char(shown, selection.anchor().index());
+        let focus = byte_to_char(shown, selection.focus().index());
+        let shown = match self.secret.take() {
+            Some(secret) => secret,
+            None => {
+                let masked = mask(shown);
+                self.secret = Some(shown.to_string());
+                masked
+            }
+        };
+        driver.editor.set_text(&shown);
+        driver.select_byte_range(char_to_byte(&shown, anchor), char_to_byte(&shown, focus));
+    }
+
+    /// A driver for the editor that keeps a password input's value in step with its mask.
+    fn driver<'a>(
+        &'a mut self,
+        font_ctx: &'a mut FontContext,
+        layout_ctx: &'a mut LayoutContext<TextBrush>,
+    ) -> EditDriver<'a> {
+        EditDriver {
+            driver: self.editor.driver(font_ctx, layout_ctx),
+            secret: self.secret.as_mut(),
         }
     }
 
@@ -249,8 +360,7 @@ impl TextInputData {
         let action_mod = mods.contains(ACTION_MOD);
 
         let is_multiline = self.is_multiline;
-        let editor = &mut self.editor;
-        let mut driver = editor.driver(font_ctx, layout_ctx);
+        let mut driver = self.driver(font_ctx, layout_ctx);
         match event.key {
             Key::Character(c) if action_mod && matches!(c.as_str(), "c" | "x" | "v") => {
                 match c.to_lowercase().as_str() {
@@ -411,9 +521,8 @@ impl TextInputData {
         shell_provider: &dyn ShellProvider,
         command: &str,
     ) -> Option<GeneratedTextInputEvent> {
-        let editor = &mut self.editor;
-        let mut driver = editor.driver(font_ctx, layout_ctx);
         let is_multiline = self.is_multiline;
+        let mut driver = self.driver(font_ctx, layout_ctx);
 
         match command {
             // Inserting Content
@@ -801,8 +910,7 @@ impl TextInputData {
         layout_ctx: &mut LayoutContext<TextBrush>,
         event: BlitzImeEvent,
     ) -> Option<GeneratedTextInputEvent> {
-        let editor = &mut self.editor;
-        let mut driver = editor.driver(font_ctx, layout_ctx);
+        let mut driver = self.driver(font_ctx, layout_ctx);
 
         match event {
             BlitzImeEvent::Enabled => {
@@ -839,6 +947,146 @@ impl TextInputData {
     }
 }
 
+/// Parley's editor driver, with the editing methods replaced by ones that also edit a password
+/// input's value. The editor of a password input only holds a mask of the value, one
+/// [`PASSWORD_MASK`] per character, so every edit is made to both.
+struct EditDriver<'a> {
+    driver: PlainEditorDriver<'a, TextBrush>,
+    secret: Option<&'a mut String>,
+}
+
+impl<'a> Deref for EditDriver<'a> {
+    type Target = PlainEditorDriver<'a, TextBrush>;
+    fn deref(&self) -> &Self::Target {
+        &self.driver
+    }
+}
+
+impl DerefMut for EditDriver<'_> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.driver
+    }
+}
+
+impl EditDriver<'_> {
+    const MASK_LEN: usize = PASSWORD_MASK.len_utf8();
+
+    /// Whether the value is masked. If it is, any composing text is dropped first, which leaves
+    /// the editor holding exactly one mask character per character of the value.
+    fn is_masked(&mut self) -> bool {
+        if self.secret.is_some() && self.driver.editor.is_composing() {
+            self.driver.clear_compose();
+        }
+        self.secret.is_some()
+    }
+
+    fn insert_or_replace_selection(&mut self, s: &str) {
+        if !self.is_masked() {
+            return self.driver.insert_or_replace_selection(s);
+        }
+        let selected = self.driver.editor.raw_selection().text_range();
+        if let Some(secret) = self.secret.as_deref_mut() {
+            let start = char_to_byte(secret, selected.start / Self::MASK_LEN);
+            let end = char_to_byte(secret, selected.end / Self::MASK_LEN);
+            secret.replace_range(start..end, s);
+        }
+        self.driver.insert_or_replace_selection(&mask(s));
+    }
+
+    /// Runs a deletion on the editor and removes the same characters from a masked value.
+    fn remove(&mut self, delete: impl FnOnce(&mut PlainEditorDriver<'_, TextBrush>)) {
+        if !self.is_masked() {
+            return delete(&mut self.driver);
+        }
+        let len_before = self.driver.editor.raw_text().len();
+        delete(&mut self.driver);
+        let editor = &self.driver.editor;
+        // Every deletion removes a single run of text and leaves the caret where the run began.
+        let start = editor.raw_selection().text_range().start / Self::MASK_LEN;
+        let removed = len_before.saturating_sub(editor.raw_text().len()) / Self::MASK_LEN;
+        if let Some(secret) = self.secret.as_deref_mut() {
+            let range = char_to_byte(secret, start)..char_to_byte(secret, start + removed);
+            secret.replace_range(range, "");
+        }
+    }
+
+    fn delete_selection(&mut self) {
+        self.remove(|driver| driver.delete_selection());
+    }
+
+    fn delete(&mut self) {
+        self.remove(|driver| driver.delete());
+    }
+
+    fn backdelete(&mut self) {
+        self.remove(|driver| driver.backdelete());
+    }
+
+    // A mask has no words in it: the whole of it counts as one, as it does in browsers.
+
+    fn delete_word(&mut self) {
+        let masked = self.secret.is_some();
+        self.remove(|driver| {
+            if masked && driver.editor.raw_selection().is_collapsed() {
+                driver.select_to_text_end();
+                driver.delete_selection();
+            } else {
+                driver.delete_word();
+            }
+        });
+    }
+
+    fn backdelete_word(&mut self) {
+        let masked = self.secret.is_some();
+        self.remove(|driver| {
+            if masked && driver.editor.raw_selection().is_collapsed() {
+                driver.select_to_text_start();
+                driver.delete_selection();
+            } else {
+                driver.backdelete_word();
+            }
+        });
+    }
+
+    fn move_word_left(&mut self) {
+        match self.secret {
+            Some(_) => self.driver.move_to_text_start(),
+            None => self.driver.move_word_left(),
+        }
+    }
+
+    fn move_word_right(&mut self) {
+        match self.secret {
+            Some(_) => self.driver.move_to_text_end(),
+            None => self.driver.move_word_right(),
+        }
+    }
+
+    fn select_word_left(&mut self) {
+        match self.secret {
+            Some(_) => self.driver.select_to_text_start(),
+            None => self.driver.select_word_left(),
+        }
+    }
+
+    fn select_word_right(&mut self) {
+        match self.secret {
+            Some(_) => self.driver.select_to_text_end(),
+            None => self.driver.select_word_right(),
+        }
+    }
+
+    fn set_compose(&mut self, text: &str, cursor: Option<(usize, usize)>) {
+        if self.secret.is_none() {
+            return self.driver.set_compose(text, cursor);
+        }
+        // The composing text is masked too. It only joins the value once it is committed.
+        let masked_offset = |offset: usize| byte_to_char(text, offset) * Self::MASK_LEN;
+        let cursor = cursor.map(|(start, end)| (masked_offset(start), masked_offset(end)));
+        self.driver.set_compose(&mask(text), cursor);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -847,7 +1095,7 @@ mod tests {
     fn ime_commit_replaces_preedit() {
         for committed in ["完成", ""] {
             for cursor in [Some((3, 3)), None] {
-                let mut input = TextInputData::new(false);
+                let mut input = TextInputData::new(false, false);
                 let mut font_ctx = FontContext::new();
                 let mut layout_ctx = LayoutContext::new();
                 input.apply_ime_event(
@@ -869,7 +1117,7 @@ mod tests {
 
     #[test]
     fn ime_commit_without_preedit() {
-        let mut input = TextInputData::new(false);
+        let mut input = TextInputData::new(false, false);
         input.apply_ime_event(
             &mut FontContext::new(),
             &mut LayoutContext::new(),
