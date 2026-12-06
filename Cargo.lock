@@ -1095,6 +1095,7 @@ dependencies = [
  "blitz-vibey-cdp-server",
  "data-url",
  "futures-util",
+ "jni 0.21.1",
  "keyboard-types",
  "rfd",
  "tracing",
@@ -7534,7 +7535,7 @@ dependencies = [
 [[package]]
 name = "selectors"
 version = "0.43.0"
-source = "git+https://github.com/Gateway3B/stylo?rev=05c4bd66cca6b844b8be90699db1fd334d07fa49#05c4bd66cca6b844b8be90699db1fd334d07fa49"
+source = "git+https://github.com/Gateway3B/stylo?rev=83494aac13b21fffb972ad63ad94c77fdb974c61#83494aac13b21fffb972ad63ad94c77fdb974c61"
 dependencies = [
  "bitflags 2.13.2",
  "cssparser",
@@ -7660,7 +7661,7 @@ dependencies = [
 [[package]]
 name = "servo_arc"
 version = "0.6.0"
-source = "git+https://github.com/Gateway3B/stylo?rev=05c4bd66cca6b844b8be90699db1fd334d07fa49#05c4bd66cca6b844b8be90699db1fd334d07fa49"
+source = "git+https://github.com/Gateway3B/stylo?rev=83494aac13b21fffb972ad63ad94c77fdb974c61#83494aac13b21fffb972ad63ad94c77fdb974c61"
 dependencies = [
  "serde",
  "stable_deref_trait",
@@ -8111,7 +8112,7 @@ dependencies = [
 [[package]]
 name = "stylo"
 version = "0.25.0"
-source = "git+https://github.com/Gateway3B/stylo?rev=05c4bd66cca6b844b8be90699db1fd334d07fa49#05c4bd66cca6b844b8be90699db1fd334d07fa49"
+source = "git+https://github.com/Gateway3B/stylo?rev=83494aac13b21fffb972ad63ad94c77fdb974c61#83494aac13b21fffb972ad63ad94c77fdb974c61"
 dependencies = [
  "app_units",
  "arrayvec",
@@ -8170,7 +8171,7 @@ dependencies = [
 [[package]]
 name = "stylo_atoms"
 version = "0.25.0"
-source = "git+https://github.com/Gateway3B/stylo?rev=05c4bd66cca6b844b8be90699db1fd334d07fa49#05c4bd66cca6b844b8be90699db1fd334d07fa49"
+source = "git+https://github.com/Gateway3B/stylo?rev=83494aac13b21fffb972ad63ad94c77fdb974c61#83494aac13b21fffb972ad63ad94c77fdb974c61"
 dependencies = [
  "string_cache 0.11.0",
  "string_cache_codegen",
@@ -8179,7 +8180,7 @@ dependencies = [
 [[package]]
 name = "stylo_derive"
 version = "0.25.0"
-source = "git+https://github.com/Gateway3B/stylo?rev=05c4bd66cca6b844b8be90699db1fd334d07fa49#05c4bd66cca6b844b8be90699db1fd334d07fa49"
+source = "git+https://github.com/Gateway3B/stylo?rev=83494aac13b21fffb972ad63ad94c77fdb974c61#83494aac13b21fffb972ad63ad94c77fdb974c61"
 dependencies = [
  "darling 0.20.11",
  "proc-macro2",
@@ -8191,7 +8192,7 @@ dependencies = [
 [[package]]
 name = "stylo_dom"
 version = "0.25.0"
-source = "git+https://github.com/Gateway3B/stylo?rev=05c4bd66cca6b844b8be90699db1fd334d07fa49#05c4bd66cca6b844b8be90699db1fd334d07fa49"
+source = "git+https://github.com/Gateway3B/stylo?rev=83494aac13b21fffb972ad63ad94c77fdb974c61#83494aac13b21fffb972ad63ad94c77fdb974c61"
 dependencies = [
  "bitflags 2.13.2",
  "stylo_malloc_size_of",
@@ -8200,7 +8201,7 @@ dependencies = [
 [[package]]
 name = "stylo_malloc_size_of"
 version = "0.25.0"
-source = "git+https://github.com/Gateway3B/stylo?rev=05c4bd66cca6b844b8be90699db1fd334d07fa49#05c4bd66cca6b844b8be90699db1fd334d07fa49"
+source = "git+https://github.com/Gateway3B/stylo?rev=83494aac13b21fffb972ad63ad94c77fdb974c61#83494aac13b21fffb972ad63ad94c77fdb974c61"
 dependencies = [
  "app_units",
  "cssparser",
@@ -8219,7 +8220,7 @@ dependencies = [
 [[package]]
 name = "stylo_static_prefs"
 version = "0.25.0"
-source = "git+https://github.com/Gateway3B/stylo?rev=05c4bd66cca6b844b8be90699db1fd334d07fa49#05c4bd66cca6b844b8be90699db1fd334d07fa49"
+source = "git+https://github.com/Gateway3B/stylo?rev=83494aac13b21fffb972ad63ad94c77fdb974c61#83494aac13b21fffb972ad63ad94c77fdb974c61"
 dependencies = [
  "toml",
 ]
@@ -8237,7 +8238,7 @@ dependencies = [
 [[package]]
 name = "stylo_traits"
 version = "0.25.0"
-source = "git+https://github.com/Gateway3B/stylo?rev=05c4bd66cca6b844b8be90699db1fd334d07fa49#05c4bd66cca6b844b8be90699db1fd334d07fa49"
+source = "git+https://github.com/Gateway3B/stylo?rev=83494aac13b21fffb972ad63ad94c77fdb974c61#83494aac13b21fffb972ad63ad94c77fdb974c61"
 dependencies = [
  "app_units",
  "bitflags 2.13.2",
@@ -8676,7 +8677,7 @@ checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
 [[package]]
 name = "to_shmem"
 version = "0.8.0"
-source = "git+https://github.com/Gateway3B/stylo?rev=05c4bd66cca6b844b8be90699db1fd334d07fa49#05c4bd66cca6b844b8be90699db1fd334d07fa49"
+source = "git+https://github.com/Gateway3B/stylo?rev=83494aac13b21fffb972ad63ad94c77fdb974c61#83494aac13b21fffb972ad63ad94c77fdb974c61"
 dependencies = [
  "cssparser",
  "hashbrown 0.17.1",
@@ -8690,7 +8691,7 @@ dependencies = [
 [[package]]
 name = "to_shmem_derive"
 version = "0.3.0"
-source = "git+https://github.com/Gateway3B/stylo?rev=05c4bd66cca6b844b8be90699db1fd334d07fa49#05c4bd66cca6b844b8be90699db1fd334d07fa49"
+source = "git+https://github.com/Gateway3B/stylo?rev=83494aac13b21fffb972ad63ad94c77fdb974c61#83494aac13b21fffb972ad63ad94c77fdb974c61"
 dependencies = [
  "darling 0.20.11",
  "proc-macro2",

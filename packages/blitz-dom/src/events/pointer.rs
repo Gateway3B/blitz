@@ -59,6 +59,8 @@ pub(crate) enum DragMode {
     Panning(PanState),
     /// We are currently dragging a scrollbar thumb
     ScrollbarDrag(ScrollbarDragState),
+    /// A press on a range input moves its thumb, until it is released
+    Range(NodeId),
 }
 
 impl DragMode {
@@ -284,6 +286,10 @@ pub(crate) fn handle_pointermove(
         return has_changed;
     }
 
+    if let DragMode::Range(node_id) = doc.drag_mode {
+        return doc.set_range_value_from_point(node_id, x);
+    }
+
     if let DragMode::ScrollbarDrag(state) = &mut doc.drag_mode {
         let ScrollbarRef { node_id, axis } = state.scrollbar;
         let pos = match axis {
@@ -449,6 +455,19 @@ pub(crate) fn handle_pointerdown(
     // but not DOM children), so we use the hit result for text selection.
     let actual_target = hit.node_id;
 
+    // A press on a range input moves its thumb there, and a drag keeps moving it: the
+    // touch does not scroll the page.
+    if button == MouseEventButton::Main
+        && doc.is_range_input(target)
+        && doc.nodes[target].attr(local_name!("disabled")).is_none()
+    {
+        doc.clear_text_selection();
+        doc.set_focus_to(target);
+        doc.drag_mode = DragMode::Range(target);
+        doc.set_range_value_from_point(target, x);
+        return;
+    }
+
     // Check what kind of element we're dealing with and extract needed info
     enum ClickTarget {
         TextInput {
@@ -576,6 +595,10 @@ pub(crate) fn handle_pointerup(
     // the document with a touch. Nor for a prevented touch or pen: that may be a
     // prevented `touchend`, which does suppress the click.
     let do_click = drag_mode == DragMode::None && (!default_prevented || event.is_mouse());
+
+    if let DragMode::Range(node_id) = drag_mode {
+        doc.commit_range_value(node_id);
+    }
 
     // Repaint so a dragged scrollbar thumb drops its active styling, and
     // restart its fade-out delay now that the drag no longer holds it shown

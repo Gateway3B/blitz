@@ -8,6 +8,8 @@
 //!  - `hot-reload`: Enables hot-reloading of Dioxus RSX.
 //!  - `tracing`: Enables tracing support.
 
+#[cfg(target_os = "android")]
+mod android;
 mod application;
 mod convert_events;
 mod dnd;
@@ -20,6 +22,8 @@ mod accessibility;
 #[cfg(feature = "devtools")]
 mod devtools;
 
+#[cfg(target_os = "android")]
+pub use crate::android::{AndroidEvent, keyboard_inset};
 pub use crate::application::BlitzApplication;
 pub use crate::event::{BlitzShellEvent, BlitzShellProxy};
 pub use crate::window::{View, WindowConfig};
@@ -124,6 +128,10 @@ impl ShellProvider for BlitzShellProvider {
         self.window.set_title(&title);
     }
     fn set_ime_enabled(&self, is_enabled: bool) {
+        #[cfg(target_os = "android")]
+        if crate::android::set_keyboard_visible(is_enabled) {
+            return;
+        }
         if is_enabled {
             let _ = self.window.request_ime_update(ImeRequest::Enable(
                 ImeEnableRequest::new(ImeCapabilities::new(), ImeRequestData::default()).unwrap(),

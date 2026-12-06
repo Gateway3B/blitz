@@ -80,12 +80,45 @@ pub enum ColorScheme {
     Dark,
 }
 
+/// How far something reaches in from each edge of the viewport, in physical
+/// pixels.
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Insets {
+    pub top: u32,
+    pub right: u32,
+    pub bottom: u32,
+    pub left: u32,
+}
+
+impl Insets {
+    pub const ZERO: Self = Self {
+        top: 0,
+        right: 0,
+        bottom: 0,
+        left: 0,
+    };
+
+    pub fn new(top: u32, right: u32, bottom: u32, left: u32) -> Self {
+        Self {
+            top,
+            right,
+            bottom,
+            left,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Viewport {
     pub color_scheme: ColorScheme,
     pub window_size: (u32, u32),
     pub hidpi_scale: f32,
     pub zoom: f32,
+    /// How far the system's bars, cutouts and rounded corners reach into the
+    /// viewport: what `env(safe-area-inset-*)` reports. Zero where the shell
+    /// keeps the viewport clear of them instead (see
+    /// [`ViewportFit`]).
+    pub safe_area_insets: Insets,
 }
 
 impl Default for Viewport {
@@ -95,7 +128,33 @@ impl Default for Viewport {
             hidpi_scale: 1.0,
             zoom: 1.0,
             color_scheme: ColorScheme::Light,
+            safe_area_insets: Insets::ZERO,
         }
+    }
+}
+
+/// Whether a page fills the screen under the system's bars and cutouts and
+/// keeps its content clear of them with `env(safe-area-inset-*)` (`Cover`), or
+/// the shell keeps the whole viewport clear of them (`Auto`). A page asks for
+/// `Cover` as it does in a browser: `<meta name="viewport"
+/// content="viewport-fit=cover">`.
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ViewportFit {
+    #[default]
+    Auto,
+    Cover,
+}
+
+impl ViewportFit {
+    /// The `viewport-fit` of a viewport `<meta>` element's `content`.
+    pub fn from_meta_content(content: &str) -> Self {
+        let cover = content.split([',', ';']).any(|item| {
+            let mut parts = item.splitn(2, '=');
+            let key = parts.next().unwrap_or("").trim();
+            let value = parts.next().unwrap_or("").trim();
+            key.eq_ignore_ascii_case("viewport-fit") && value.eq_ignore_ascii_case("cover")
+        });
+        if cover { Self::Cover } else { Self::Auto }
     }
 }
 
@@ -111,6 +170,7 @@ impl Viewport {
             hidpi_scale: scale_factor,
             zoom: 1.0,
             color_scheme,
+            safe_area_insets: Insets::ZERO,
         }
     }
 

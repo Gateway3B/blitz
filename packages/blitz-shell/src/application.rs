@@ -57,6 +57,9 @@ impl<Rend: WindowRenderer> BlitzApplication<Rend> {
         #[cfg(feature = "devtools")]
         app.start_cdp_server_from_env();
 
+        #[cfg(target_os = "android")]
+        crate::android::init(&app.proxy);
+
         app
     }
 
@@ -142,6 +145,12 @@ impl<Rend: WindowRenderer> BlitzApplication<Rend> {
             BlitzShellEvent::DevtoolsPoll => self.process_devtools_messages(),
             #[cfg(feature = "devtools")]
             BlitzShellEvent::OpenDevtools { doc_id } => self.open_devtools(doc_id),
+            #[cfg(target_os = "android")]
+            BlitzShellEvent::Android(event) => {
+                for window in self.windows.values_mut() {
+                    window.handle_android_event(event.clone());
+                }
+            }
             BlitzShellEvent::Embedder(_) => {
                 // Do nothing. Should be handled by embedders (if required).
             }

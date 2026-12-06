@@ -30,7 +30,7 @@ use blitz_traits::events::{
 use blitz_traits::navigation::{DummyNavigationProvider, NavigationProvider};
 use blitz_traits::net::{AbortSignal, DummyNetProvider, NetProvider, Request};
 use blitz_traits::node_id::NodeId;
-use blitz_traits::shell::{DummyShellProvider, ShellProvider, Viewport};
+use blitz_traits::shell::{DummyShellProvider, ShellProvider, Viewport, ViewportFit};
 use cursor_icon::CursorIcon;
 use linebender_resource_handle::Blob;
 use markup5ever::{LocalName, local_name};
@@ -408,6 +408,8 @@ pub struct BaseDocument {
     pub(crate) has_active_animations: bool,
     /// Whether there is a `<canvas>` element in the DOM (so we should re-render every frame)
     pub(crate) has_canvas: bool,
+    /// The `viewport-fit` the page's viewport `<meta>` element asks for.
+    viewport_fit: ViewportFit,
     /// Whether there are subdocuments that are animating (so we should re-render every frame)
     pub(crate) subdoc_is_animating: bool,
 
@@ -641,6 +643,7 @@ impl BaseDocument {
             has_active_animations: false,
             subdoc_is_animating: false,
             has_canvas: false,
+            viewport_fit: ViewportFit::Auto,
             sub_document_nodes: HashSet::new(),
             iframe_loads: HashMap::new(),
 
@@ -1317,6 +1320,7 @@ impl BaseDocument {
         let drag_references_node = match &self.drag_mode {
             DragMode::Panning(state) => state.target == node_id,
             DragMode::ScrollbarDrag(state) => state.scrollbar.node_id == node_id,
+            DragMode::Range(range) => *range == node_id,
             DragMode::Selecting | DragMode::None => false,
         };
         if drag_references_node {
@@ -2842,10 +2846,11 @@ impl BaseDocument {
             self.flags.insert(DocumentFlags::RESOLVE_ALL_TRANSFORMS);
         }
 
-        // Color-scheme changes affect values that are resolved at cascade time
-        // (`light-dark()`, system colors) without necessarily flipping any
-        // media query result, so conservatively recascade the whole tree.
-        if changes.contains(DeviceChanges::COLOR_SCHEME) {
+        // Color-scheme and safe-area changes affect values that are resolved at
+        // cascade time (`light-dark()`, system colors, `env()`) without
+        // necessarily flipping any media query result, so conservatively
+        // recascade the whole tree.
+        if changes.intersects(DeviceChanges::COLOR_SCHEME | DeviceChanges::SAFE_AREA) {
             if let Some(root_id) = self.try_root_element().map(|el| el.id) {
                 self.nodes[root_id].set_restyle_hint(RestyleHint::recascade_subtree());
             }
@@ -3251,6 +3256,36 @@ impl BaseDocument {
     /// The first element in tree order with the given tag name. The root element and
     /// its children are checked first as a fast path before a full tree search, making
     /// this suitable for the `documentElement`/`head`/`body` document accessors.
+    /// Whether the page fills the screen under the system's bars, as its viewport `<meta>`
+    /// element asks with `viewport-fit=cover`. The shell decides from this whether to keep
+    /// the viewport clear of them or to report them as `env(safe-area-inset-*)`.
+    pub fn viewport_fit(&self) -> ViewportFit {
+        self.viewport_fit
+    }
+
+    /// Reads `viewport-fit` from the last `<meta name="viewport">` in the document, as a
+    /// browser does, and asks for a redraw if it changed.
+    pub(crate) fn refresh_viewport_fit(&mut self) {
+        let mut fit = ViewportFit::Auto;
+        self.visit(|_, node| {
+            let Some(element) = node.element_data() else {
+                return;
+            };
+            if element.name.local == local_name!("meta")
+                && element
+                    .attr(local_name!("name"))
+                    .is_some_and(|name| name.eq_ignore_ascii_case("viewport"))
+            {
+                let content = element.attr(local_name!("content")).unwrap_or("");
+                fit = ViewportFit::from_meta_content(content);
+            }
+        });
+        if fit != self.viewport_fit {
+            self.viewport_fit = fit;
+            self.shell_provider.request_redraw();
+        }
+    }
+
     pub fn find_element_by_tag_name(&self, tag: &LocalName) -> Option<&Node> {
         let root = self.try_root_element()?;
         if root.data.is_element_with_tag_name(tag) {

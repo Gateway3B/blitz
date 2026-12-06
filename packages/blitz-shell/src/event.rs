@@ -57,6 +57,11 @@ pub enum BlitzShellEvent {
     /// An arbitary event from the Blitz embedder
     Embedder(Arc<dyn Any + Send + Sync>),
 
+    /// Something the Android activity reported that winit does not deliver: the keyboard's
+    /// edits and changes to the window's insets.
+    #[cfg(target_os = "android")]
+    Android(crate::android::AndroidEvent),
+
     /// Navigate to another URL (triggered by e.g. clicking a link)
     Navigate(Box<NavigationOptions>),
 
