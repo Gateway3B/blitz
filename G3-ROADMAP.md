@@ -45,15 +45,16 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
 
 ### W0 — Foundation
 - ☑ Fork `DioxusLabs/blitz` to `Gateway3B/blitz`, `g3` branch, this file.
-- ☑ Builds and renders on Windows with the CPU renderer (`g3_render`, the test
-  suite: 616 tests pass on `g3`). ☐ GPU renderer in a window.
+- ☑ Builds and renders on Windows: the CPU renderer (`g3_render`, the test
+  suite: 683 tests pass on `g3`) and the GPU renderer in a window (g3-ui's
+  gallery, `g3-ui/native`).
 - ☑ Parity harness (see "Parity" below).
 - ☐ WPT checkout at `wpt/WPT_COMMIT` for engine work.
 - ☐ Carry the still-relevant patches from the October `blitz-exp` experiment
   (hit testing in border-box coordinates, Shift+wheel, Android night mode,
   rustls roots). Transforms in `getBoundingClientRect` is upstream #1798.
-- ☐ A `Cargo.lock` on `g3` that matches the Stylo (and Taffy) patches, made
-  without the local path overrides.
+- ☐ A `Cargo.lock` on `g3` that matches the Stylo, Taffy and Parley forks,
+  made without the local path overrides.
 
 ### W1 — Carry upstream PRs for audited gaps
 | Gap (uses in g3 code) | Upstream PR(s) | Status |
@@ -61,12 +62,12 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
 | CSS `fill`/`stroke`/… on inline SVG (~400) | native SVG stack #1541–#1555 | ☑ on `g3`; `svg-css` probe 26/26 |
 | `:has()` (~170), `:nth-child(of)` | #1826, #800 | ☑ on `g3`; `selectors` probe 29/29 |
 | `text-overflow` (37) | #1015 | ☑ on `g3` |
-| Baselines of inline boxes in measured contexts | #1279 + taffy#1361 | ◐ `g3-carry/inline-baselines` |
-| `position: sticky` (16) | #887, #960 | ◐ `g3-carry/text-layout` |
-| `-webkit-line-clamp` (14) | #756 | ◐ `g3-carry/text-layout` |
+| Baselines of inline boxes in measured contexts | #1279 + taffy#1361 | ☑ on `g3` |
+| `position: sticky` (16) | #887, #960 | ☑ on `g3`; scrolled behaviour covered by 15 tests |
+| `-webkit-line-clamp` (14) | #756 | ☑ on `g3`; `text-layout` probe 11/11 |
 | Password inputs (13) | (#482, #1519) | ☑ on `g3`, our own implementation |
-| Input types, placeholders, `<select>` (2), `:required`, `:read-only`, `:placeholder-shown` | #1458, #1676, #1325, #1321 | ◐ `g3-carry/forms`; `forms` probe 15/28 before |
-| Transforms in client rects | #1798 | ☐ |
+| Input types, placeholders, `<select>` (2), `:required`, `:read-only`, `:placeholder-shown` | #1458, #1676, #1325, #1321 | ☑ on `g3`; `forms` probe 30/30. Left: `<select multiple>`, optgroup labels |
+| Transforms in client rects | #1798 | ☑ on `g3` |
 | Margin, border and padding on non-atomic inlines | #1018 | ☐ |
 | IME composition | #1086, #1513, #844 | ☐ |
 | Android: safe-area insets, fling, soft keyboard, accessibility | #370, #1646, #1272, #1633, #1539 | ☐ |
@@ -80,12 +81,17 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   size (Taffy has no `contain: size`), WPT numbers, upstream PRs.
 - ☑ Browser defaults for form controls (border-box buttons, 13.33px system
   font) and baselines for inputs, checkboxes and radios. Found by parity.
-- ☐ **`line-height: normal` at scale factors other than 1.** Parley rounds a
+- ☑ **`line-height: normal` at scale factors other than 1.** Parley rounded a
   font's ascent, descent and line gap to device pixels; Chrome and Safari
-  round them to CSS pixels. At 1x the two agree exactly; at 2x a 12px Times
-  line is 13.5px in Blitz and 15px in Chrome, so text-heavy pages drift by up
-  to 1.5px a line. Needs a Parley change (quantise in layout units).
-- ☐ Client rects for table rows (`tr` is 0x0) and for native SVG shapes.
+  round them to CSS pixels. At 2x a 12px Times line was 13.5px in Blitz and
+  15px in Chrome. Fixed in the Parley fork: gallery pages matching Chrome at
+  2x went from 37 to 74 of 100 (mean difference 1.6% to 0.4%).
+- ☑ Client rects for table rows. ☐ Client rects for native SVG shapes.
+- ☐ A table narrower than its columns keeps its container's width (its cells
+  overflow it); in a browser the table grows to its columns.
+- ☐ An inline-block whose only content is an `overflow: hidden` block sits on
+  its bottom edge in browsers (CSS 2 §10.8.1); here it takes the inner text's
+  baseline.
 - ☐ Default width of a text input (`size` attribute; 300px today, about 20
   characters in browsers) and of a textarea's rows with `line-height: normal`.
 - ☐ `overflow: auto` (scrollbars only when content overflows).
@@ -99,14 +105,17 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
 - ☐ `backdrop-filter` and full `filter` on the default (non-Skia) renderer.
 
 ### W3 — g3-ui on native
-- ☐ `native` feature; playground runs on Dioxus Native on Windows.
-- ◐ Component gallery parity against Chrome (first paint, no script): g3-ui
-  branch `native-blitz`, `examples/ssr_gallery.rs` writes 100 pages (50
-  components, iOS and Material). On 2026-12-05 at 390x844, 1x: 79 pages match
-  (under 0.5% of cells differ), 14 close, 7 off, mean 0.5%. Before the UA
-  stylesheet, baseline and native SVG work it was mean 2.2% with 30 matching.
-  Left: the baseline carry above (shelf, tabs, stepper), table header height,
-  transformed elements, and states after interaction.
+- ☐ `native` feature in the library.
+- ☑ The gallery runs on Dioxus Native: g3-ui branch `native-blitz`, crate
+  `native/` (a window, a headless renderer, behaviour tests). No change to
+  the library was needed for first paint or for the Rust-handled behaviour
+  (segments, checkboxes, toggles, accordions, tabs, typing).
+- ◐ Component gallery parity against Chrome (first paint, no script): 100
+  pages (50 components, iOS and Material) at 390x844. On 2026-12-06: at 1x 93
+  match (under 0.5% of cells differ), 5 close, 2 off, mean 0.2%; at 2x 74
+  match, 24 close, 2 off, mean 0.4%. It started at mean 2.2% with 30 matching.
+  Left: the picker wheel's 3D transform, the table width item in W2, and
+  states after interaction.
 - ☐ Replace each `document::eval` (23 call sites) with a renderer-neutral Rust
   implementation, keeping JS only where the browser needs it.
 
