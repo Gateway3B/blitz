@@ -139,6 +139,10 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   (test `text_input_kind`; a number field opens the numeric keypad on the
   emulator).
 - ☐ `<audio>`/`<video>`: at least audio playback through a native backend.
+  Uses (2026-12-07): keyscribe's score and passage playback and its camera
+  preview, tawny's video player, all driven by page scripts through data
+  attributes, so each needs a Rust media API as well as decoding. Swift
+  Circuits plays its music through rodio without the element.
 - ◐ View Transitions (same-document, level 1), so g3-route-transitions' CSS
   and logic run unchanged on native (W4). There is no script, so the entry
   point is a Rust `start_view_transition` with the update as a callback.
@@ -186,8 +190,9 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   colors painted (`blitz-paint/src/color_filter.rs`): each is an affine map of
   color that keeps alpha, which commutes with compositing, so it is exact up
   to clamping. `opacity()` is the element's opacity. Tests `color_filters.rs`;
-  WPT filter-effects 230 → 235. Not done: images inside a color filter, color
-  filters in `backdrop-filter`, blur on the CPU renderer's backdrop.
+  WPT filter-effects 230 → 235. Images inside are filtered on the CPU and the
+  last 24 kept (by image and rounded matrix). Not done: color filters in
+  `backdrop-filter`, blur on the CPU renderer's backdrop.
 - ◐ **WPT regressions against upstream** (83 tests upstream passes and `g3`
   failed, 2026-12-07). Rendered on both builds and compared: 64 are false
   passes upstream (it drew the reference wrong too: inline margins ignored,
@@ -261,7 +266,9 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
 - ☑ Android: the g3-ui gallery builds with `dx build --android --renderer
   native`, and runs on a Galaxy Tab A. Left: safe-area insets (it draws
   under the status bar), system Back, and why the first launch after an
-  install does not come to the front.
+  install does not come to the front (not seen on the Android 15 emulator,
+  2026-12-07: g3-stack's first launch after an install is resumed and
+  focused; check on the Tab A's Android 11).
 - ☑ The gallery runs on Dioxus Native: g3-ui branch `native-blitz`, crate
   `native/` (a window, a headless renderer, behaviour tests). No change to
   the library was needed for first paint or for the Rust-handled behaviour
