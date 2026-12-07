@@ -2195,3 +2195,26 @@ fn svg_content_client_rects_are_bounding_boxes_on_the_page() {
         (30.0, 30.0, 20.0, 20.0)
     );
 }
+
+/// What a `<clipPath>` holds, or a `display: none` shape, is not rendered:
+/// an empty rect, as browsers give it.
+#[test]
+fn svg_content_that_is_not_rendered_has_an_empty_client_rect() {
+    let doc = load(
+        r#"<svg width="100" height="100" style="display: block; margin: 10px"><clipPath id="c"><rect id="clip" width="24" height="24"/></clipPath><rect id="none" width="10" height="10" style="display: none"/><rect id="drawn" width="10" height="10" clip-path="url(#c)"/></svg>"#,
+        true,
+    );
+    for (selector, expected) in [
+        ("#clip", (0.0, 0.0, 0.0, 0.0)),
+        ("#none", (0.0, 0.0, 0.0, 0.0)),
+        ("#drawn", (10.0, 10.0, 10.0, 10.0)),
+    ] {
+        let id = doc.query_selector(selector).unwrap().unwrap();
+        let rect = doc.get_client_bounding_rect(id).unwrap();
+        assert_eq!(
+            (rect.x, rect.y, rect.width, rect.height),
+            expected,
+            "{selector}"
+        );
+    }
+}

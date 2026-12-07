@@ -323,7 +323,25 @@ impl BaseDocument {
         if element.name.ns != ns!(svg) || element.svg_root_data().is_some() {
             return None;
         }
-        let bbox = element.svg_layout()?.bbox_in_parent();
+        // What is not rendered, itself or inside a `<clipPath>`, `<mask>` or
+        // `<defs>`, has an empty rect, as in browsers.
+        let empty = crate::document::BoundingRect {
+            x: 0.0,
+            y: 0.0,
+            width: 0.0,
+            height: 0.0,
+        };
+        let not_rendered = |layout: &SvgLayout| {
+            matches!(
+                layout.kind,
+                SvgLayoutKind::NotRendered | SvgLayoutKind::Resource
+            )
+        };
+        let layout = element.svg_layout()?;
+        if not_rendered(layout) {
+            return Some(empty);
+        }
+        let bbox = layout.bbox_in_parent();
         // Each ancestor up to the root maps its children's user space to its own
         // parent's.
         let mut transform = Affine::IDENTITY;
@@ -334,7 +352,11 @@ impl BaseDocument {
             if ancestor_element.svg_root_data().is_some() {
                 break ancestor;
             }
-            transform = ancestor_element.svg_layout()?.children_transform() * transform;
+            let ancestor_layout = ancestor_element.svg_layout()?;
+            if not_rendered(ancestor_layout) {
+                return Some(empty);
+            }
+            transform = ancestor_layout.children_transform() * transform;
             current = ancestor.parent;
         };
         let root_layout = root.element_data()?.svg_root_data()?.layout.as_ref()?;
