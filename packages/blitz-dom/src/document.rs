@@ -1113,6 +1113,8 @@ impl BaseDocument {
         );
         if did_change {
             node.set_restyle_hint(RestyleHint::RESTYLE_STYLE_ATTRIBUTE);
+            // No mutator is involved to ask for the frame that shows it.
+            self.shell_provider.request_redraw();
         }
     }
 
@@ -1125,6 +1127,8 @@ impl BaseDocument {
         );
         if did_change {
             node.set_restyle_hint(RestyleHint::RESTYLE_STYLE_ATTRIBUTE);
+            // No mutator is involved to ask for the frame that shows it.
+            self.shell_provider.request_redraw();
         }
     }
 

@@ -11,7 +11,10 @@ use std::sync::{Arc, OnceLock};
 use crate::stylo::PresentationalHints;
 use style::Atom;
 use style::parser::ParserContext;
-use style::properties::{Importance, PropertyDeclaration, PropertyId, SourcePropertyDeclaration};
+use style::properties::{
+    Importance, PropertyDeclaration, PropertyId, SourcePropertyDeclaration,
+    SourcePropertyDeclarationUpdate,
+};
 use style::stylesheets::{DocumentStyleSheet, Origin, UrlExtraData};
 use style::values::computed::Display as StyloDisplay;
 use style::{
@@ -958,10 +961,34 @@ impl ElementData {
             return false;
         };
 
-        self.mutable_style_attribute(guard)
-            .write_with(&mut guard.write())
-            .extend(source_property_declaration.drain(), Importance::Normal);
-
+        // Leave the block alone, and say nothing changed, when it already holds
+        // this value (as CSSOM's `setProperty` does), so that a caller setting
+        // the same value on every frame does not restyle or repaint for it.
+        let mut updates = SourcePropertyDeclarationUpdate::default();
+        let prepared = self.style_attribute.is_some();
+        if let Some(block) = &self.style_attribute {
+            let read = guard.read();
+            if !block.read_with(&read).prepare_for_update(
+                &source_property_declaration,
+                Importance::Normal,
+                &mut updates,
+            ) {
+                return false;
+            }
+        }
+        let block = self.mutable_style_attribute(guard);
+        let mut write = guard.write();
+        let block = block.write_with(&mut write);
+        // The copy made on write holds what the update was prepared against.
+        if prepared {
+            block.update(
+                source_property_declaration.drain(),
+                Importance::Normal,
+                &mut updates,
+            );
+        } else {
+            block.extend(source_property_declaration.drain(), Importance::Normal);
+        }
         true
     }
 
