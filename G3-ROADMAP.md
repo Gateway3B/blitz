@@ -372,6 +372,9 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
     Lights out board 25 fps (15%, GPU 28 ms). On the board the CPU is the
     limit: 111 strokes take 13 ms (wires drawn in layers and finely dashed;
     the hybrid renderer expands strokes on the CPU). Next: cheaper strokes.
+    The OnePlus phone with the same build: home and a lesson still 60 fps
+    with no missed refresh (2 runs each), now 4% of the window repainted and
+    1.9 ms of GPU a frame.
 - ☐ iOS build (Mac session).
 - ☐ Accessibility pass (TalkBack / VoiceOver) through AccessKit.
 
