@@ -588,13 +588,23 @@ impl Node {
 
     pub fn set_transform(&mut self, scale: f32) -> Option<Affine> {
         let transform = self.primary_styles().and_then(|s| {
-            let size = self.final_layout().size;
-            let reference_box = Rect::new(
-                Point2D::new(CSSPixelLength::new(0.0), CSSPixelLength::new(0.0)),
-                Size2D::new(
-                    CSSPixelLength::new(size.width),
-                    CSSPixelLength::new(size.height),
+            let layout = self.final_layout();
+            // The border box, or for `fill-box` and `content-box` the content
+            // box (css-transforms-1: a CSS box's fill box is its content box).
+            let (x, y, width, height) = match s.get_box().transform_box {
+                style::values::computed::TransformBox::FillBox
+                | style::values::computed::TransformBox::ContentBox => (
+                    layout.border.left + layout.padding.left,
+                    layout.border.top + layout.padding.top,
+                    layout.content_box_width(),
+                    layout.content_box_height(),
                 ),
+                _ => (0.0, 0.0, layout.size.width, layout.size.height),
+            };
+            let size = layout.size;
+            let reference_box = Rect::new(
+                Point2D::new(CSSPixelLength::new(x), CSSPixelLength::new(y)),
+                Size2D::new(CSSPixelLength::new(width), CSSPixelLength::new(height)),
             );
             // Resolve the transform in CSS pixels, then convert it to device-pixel space
             // (S * T * S^-1): translation components are scaled, linear components are not.
