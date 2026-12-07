@@ -121,8 +121,14 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
 - ☑ `overflow: auto` (scrollbars only when content overflows; overlay
   scrollbars, so no gutter): test `overflow_auto_scrollbar`.
 - ◐ Scroll snap (`scroll-snap-type`/`-align`/`-stop`): a touch pan glides onto
-  a snap position, starting at the fling's speed. Left: after wheel, keyboard
-  and programmatic scrolls, `scroll-padding`/`scroll-margin`, the viewport.
+  a snap position, starting at the fling's speed; since 2026-12-07 a wheel or
+  keyboard scroll settles on the nearest position once it stops (tests in
+  `scroll_snap.rs`, `keyboard_scroll.rs`). Left: programmatic scrolls,
+  `scroll-padding`/`scroll-margin`, the viewport.
+- ☑ Keyboard scrolling (2026-12-07): arrows, Page Up/Down, Space and Home/End
+  scroll the focused element's scroller, or the one under the pointer, or the
+  viewport; fields, selects and ranges keep their keys. There was none: a
+  desktop native page did not move with the keyboard.
 - ☑ Scroll-driven animations (`scroll()`, `view()`) and 3D transforms,
   flattened with the parent's `perspective` (the picker wheel's tilt). Left:
   named timelines, `animation-range`.
