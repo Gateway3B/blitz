@@ -89,6 +89,7 @@ mod nth_child_of;
 mod oof_dynamic_cb;
 mod opacity_in_background;
 mod outset_box_shadow_shape;
+mod overflow_auto_scrollbar;
 mod overscroll_behavior;
 mod paint_damage;
 mod paint_order;
