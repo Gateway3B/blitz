@@ -124,8 +124,8 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   Since then tooltips, images, infinite scroll, the bottom sheet drag,
   pull to refresh, tab swipes, picker wheels, swipe rows, horizontal strips,
   the rating and the clock dial, each tried on the emulator (g3-ui
-  `docs/native.md`). Left: reorder, `sheet_keyboard.js`, right-to-left swipe
-  rows. Found on the way: a style property set from Rust asked for no frame,
+  `docs/native.md`), and reorder in rows and grids. Left:
+  `sheet_keyboard.js`, right-to-left swipe rows. Found on the way: a style property set from Rust asked for no frame,
   so a swipe row stopped on screen after its first move (fixed, test
   `style_property_redraw`).
 - ☐ CSS anchor positioning (`anchor-name`, `position-anchor`,
@@ -181,7 +181,7 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   The picker wheel's tilt now matches (diff 2.85% to 0.99%). Left: the table
   width item in W2, and states after interaction.
 - ◐ Replace each `document::eval` (23 call sites) with a renderer-neutral Rust
-  implementation, keeping JS only where the browser needs it. 16 of g3-ui's
+  implementation, keeping JS only where the browser needs it. 17 of g3-ui's
   18 scripts have a Rust version under `native` (see W3).
 
 ### W4 — g3-route-transitions on native
