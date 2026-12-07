@@ -19,6 +19,7 @@ use crate::color_scheme::{ColorScheme, WindowColorScheme};
 use crate::event_handlers::WindowEventHandlers;
 use crate::page_visibility::{Hidden, WindowVisibility};
 use crate::{BlitzShellEvent, DioxusDocument, WindowConfig, contexts::DioxusNativeDocument};
+use dioxus_native_dom::BackHandlers;
 #[cfg(feature = "devtools")]
 use winit::keyboard::{ModifiersState, PhysicalKey};
 
@@ -49,6 +50,10 @@ pub struct DioxusNativeApplication {
     pending_window: Option<WindowConfig<DioxusNativeWindowRenderer>>,
     inner: BlitzApplication<DioxusNativeWindowRenderer>,
     event_handlers: Rc<WindowEventHandlers>,
+    back_handlers: Rc<BackHandlers>,
+    /// Whether the app's Back handlers took the Back key's press, so its
+    /// release is swallowed too.
+    back_key_taken: bool,
     #[cfg(feature = "devtools")]
     devtools_shortcuts: DevtoolsShortcuts,
 }
@@ -73,6 +78,8 @@ impl DioxusNativeApplication {
             pending_window: Some(config),
             inner: BlitzApplication::new(proxy, event_queue),
             event_handlers: Rc::new(WindowEventHandlers::default()),
+            back_handlers: Rc::new(BackHandlers::default()),
+            back_key_taken: false,
             #[cfg(feature = "devtools")]
             devtools_shortcuts: DevtoolsShortcuts::default(),
         }
@@ -239,6 +246,7 @@ impl ApplicationHandler for DioxusNativeApplication {
                 ));
                 provide_context(shared);
                 provide_context(self.event_handlers.clone());
+                provide_context(self.back_handlers.clone());
             });
 
             // Add shell provider
@@ -286,6 +294,9 @@ impl ApplicationHandler for DioxusNativeApplication {
         if self.handle_devtools_shortcut(window_id, &event) {
             return;
         }
+        if self.handle_back_key(&event) {
+            return;
+        }
         self.event_handlers
             .apply_event(window_id, &event, event_loop);
         let theme_changed = matches!(event, WindowEvent::ThemeChanged(_));
@@ -320,6 +331,13 @@ impl ApplicationHandler for DioxusNativeApplication {
                         self.handle_dioxus_native_event(event_loop, event);
                     }
                 }
+                // The app's Back handlers see the system's Back before the page.
+                #[cfg(target_os = "android")]
+                BlitzShellEvent::Android(blitz_shell::AndroidEvent::Back)
+                    if self.back_handlers.handle() =>
+                {
+                    self.poll_windows();
+                }
                 event => self.inner.handle_blitz_shell_event(event_loop, event),
             }
         }
@@ -327,6 +345,39 @@ impl ApplicationHandler for DioxusNativeApplication {
 }
 
 impl DioxusNativeApplication {
+    /// The system's Back as a key (Android without the back callback, or a
+    /// keyboard's Back key): the app's Back handlers see its press before the
+    /// page. Whether it was taken, its release with it.
+    fn handle_back_key(&mut self, event: &WindowEvent) -> bool {
+        use winit::event::ElementState;
+        use winit::keyboard::{Key, NamedKey};
+        let WindowEvent::KeyboardInput { event: key, .. } = event else {
+            return false;
+        };
+        if key.logical_key != Key::Named(NamedKey::BrowserBack) {
+            return false;
+        }
+        match key.state {
+            ElementState::Pressed if key.repeat => self.back_key_taken,
+            ElementState::Pressed => {
+                self.back_key_taken = self.back_handlers.handle();
+                if self.back_key_taken {
+                    self.poll_windows();
+                }
+                self.back_key_taken
+            }
+            ElementState::Released => std::mem::take(&mut self.back_key_taken),
+        }
+    }
+
+    /// Let every window's document take up what a handler did.
+    fn poll_windows(&mut self) {
+        for window in self.inner.windows.values_mut() {
+            window.poll();
+            window.request_redraw();
+        }
+    }
+
     /// Every window's page is hidden while the app is suspended.
     fn set_suspended(&mut self, suspended: bool) {
         for window in self.inner.windows.values_mut() {
