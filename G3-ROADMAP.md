@@ -317,8 +317,9 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   from the callback or as the Back key, before the page) used by
   g3-route-transitions' `native-back` under `native`. g3-ui's sheets take
   Back first and close (a behaviour test with the window's handlers, and the
-  gallery's bottom sheet on the emulator). Left: a dialog over a sheet cannot
-  keep Back from the sheet beneath, as the web view's script does.
+  gallery's bottom sheet on the emulator). Only the overlay on top acts, as
+  in the web view: a dialog over a sheet leaves Back to the app and the sheet
+  stays (behaviour test `a_dialog_keeps_back_from_the_sheet_beneath`).
 - ☐ Android build on the Galaxy Tab A (SM-T510, 32-bit, Mali-G71); measure
   against the WebView numbers in the spike doc (idle ~2.0 s CPU/10 s;
   animating ~20–27 s/10 s).
