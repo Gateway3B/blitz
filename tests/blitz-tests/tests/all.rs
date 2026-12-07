@@ -135,6 +135,7 @@ mod svg_attr_sizing;
 mod svg_background_size;
 mod table_part_client_rects;
 mod text_geometry;
+mod text_input_kind;
 mod text_offset_map;
 mod text_overflow;
 mod text_selection_anonymous_block;
