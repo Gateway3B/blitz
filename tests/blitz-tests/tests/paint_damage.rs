@@ -512,3 +512,30 @@ fn boxes_away_from_the_damage_are_not_painted() {
         "{painted} of {all} glyph runs painted for {damage:?}"
     );
 }
+
+#[test]
+fn a_backdrop_filter_is_painted_again_only_when_its_backdrop_changes() {
+    // A blurred panel at the top, two boxes: one far below it, one behind its edge.
+    let mut frames = Frames::new(
+        r#"<div id="panel" style="position:absolute; left:20px; top:10px; width:100px; height:60px; backdrop-filter: blur(4px); background: rgba(255,255,255,0.3)"></div>
+           <div id="far" style="position:absolute; left:20px; top:150px; width:20px; height:20px; background:red"></div>
+           <div id="behind" style="position:absolute; left:60px; top:40px; width:20px; height:20px; background:red"></div>"#,
+    );
+
+    // Away from the panel and the pixels its blur reads (12px around it): only the box.
+    frames.style("#far", "background-color", "green");
+    let damage = rect(frames.frame());
+    assert!(damage.y0 >= 140.0 && damage.height() <= 30.0, "{damage:?}");
+
+    // Behind it: the whole panel again, with the margin its blur reads.
+    frames.style("#behind", "background-color", "green");
+    let damage = rect(frames.frame());
+    assert!(
+        damage.x0 <= 20.0 - 12.0
+            && damage.y0 <= 0.0
+            && damage.x1 >= 120.0 + 12.0
+            && damage.y1 >= 70.0 + 12.0,
+        "{damage:?}"
+    );
+    assert!(damage.y1 < 140.0, "the far box stays out: {damage:?}");
+}
