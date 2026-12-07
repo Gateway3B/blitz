@@ -17,6 +17,7 @@ mod text;
 mod text_decorations;
 #[cfg(feature = "paint-times")]
 mod timing;
+mod view_transition;
 
 use std::collections::HashMap;
 

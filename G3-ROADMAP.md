@@ -115,14 +115,20 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
      the name as Gecko's do; `view-transition-name` on.
      `BaseDocument::view_transition_pseudo_style` computes one's style
      (test `view_transition`).
-  2. ☐ Capture: every element with a `view-transition-name` (and the root)
+  2. ☑ Capture: every element with a `view-transition-name` (and the root)
      gives its border box, its transform to the page, and a recorded paint
      of its old state (AnyRender's recording `Scene`).
-  3. ☐ The pseudo-element tree after the update, styled by Stylo, with the
+  3. ☑ The pseudo-element tree after the update, styled by Stylo, with the
      UA rules and the group's generated keyframes (old box to new box).
-  4. ☐ Paint: old images replay their scenes; new images paint the live
+  4. ☑ Paint: old images replay their scenes; new images paint the live
      element, which paints nowhere else while the transition runs; end
      when the pseudo-elements' animations finish.
+     Tests `view_transition` (the tree, its animation, its end) and
+     `view_transition_paint` (pixels: old state held, the group moving and
+     cross-fading, the new page after). Not yet: hit testing goes to the
+     page underneath during a transition; an element's own transform is
+     drawn in its image rather than moved to its group; `mix-blend-mode:
+     plus-lighter` between old and new images.
   5. ☐ g3-route-transitions calls it under `native`.
   The stylesheet needs no view-transition classes, `@view-transition` or
   `:active-view-transition`.
