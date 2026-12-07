@@ -35,10 +35,19 @@ fn offset(harness: &Harness, id: NodeId) -> f64 {
     harness.base().get_node(id).unwrap().scroll_offset().y
 }
 
+/// Let `by` pass on the document's clock, which times flings and glides: the
+/// tests run on their own time, not the machine's, which a busy machine
+/// would stretch unevenly.
+fn advance(harness: &mut Harness, by: Duration) {
+    let mut doc = harness.base_mut();
+    let now = doc.clock_ms();
+    doc.set_clock_ms(Some(now + by.as_secs_f64() * 1000.0));
+}
+
 /// Run frames until no scroll animation is left (or two seconds pass).
 fn settle(harness: &mut Harness) {
     for _ in 0..250 {
-        std::thread::sleep(Duration::from_millis(8));
+        advance(harness, Duration::from_millis(8));
         harness.tick(0.008);
     }
 }
@@ -48,12 +57,12 @@ fn drag_up(harness: &mut Harness, distance: f32, steps: u32, pause: Duration, ho
     let (x, y) = (100.0, 150.0);
     harness.touch_down(0, x, y);
     for step in 1..=steps {
-        std::thread::sleep(pause);
+        advance(harness, pause);
         harness.touch_move(0, x, y - distance * step as f32 / steps as f32);
     }
     if hold {
         // Long enough that no fling comes of it.
-        std::thread::sleep(Duration::from_millis(150));
+        advance(harness, Duration::from_millis(150));
     }
     harness.touch_up(0, x, y - distance);
 }
@@ -180,7 +189,7 @@ fn scrollend_follows_the_glide() {
     drag_up(&mut harness, 50.0, 10, Duration::from_millis(5), true);
     let handler = RecordingHandler::default();
     for _ in 0..250 {
-        std::thread::sleep(Duration::from_millis(8));
+        advance(&mut harness, Duration::from_millis(8));
         let mut doc = harness.base_mut();
         doc.resolve(0.0);
         EventDriver::new(&mut *doc, handler.clone()).flush_pending_events();
@@ -201,12 +210,12 @@ fn a_fling_into_the_end_stops_animating() {
     let (x, y) = (100.0, 60.0);
     harness.touch_down(0, x, y);
     for step in 1..=6 {
-        std::thread::sleep(Duration::from_millis(8));
+        advance(&mut harness, Duration::from_millis(8));
         harness.touch_move(0, x, y + 10.0 * step as f32);
     }
     harness.touch_up(0, x, y + 60.0);
     for _ in 0..5 {
-        std::thread::sleep(Duration::from_millis(8));
+        advance(&mut harness, Duration::from_millis(8));
         harness.tick(0.008);
     }
     assert!(

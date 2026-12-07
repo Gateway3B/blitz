@@ -18,7 +18,6 @@ use blitz_traits::events::{BlitzRect, BlitzVisibleEvent, DomEventData};
 use blitz_traits::node_id::NodeId;
 use style::computed_values::overflow_x::T as Overflow;
 use style::values::specified::box_::DisplayInside;
-use web_time::{SystemTime, UNIX_EPOCH};
 
 use crate::BaseDocument;
 use crate::document::{BoundingRect, VisibilityObserverEntry};
@@ -102,9 +101,7 @@ impl BaseDocument {
 
         // Nodes are told in the order they were observed in
         changed.sort_unstable_by_key(|(order, ..)| *order);
-        let time_ms = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |time| time.as_millis() as u64);
+        let time_ms = self.clock_ms() as u64;
         for (_, node_id, target, intersection) in changed {
             let target_area = target.width * target.height;
             let intersection_ratio = match intersection {

@@ -5,7 +5,6 @@ use blitz_traits::events::{BlitzScrollEvent, DomEvent, DomEventData, EventDispat
 use blitz_traits::node_id::NodeId;
 use style::values::computed::Overflow;
 use stylo_taffy::CopyStyleGetters;
-use web_time::{SystemTime, UNIX_EPOCH};
 
 use crate::util::Point;
 use crate::{BaseDocument, Node};
@@ -136,11 +135,7 @@ pub(crate) struct ScrollToState {
 
 impl ScrollToState {
     /// How far along the animation is, eased: 0 at `start`, 1 at `end`.
-    fn eased(&self) -> f64 {
-        let time_ms = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_millis() as u64 as f64;
+    fn eased(&self, time_ms: f64) -> f64 {
         let elapsed = (time_ms - self.start_time).max(0.0);
         if self.duration <= 0.0 {
             return 1.0;
@@ -237,7 +232,7 @@ impl BaseDocument {
             if current == end || state.start == end {
                 self.scroll_animation = ScrollAnimationState::None;
             } else if end != state.end {
-                let eased = state.eased();
+                let eased = state.eased(self.clock_ms());
                 if eased >= 1.0 {
                     self.scroll_animation = ScrollAnimationState::None;
                 } else if let ScrollAnimationState::ScrollTo(state) = &mut self.scroll_animation {
@@ -666,10 +661,7 @@ impl BaseDocument {
     fn start_scroll_animation(&mut self, target: ScrollTarget, end: Point<f64>) {
         let start = self.scroll_state(target, true).0;
 
-        let start_time = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_millis() as u64 as f64;
+        let start_time = self.clock_ms();
 
         self.scroll_animation = ScrollAnimationState::ScrollTo(ScrollToState {
             target,
@@ -921,13 +913,9 @@ impl BaseDocument {
     }
 
     pub fn resolve_scroll_animation(&mut self) {
+        let time_ms = self.clock_ms();
         match &mut self.scroll_animation {
             ScrollAnimationState::Fling(fling_state) => {
-                let time_ms = SystemTime::now()
-                    .duration_since(UNIX_EPOCH)
-                    .unwrap()
-                    .as_millis() as u64 as f64;
-
                 let time_diff_ms = time_ms - fling_state.last_seen_time;
 
                 // 0.95 @ 60fps normalized to actual frame times
@@ -953,7 +941,7 @@ impl BaseDocument {
             ScrollAnimationState::ScrollTo(scroll_to) => {
                 let scroll_to = scroll_to.clone();
                 // Eased progress through the animation, in [0, 1].
-                let eased = scroll_to.eased();
+                let eased = scroll_to.eased(time_ms);
 
                 // Interpolate the target offset and move to it.
                 let target = Point {

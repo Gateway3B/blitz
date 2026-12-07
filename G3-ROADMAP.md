@@ -260,10 +260,10 @@ a bug.
 
 ## Working notes
 
-- `scroll_snap::a_slow_drag_settles_on_the_nearest_row` can fail when the
-  whole suite runs: fling velocity is measured with `Instant::now()` while
-  the test paces moves with real sleeps, so a busy machine bunches them
-  into a fling. It needs a clock the harness controls.
+- Pointer timing, flings, smooth scrolls and visibility reports read
+  `BaseDocument::clock_ms`, which a test can set (`set_clock_ms`): the
+  scroll snap and fragment navigation tests run on their own time now, not
+  the machine's (they had failed on a busy machine).
 
 - Local builds pick up `Projects/.cargo/config.toml`: it patches the Dioxus
   crates to the sibling `Projects/dioxus` fork and sets `jobs = 2`. Don't
