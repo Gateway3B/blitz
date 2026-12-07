@@ -333,9 +333,33 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   gallery's bottom sheet on the emulator). Only the overlay on top acts, as
   in the web view: a dialog over a sheet leaves Back to the app and the sheet
   stays (behaviour test `a_dialog_keeps_back_from_the_sheet_beneath`).
-- ☐ Android build on the Galaxy Tab A (SM-T510, 32-bit, Mali-G71); measure
-  against the WebView numbers in the spike doc (idle ~2.0 s CPU/10 s;
-  animating ~20–27 s/10 s).
+- ◐ Swift Circuits on real devices (2026-12-07), release builds from
+  `crates/game` (`dx build --platform android --target <armv7 or aarch64>
+  --release --no-default-features --fullstack false --features native
+  --renderer native`, `SERVER_URL=https://swift-circuits.invalid` so no
+  server is reached):
+  - **OnePlus CPH2583** (Android 16, arm64, 4x): starts in 0.46 s; home,
+    lessons, touch and system Back work; a lesson's current animation holds
+    60 fps with no missed refresh (3 runs, p95 16.6 ms). The panel can do
+    120 Hz but the app is given 60: asking for more (`Surface.setFrameRate`)
+    is open.
+  - **Galaxy Tab A** (Android 11, 32-bit, Mali-G71): starts with the web-view
+    build's saved progress; level 3 was played and solved by touch (three
+    wires through every cell, the result card and history note). Two bugs
+    found and fixed: ★ ☆ → drew as boxes (fontique matched Android's
+    fallback fonts only by `postScriptName`, which Android 11 does not
+    write, and never used the unnamed symbol families; Parley fork
+    `3dc71c5b`), and any `backdrop-filter` made every frame a full repaint
+    (now only damage reaching its box and what its blur reads, `paint_damage.rs`).
+  - **Open: the tablet animates at 16 fps** (73% of refreshes missed, frames
+    held 66 ms). `--features log-times`: style and layout 3–5 ms, Blitz paint
+    30 ms (155 strokes take 13 ms: the hybrid renderer expands strokes on the
+    CPU), the GPU 82 ms. The Circuit board theme's background pulses
+    (`.sc-circuit-signals`, a dash moving along every trace) are spread over
+    the screen, so the one damage rectangle is the whole window; with the
+    Blueprint theme the damage is 27% (the lesson panel) and the GPU 28 ms,
+    24 fps. Next: damage as several rectangles, and why so little of the
+    screen costs the Mali GPU so much (18 layers in that frame).
 - ☐ iOS build (Mac session).
 - ☐ Accessibility pass (TalkBack / VoiceOver) through AccessKit.
 
