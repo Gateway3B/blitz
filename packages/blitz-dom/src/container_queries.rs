@@ -153,9 +153,9 @@ impl BaseDocument {
             let new_size = current_container_size(node);
             let old_size = data.container_query_size.get();
             let still_a_container = node.flags.is_in_document()
-                && node.primary_styles().is_some_and(|style| {
-                    style.get_box().container_type.is_size_container_type()
-                });
+                && node
+                    .primary_styles()
+                    .is_some_and(|style| style.get_box().container_type.is_size_container_type());
             if !still_a_container {
                 self.size_container_nodes.remove(&node_id);
             }

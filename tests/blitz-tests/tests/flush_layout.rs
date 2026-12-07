@@ -53,7 +53,11 @@ fn an_animation_started_in_a_flush_starts_at_the_last_frame() {
     doc.mutate()
         .set_attribute(node, blitz_dom::qual_name!("class"), "on");
     doc.flush_layout();
-    assert!(width(&doc) < 1.0, "starts at its first keyframe: {}", width(&doc));
+    assert!(
+        width(&doc) < 1.0,
+        "starts at its first keyframe: {}",
+        width(&doc)
+    );
     doc.resolve(100.5);
     assert!(
         (width(&doc) - 100.0).abs() < 2.0,

@@ -76,5 +76,8 @@ fn inline_flex_starting_with_an_icon_sits_on_the_icons_bottom_edge() {
     // in the button, so its bottom edge is lower than the text's baseline and the
     // button is pushed up in its line, which grows.
     let (icon_first, text_first) = (height(&doc, "#icon-first"), height(&doc, "#text-first"));
-    assert!(icon_first > text_first + 1.0, "{icon_first} vs {text_first}");
+    assert!(
+        icon_first > text_first + 1.0,
+        "{icon_first} vs {text_first}"
+    );
 }

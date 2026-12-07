@@ -159,7 +159,11 @@ fn a_native_range_input_paints_its_track_and_thumb() {
         "<input type=range value=50 style=\"display:block; margin:10px; width:200px; height:20px\">",
         220,
     );
-    assert!(painted(&pixels) > 200, "{} pixels painted", painted(&pixels));
+    assert!(
+        painted(&pixels) > 200,
+        "{} pixels painted",
+        painted(&pixels)
+    );
 }
 
 #[test]
@@ -171,5 +175,9 @@ fn a_styled_range_input_paints_its_parts() {
          <input type=range value=50>",
         220,
     );
-    assert!(painted(&pixels) > 200, "{} pixels painted", painted(&pixels));
+    assert!(
+        painted(&pixels) > 200,
+        "{} pixels painted",
+        painted(&pixels)
+    );
 }
