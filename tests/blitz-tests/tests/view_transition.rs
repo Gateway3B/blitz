@@ -192,3 +192,24 @@ fn skipping_removes_the_tree() {
     assert!(harness.base().view_transition_tree().is_none());
     assert_eq!(harness.query("view-transition"), None);
 }
+
+#[test]
+fn a_running_transition_takes_every_hit_to_the_root() {
+    let mut harness = card_page();
+    let card = harness.node("#card");
+    let root = harness.base().try_root_element().unwrap().id;
+    assert_eq!(
+        harness.base().hit(30.0, 30.0).map(|hit| hit.node_id),
+        Some(card)
+    );
+    harness.base_mut().start_view_transition();
+    assert_eq!(
+        harness.base().hit(30.0, 30.0).map(|hit| hit.node_id),
+        Some(root)
+    );
+    harness.base_mut().skip_view_transition();
+    assert_eq!(
+        harness.base().hit(30.0, 30.0).map(|hit| hit.node_id),
+        Some(card)
+    );
+}
