@@ -242,7 +242,7 @@ impl<Rend: WindowRenderer> View<Rend> {
             }
         }
         let safe_area_insets = get_safe_area_insets(&*winit_window);
-        let theme = winit_window.theme().unwrap_or(Theme::Light);
+        let theme = system_theme(&*winit_window).unwrap_or(Theme::Light);
         let color_scheme = theme_to_color_scheme(theme);
         let (viewport_width, viewport_height) = content_size(size, safe_area_insets);
         let viewport = Viewport::new(viewport_width, viewport_height, scale, color_scheme);
@@ -332,7 +332,9 @@ impl<Rend: WindowRenderer> View<Rend> {
 
     pub fn set_theme_override(&mut self, theme: Option<Theme>) {
         self.theme_override = theme;
-        let theme = theme.or(self.window.theme()).unwrap_or(Theme::Light);
+        let theme = theme
+            .or_else(|| system_theme(&*self.window))
+            .unwrap_or(Theme::Light);
         self.with_viewport(|v| v.color_scheme = theme_to_color_scheme(theme));
     }
 
@@ -855,6 +857,17 @@ impl<Rend: WindowRenderer> View<Rend> {
             }
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
                 self.with_viewport(|v| v.set_hidpi_scale(scale_factor as f32));
+                // On Android winit reports every configuration change as this event, a
+                // switch between light and dark among them, and no `ThemeChanged`.
+                if cfg!(target_os = "android")
+                    && self.theme_override.is_none()
+                    && let Some(theme) = system_theme(&*self.window)
+                {
+                    let color_scheme = theme_to_color_scheme(theme);
+                    if self.doc.inner().viewport().color_scheme != color_scheme {
+                        self.with_viewport(|v| v.color_scheme = color_scheme);
+                    }
+                }
                 self.request_redraw();
             }
             WindowEvent::ThemeChanged(theme) => {
@@ -1202,4 +1215,21 @@ fn log_damage(damage: &PaintDamage, width: u32, height: u32) {
                 .join(", ")
         ),
     }
+}
+
+/// The system's light or dark setting. winit reports none on Android, which left every
+/// page light whatever the device was set to, so it is read from the configuration there.
+fn system_theme(window: &dyn winit::window::Window) -> Option<Theme> {
+    #[cfg(target_os = "android")]
+    {
+        use android_activity::ndk::configuration::UiModeNight;
+        if let Some(app) = crate::ANDROID_APP.get() {
+            match app.config().ui_mode_night() {
+                UiModeNight::Yes => return Some(Theme::Dark),
+                UiModeNight::No => return Some(Theme::Light),
+                _ => {}
+            }
+        }
+    }
+    window.theme()
 }
