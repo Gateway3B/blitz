@@ -54,7 +54,10 @@ fn parse_args() -> Options {
     };
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
-        let mut value = |name: &str| args.next().unwrap_or_else(|| panic!("{name} needs a value"));
+        let mut value = |name: &str| {
+            args.next()
+                .unwrap_or_else(|| panic!("{name} needs a value"))
+        };
         match arg.as_str() {
             "--width" => options.width = value("--width").parse().expect("--width"),
             "--height" => options.height = value("--height").parse().expect("--height"),
@@ -79,7 +82,8 @@ async fn main() {
 
     for file in &options.files {
         let started = Instant::now();
-        let path = std::fs::canonicalize(file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+        let path =
+            std::fs::canonicalize(file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
         let html = String::from_utf8_lossy(&std::fs::read(&path).unwrap()).into_owned();
         let base_url = Url::from_file_path(&path).expect("a file URL").to_string();
 
@@ -187,10 +191,11 @@ fn element_rects(doc: &BaseDocument) -> String {
             ancestor = parent.parent;
         }
         let rect = doc.get_client_bounding_rect(node_id);
-        let (x, y, width, height) = rect.map_or((0.0, 0.0, 0.0, 0.0), |r| (r.x, r.y, r.width, r.height));
-        let font_size = node
-            .primary_styles()
-            .map_or(0.0, |styles| styles.slow_clone_font_size().computed_size().px());
+        let (x, y, width, height) =
+            rect.map_or((0.0, 0.0, 0.0, 0.0), |r| (r.x, r.y, r.width, r.height));
+        let font_size = node.primary_styles().map_or(0.0, |styles| {
+            styles.slow_clone_font_size().computed_size().px()
+        });
         rows.push(format!(
             "[{depth},{},{},{},{x:.2},{y:.2},{width:.2},{height:.2},{font_size:.2}]",
             quote(&element.name.local),
@@ -198,9 +203,14 @@ fn element_rects(doc: &BaseDocument) -> String {
             quote(element.attr(local_name!("class")).unwrap_or("")),
         ));
     });
-    format!("[
+    format!(
+        "[
 {}
 ]
-", rows.join(",
-"))
+",
+        rows.join(
+            ",
+"
+        )
+    )
 }

@@ -61,7 +61,8 @@ fn set_attr(doc: &mut HtmlDocument, selector: &str, name: &str, value: &str) {
 }
 
 /// A horizontal line across the middle of a 100x100 svg, 20px thick.
-const LINE: &str = r#"<svg width="100" height="100"><path id="p" d="M0 50 H100" fill="none"/></svg>"#;
+const LINE: &str =
+    r#"<svg width="100" height="100"><path id="p" d="M0 50 H100" fill="none"/></svg>"#;
 
 #[test]
 fn class_change_on_a_shape_repaints_it() {

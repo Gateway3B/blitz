@@ -107,11 +107,8 @@ fn class_change_that_resizes_a_container_updates_its_queries() {
     assert_eq!(used_width(&doc, "#leaf"), 2.0);
 
     let outer = doc.query_selector("#outer").unwrap().unwrap();
-    doc.mutate().set_attribute(
-        outer,
-        blitz_dom::qual_name!("class"),
-        "narrow",
-    );
+    doc.mutate()
+        .set_attribute(outer, blitz_dom::qual_name!("class"), "narrow");
     doc.resolve(0.0);
 
     // #outer is 150px: #inner falls back to 50px and #leaf's query stops matching.
