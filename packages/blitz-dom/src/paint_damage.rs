@@ -15,10 +15,14 @@
 //!   what it paints outside it (shadows, outlines, filters, an outside list marker) and by
 //!   what its descendants paint.
 //!
+//! - An element with a `backdrop-filter` shows what is painted behind it, so damage that
+//!   reaches its box (or the pixels its filter samples around it) damages the whole box
+//!   and that margin: a damaged frame paints inside a clip to the damage, and the filter
+//!   samples only what was painted there. Damage elsewhere leaves it alone.
+//!
 //! Anything not tracked this precisely damages the whole window: the first frame, device
 //! and viewport changes, scrolling the viewport, text selection, open select lists,
-//! devtools overlays, canvases, custom widgets, sub-documents, and any `backdrop-filter`
-//! (which shows what is behind it, wherever that changed).
+//! devtools overlays, canvases, custom widgets and sub-documents.
 
 use kurbo::{Insets, Rect};
 use style::properties::ComputedValues;
@@ -75,6 +79,27 @@ fn union(a: Option<Rect>, b: Option<Rect>) -> Option<Rect> {
         (Some(a), Some(b)) => Some(a.union(b)),
         (a, b) => a.or(b),
     }
+}
+
+/// How far, in CSS pixels, a `backdrop-filter` reads the backdrop beyond the pixel it
+/// draws: three standard deviations of each blur (a blur's kernel is negligible past that),
+/// and a drop shadow's offset, added up over the filter list.
+fn backdrop_reach(style: &ComputedValues) -> f64 {
+    use style::computed_values::filter::single_value::T as Filter;
+    style
+        .get_effects()
+        .backdrop_filter
+        .0
+        .iter()
+        .map(|filter| match filter {
+            Filter::Blur(radius) => 3.0 * radius.px() as f64,
+            Filter::DropShadow(shadow) => {
+                (shadow.horizontal.px().abs().max(shadow.vertical.px().abs())
+                    + 3.0 * shadow.blur.px()) as f64
+            }
+            _ => 0.0,
+        })
+        .sum()
 }
 
 /// How far, in CSS pixels, what an element paints itself can reach beyond its border box:
@@ -281,7 +306,6 @@ impl BaseDocument {
             })
         });
         if full
-            || !self.paint_damage.backdrop_nodes.is_empty()
             || self.has_canvas
             || custom_widgets
             || !self.sub_document_nodes.is_empty()
@@ -319,9 +343,45 @@ impl BaseDocument {
             rect = union(rect, union(painted, self.paint_extent(target)));
         }
 
-        let Some(rect) = rect else {
+        let Some(mut rect) = rect else {
             return PaintDamage::None;
         };
+
+        // A backdrop filter samples what is painted behind it: damage that reaches it
+        // repaints it whole, with the margin its filter reads, and that can reach another.
+        let scale = self.viewport.scale_f64();
+        let backdrops: Vec<(Rect, Rect)> = self
+            .paint_damage
+            .backdrop_nodes
+            .iter()
+            .filter_map(|&id| {
+                let node = self.get_node(id)?;
+                let reach = node
+                    .primary_styles()
+                    .map(|style| backdrop_reach(&style))
+                    .unwrap_or(0.0)
+                    * scale
+                    + SLACK;
+                let painted = node.try_layout_data().and_then(|data| data.paint_bounds);
+                let bounds = union(painted, self.paint_extent(id))?;
+                Some((bounds.inflate(reach, reach), bounds))
+            })
+            .collect();
+        let mut repainted = vec![false; backdrops.len()];
+        loop {
+            let mut grew = false;
+            for (index, (sampled, _)) in backdrops.iter().enumerate() {
+                if !repainted[index] && rect.overlaps(*sampled) {
+                    repainted[index] = true;
+                    rect = rect.union(*sampled);
+                    grew = true;
+                }
+            }
+            if !grew {
+                break;
+            }
+        }
+
         let (width, height) = self.viewport.window_size;
         let viewport = Rect::new(0.0, 0.0, width as f64, height as f64);
         let rect = rect.inflate(SLACK, SLACK).intersect(viewport);
