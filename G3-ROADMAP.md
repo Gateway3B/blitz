@@ -71,7 +71,7 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
 | Margin, border and padding on non-atomic inlines | #1018 | ☐ Today only the background is drawn. The PR needs six DioxusLabs/parley commits (span edges in line breaking, ~1,500 lines); they conflict with the Parley fork's 0.14 line breaker (reshaping, char-based justification), so the port is a rewrite. Deferred: no gallery page differs from Chrome for it. |
 | IME composition | #1086, #1513, #844 | ☐ |
 | Android: safe-area insets, fling, soft keyboard, accessibility | #370, #1646, #1272, #1633, #1539 | ☐ |
-| Frame pacing to display refresh | #1311 | ☐ |
+| Frame pacing to display refresh | #1311 | ☐ Low priority: g3's renderer (vello_gpu) presents with vsync, so an animation already runs at the display's rate (60 fps measured on the emulator, 59–60 on the Tab A); the PR is for the CPU renderers, which redraw as fast as they can. It conflicts with the fork's shell. |
 
 ### W2 — Original engine work (nothing upstream yet)
 - ☑ **Container queries** (`@container`, `container-type`, named containers,
