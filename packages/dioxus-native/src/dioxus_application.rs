@@ -17,6 +17,7 @@ use crate::DioxusNativeWindowRenderer;
 use crate::KeyboardShortcut;
 use crate::color_scheme::{ColorScheme, WindowColorScheme};
 use crate::event_handlers::WindowEventHandlers;
+use crate::page_visibility::{Hidden, WindowVisibility};
 use crate::{BlitzShellEvent, DioxusDocument, WindowConfig, contexts::DioxusNativeDocument};
 #[cfg(feature = "devtools")]
 use winit::keyboard::{ModifiersState, PhysicalKey};
@@ -192,13 +193,16 @@ impl ApplicationHandler for DioxusNativeApplication {
 
     fn resumed(&mut self, event_loop: &dyn ActiveEventLoop) {
         self.inner.resumed(event_loop);
+        self.set_suspended(false);
     }
 
     fn suspended(&mut self, event_loop: &dyn ActiveEventLoop) {
+        self.set_suspended(true);
         self.inner.suspended(event_loop);
     }
 
     fn destroy_surfaces(&mut self, event_loop: &dyn ActiveEventLoop) {
+        self.set_suspended(true);
         self.inner.destroy_surfaces(event_loop);
     }
 
@@ -209,6 +213,9 @@ impl ApplicationHandler for DioxusNativeApplication {
     fn can_create_surfaces(&mut self, event_loop: &dyn ActiveEventLoop) {
         #[cfg(feature = "tracing")]
         tracing::debug!("Injecting document provider into all windows");
+
+        // Windows that lost their surfaces have them again.
+        self.set_suspended(false);
 
         if let Some(config) = self.pending_window.take() {
             let mut window = View::init(config, event_loop, &self.inner.proxy);
@@ -225,6 +232,7 @@ impl ApplicationHandler for DioxusNativeApplication {
                     proxy,
                     window: window_id,
                 });
+                provide_context(WindowVisibility::new());
                 let shared: Rc<dyn dioxus_document::Document> = Rc::new(DioxusNativeDocument::new(
                     self.inner.proxy.clone(),
                     window_id,
@@ -281,9 +289,26 @@ impl ApplicationHandler for DioxusNativeApplication {
         self.event_handlers
             .apply_event(window_id, &event, event_loop);
         let theme_changed = matches!(event, WindowEvent::ThemeChanged(_));
+        // Windows reports a minimized window as a zero-sized surface.
+        let minimized = match &event {
+            WindowEvent::SurfaceResized(size) => Some(size.width == 0 || size.height == 0),
+            _ => None,
+        };
+        let occluded = match &event {
+            WindowEvent::Occluded(occluded) => Some(*occluded),
+            _ => None,
+        };
         self.inner.window_event(event_loop, window_id, event);
-        if theme_changed && let Some(window) = self.inner.windows.get_mut(&window_id) {
-            sync_color_scheme(window);
+        if let Some(window) = self.inner.windows.get_mut(&window_id) {
+            if theme_changed {
+                sync_color_scheme(window);
+            }
+            if let Some(minimized) = minimized {
+                sync_visibility(window, |hidden| hidden.minimized = minimized);
+            }
+            if let Some(occluded) = occluded {
+                sync_visibility(window, |hidden| hidden.occluded = occluded);
+            }
         }
     }
 
@@ -298,6 +323,33 @@ impl ApplicationHandler for DioxusNativeApplication {
                 event => self.inner.handle_blitz_shell_event(event_loop, event),
             }
         }
+    }
+}
+
+impl DioxusNativeApplication {
+    /// Every window's page is hidden while the app is suspended.
+    fn set_suspended(&mut self, suspended: bool) {
+        for window in self.inner.windows.values_mut() {
+            sync_visibility(window, |hidden| hidden.suspended = suspended);
+        }
+    }
+}
+
+/// Update the window's visibility signal (see [`crate::use_page_visible`]).
+fn sync_visibility(
+    window: &mut View<DioxusNativeWindowRenderer>,
+    change: impl FnOnce(&mut Hidden),
+) {
+    let doc = window.downcast_doc_mut::<DioxusDocument>();
+    let mut changed = false;
+    doc.vdom.in_scope(ScopeId::ROOT, || {
+        if let Some(context) = try_consume_context::<WindowVisibility>() {
+            context.update(change);
+            changed = true;
+        }
+    });
+    if changed {
+        window.poll();
     }
 }
 
