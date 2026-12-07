@@ -121,7 +121,13 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   the root theme colors, the overlay top layer (`layers.js`) and overlay
   keyboard focus (`focus.js`) and popover placement (`popover.js`) are done
   in Rust, with behaviour tests on a bottom sheet, a menu and a select.
-  Next: tooltips, then the gestures.
+  Since then tooltips, images, infinite scroll, the bottom sheet drag,
+  pull to refresh, tab swipes, picker wheels, swipe rows, horizontal strips,
+  the rating and the clock dial, each tried on the emulator (g3-ui
+  `docs/native.md`). Left: reorder, `sheet_keyboard.js`, right-to-left swipe
+  rows. Found on the way: a style property set from Rust asked for no frame,
+  so a swipe row stopped on screen after its first move (fixed, test
+  `style_property_redraw`).
 - ☐ CSS anchor positioning (`anchor-name`, `position-anchor`,
   `position-area`, `position-try-fallbacks`, `anchor-size()`). It would
   replace the popover placement code on native and, where browsers have it,
@@ -174,8 +180,9 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   matching.
   The picker wheel's tilt now matches (diff 2.85% to 0.99%). Left: the table
   width item in W2, and states after interaction.
-- ☐ Replace each `document::eval` (23 call sites) with a renderer-neutral Rust
-  implementation, keeping JS only where the browser needs it.
+- ◐ Replace each `document::eval` (23 call sites) with a renderer-neutral Rust
+  implementation, keeping JS only where the browser needs it. 16 of g3-ui's
+  18 scripts have a Rust version under `native` (see W3).
 
 ### W4 — g3-route-transitions on native
 - ☐ Page transitions without the View Transitions API under `native` (CSS
