@@ -351,15 +351,27 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
     write, and never used the unnamed symbol families; Parley fork
     `3dc71c5b`), and any `backdrop-filter` made every frame a full repaint
     (now only damage reaching its box and what its blur reads, `paint_damage.rs`).
-  - **Open: the tablet animates at 16 fps** (73% of refreshes missed, frames
-    held 66 ms). `--features log-times`: style and layout 3–5 ms, Blitz paint
-    30 ms (155 strokes take 13 ms: the hybrid renderer expands strokes on the
-    CPU), the GPU 82 ms. The Circuit board theme's background pulses
-    (`.sc-circuit-signals`, a dash moving along every trace) are spread over
-    the screen, so the one damage rectangle is the whole window; with the
-    Blueprint theme the damage is 27% (the lesson panel) and the GPU 28 ms,
-    24 fps. Next: damage as several rectangles, and why so little of the
-    screen costs the Mali GPU so much (18 layers in that frame).
+  - **Tablet frame rate (16 fps at first).** `--features log-times`: style
+    and layout 3–5 ms, Blitz paint 30 ms, the GPU 82 ms, every frame a full
+    repaint. Bisecting with the new `paint-skip` switch (`timing.rs`):
+    gradients were half the GPU time (the Circuit board background stacks
+    five full-screen ones) and box shadows a quarter, all of it repainted
+    because the background's pulses (`.sc-circuit-signals`, a dash moving
+    along every trace) made the one damage rectangle the whole window. Fixed
+    (Blitz, AnyRender `7ab1c21`):
+    - Damage is up to eight rectangles, not their union, through blitz-dom,
+      blitz-paint, the shell and AnyRender's `render_damaged` (vello_gpu
+      clears just those).
+    - A shape inside a native `<svg>` damages where it was painted and where
+      it paints now, not its `<svg>`; a dashed stroke's ink is its dashes;
+      SVG elements away from the damage are not painted at all.
+    - A `backdrop-filter` is repainted whole only when the renderer draws
+      them (`WindowRenderer::draws_backdrop_filters`: Skia).
+    Now (thin-LTO diagnostic build, 3 runs each): home 52–53 fps (damage 4%
+    of the window, GPU 13 ms), a lesson 47–52 fps (7%, GPU 17 ms), the solved
+    Lights out board 25 fps (15%, GPU 28 ms). On the board the CPU is the
+    limit: 111 strokes take 13 ms (wires drawn in layers and finely dashed;
+    the hybrid renderer expands strokes on the CPU). Next: cheaper strokes.
 - ☐ iOS build (Mac session).
 - ☐ Accessibility pass (TalkBack / VoiceOver) through AccessKit.
 

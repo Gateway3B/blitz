@@ -516,6 +516,7 @@ impl<Rend: WindowRenderer> View<Rend> {
         if !is_blocked && is_visible {
             // Paint only what changed (see `blitz_dom::PaintDamage`), over the last frame
             // where the renderer kept it, or nothing at all if nothing changed.
+            inner.set_backdrop_filters_drawn(self.renderer.draws_backdrop_filters());
             let damage = inner.take_paint_damage();
             let damage = if std::mem::take(&mut self.repaint_all) || self.full_redraw_only {
                 PaintDamage::Full
@@ -523,31 +524,38 @@ impl<Rend: WindowRenderer> View<Rend> {
                 damage
             };
             #[cfg(feature = "log-damage")]
-            log_damage(damage, width, height);
+            log_damage(&damage, width, height);
             // The document's damage is from the viewport's corner; the window's surface also
             // covers the safe area.
             let offset = kurbo::Vec2::new(insets.left as f64, insets.top as f64);
-            let damage = match damage {
+            let damage: Option<Option<Vec<kurbo::Rect>>> = match &damage {
                 // Nothing changed, but something animates: draw an empty frame, whose
                 // presentation paces the next one to the display, rather than spin.
-                PaintDamage::None if is_animating => Some(Some(kurbo::Rect::ZERO)),
+                PaintDamage::None if is_animating => Some(Some(vec![kurbo::Rect::ZERO])),
                 PaintDamage::None => None,
-                PaintDamage::Rect(rect) => Some(Some(rect + offset)),
                 PaintDamage::Full => Some(None),
+                damaged => Some(
+                    damaged
+                        .rects()
+                        .map(|rects| rects.iter().map(|rect| *rect + offset).collect()),
+                ),
             };
             if let Some(damage) = damage {
-                self.renderer.render_damaged(damage, |scene, kept| {
-                    paint_scene_damaged(
-                        scene,
-                        &mut inner,
-                        scale,
-                        width,
-                        height,
-                        insets.left,
-                        insets.top,
-                        kept.map(|rect| rect - offset),
-                    )
-                });
+                self.renderer
+                    .render_damaged(damage.as_deref(), |scene, kept| {
+                        let kept: Option<Vec<kurbo::Rect>> =
+                            kept.map(|rects| rects.iter().map(|rect| *rect - offset).collect());
+                        paint_scene_damaged(
+                            scene,
+                            &mut inner,
+                            scale,
+                            width,
+                            height,
+                            insets.left,
+                            insets.top,
+                            kept.as_deref(),
+                        )
+                    });
             }
         }
 
@@ -1164,7 +1172,8 @@ mod tests {
 
 /// Print how much of the window a frame paints (feature `log-damage`).
 #[cfg(feature = "log-damage")]
-fn log_damage(damage: PaintDamage, width: u32, height: u32) {
+fn log_damage(damage: &PaintDamage, width: u32, height: u32) {
+    let window = (width as f64 * height as f64).max(1.0);
     match damage {
         PaintDamage::None => println!("damage: none"),
         PaintDamage::Full => println!("damage: full"),
@@ -1174,7 +1183,23 @@ fn log_damage(damage: PaintDamage, width: u32, height: u32) {
             rect.height(),
             rect.x0,
             rect.y0,
-            100.0 * rect.area() / (width as f64 * height as f64).max(1.0)
+            100.0 * rect.area() / window
+        ),
+        PaintDamage::Rects(rects) => println!(
+            "damage: {} rects, {:.0}% of the window: {}",
+            rects.len(),
+            100.0 * rects.iter().map(|rect| rect.area()).sum::<f64>() / window,
+            rects
+                .iter()
+                .map(|rect| format!(
+                    "{}x{} at {},{}",
+                    rect.width(),
+                    rect.height(),
+                    rect.x0,
+                    rect.y0
+                ))
+                .collect::<Vec<_>>()
+                .join(", ")
         ),
     }
 }

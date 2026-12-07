@@ -171,6 +171,19 @@ impl ElementCx<'_, '_> {
         };
         let transform = parent_transform * layout.transform;
 
+        // Where it paints, for the paint damage of later frames (an element of an `<svg>`
+        // has no box of its own), and nothing more to do away from this frame's damage.
+        let screen_ink = self
+            .svg_ink_bounds(node, parent_transform)
+            .map(|ink| ink - kurbo::Vec2::new(self.context.initial_x, self.context.initial_y));
+        self.context
+            .painted
+            .borrow_mut()
+            .push((node.id, screen_ink));
+        if self.context.outside_damage(screen_ink) {
+            return;
+        }
+
         // `clip-path` and `mask` apply in the element's own user space, which
         // for a nested `<svg>` is the one its `viewBox` establishes.
         let (effect_transform, effect_viewport) = match &layout.kind {

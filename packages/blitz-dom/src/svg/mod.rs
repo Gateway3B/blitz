@@ -310,6 +310,69 @@ fn union(a: Option<Rect>, b: Option<Rect>) -> Option<Rect> {
 }
 
 impl BaseDocument {
+    /// Where a shape inside a natively rendered `<svg>` paints, in device pixels from the
+    /// viewport's top left: its ink (a dashed stroke's dashes only) through the transforms
+    /// above it, as `blitz-paint` records it. `Some(None)` when it paints nothing; `None`
+    /// for anything but a shape, whose damage is then its `<svg>`'s.
+    pub(crate) fn svg_shape_paint_extent(&self, node_id: NodeId) -> Option<Option<Rect>> {
+        let node = self.get_node(node_id)?;
+        let element = node.element_data()?;
+        if element.name.ns != ns!(svg) || element.svg_root_data().is_some() {
+            return None;
+        }
+        let layout = element.svg_layout()?;
+        match layout.kind {
+            SvgLayoutKind::Shape { .. } => {}
+            SvgLayoutKind::NotRendered | SvgLayoutKind::Resource => return Some(None),
+            _ => return None,
+        }
+        let mut transform = Affine::IDENTITY;
+        let mut current = node.parent;
+        let root = loop {
+            let ancestor = &self.nodes[current?];
+            let ancestor_element = ancestor.element_data()?;
+            if ancestor_element.svg_root_data().is_some() {
+                break ancestor;
+            }
+            let ancestor_layout = ancestor_element.svg_layout()?;
+            if matches!(
+                ancestor_layout.kind,
+                SvgLayoutKind::NotRendered | SvgLayoutKind::Resource
+            ) {
+                return Some(None);
+            }
+            transform = ancestor_layout.children_transform() * transform;
+            current = ancestor.parent;
+        };
+        let Some(ink) = layout.ink_in_parent() else {
+            return Some(None);
+        };
+        let root_layout = root.element_data()?.svg_root_data()?.layout.as_ref()?;
+        let l = root.final_layout();
+        let content_origin = kurbo::Vec2::new(
+            (l.border.left + l.padding.left) as f64,
+            (l.border.top + l.padding.top) as f64,
+        );
+        let (mut position, _) = self.physical_unrounded_geometry(root.id);
+        position.x += root.scroll_offset().x as f32;
+        position.y += root.scroll_offset().y as f32;
+        let to_page = self.css_transform_to_page(root.id)
+            * Affine::translate((position.x as f64, position.y as f64))
+            * Affine::translate(content_origin)
+            * root_layout.children_transform()
+            * transform;
+        let rect = to_page.transform_rect_bbox(ink);
+        let scroll = self.client_scroll_offset(root);
+        let scale = self.viewport.scale_f64();
+        let rect = Rect::new(
+            (rect.x0 - scroll.x) * scale,
+            (rect.y0 - scroll.y) * scale,
+            (rect.x1 - scroll.x) * scale,
+            (rect.y1 - scroll.y) * scale,
+        );
+        Some(rect.is_finite().then_some(rect))
+    }
+
     /// The client rect of an element inside a natively rendered `<svg>`, which
     /// has no CSS box of its own: its object bounding box mapped through the
     /// transforms above it to the viewport, as `getBoundingClientRect()` gives
@@ -635,14 +698,26 @@ impl BaseDocument {
         layout.ink = match &layout.kind {
             SvgLayoutKind::NotRendered | SvgLayoutKind::Resource => None,
             SvgLayoutKind::Shape { path, stroke } => {
-                let stroked = self.nodes[id].svg_style().is_some_and(|style| {
-                    style.get_inherited_svg().stroke.kind != SVGPaintKind::None
+                let (filled, stroked) = self.nodes[id].svg_style().map_or((true, false), |style| {
+                    let svg = style.get_inherited_svg();
+                    (
+                        svg.fill.kind != SVGPaintKind::None,
+                        svg.stroke.kind != SVGPaintKind::None,
+                    )
                 });
-                let outset = stroke
-                    .as_ref()
-                    .filter(|_| stroked)
-                    .map_or(0.0, geometry::stroke_outset);
-                Some(kurbo::Shape::bounding_box(path).inflate(outset, outset))
+                let outline = kurbo::Shape::bounding_box(path);
+                // A dashed stroke paints only its dashes: a short dash moving along a long
+                // path (an animated `stroke-dashoffset`) damages only where it is.
+                let stroke_ink = stroke.as_ref().filter(|_| stroked).and_then(|stroke| {
+                    let outset = geometry::stroke_outset(stroke);
+                    let painted = if stroke.dash_pattern.is_empty() {
+                        Some(outline)
+                    } else {
+                        geometry::dash_bounds(path, stroke)
+                    };
+                    painted.map(|rect| rect.inflate(outset, outset))
+                });
+                union(filled.then_some(outline), stroke_ink)
             }
             SvgLayoutKind::Text(text) => text.ink,
             SvgLayoutKind::Switch { child } => child.and_then(|child| {
