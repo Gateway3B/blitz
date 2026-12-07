@@ -110,9 +110,11 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   and logic run unchanged on native (W4). There is no script, so the entry
   point is a Rust `start_view_transition` with the update as a callback.
   Phases:
-  1. ☐ Stylo (fork): Servo pseudo-elements `::view-transition`,
+  1. ☑ Stylo (fork): Servo pseudo-elements `::view-transition`,
      `-group(name|*)`, `-image-pair(..)`, `-old(..)`, `-new(..)`, carrying
      the name as Gecko's do; `view-transition-name` on.
+     `BaseDocument::view_transition_pseudo_style` computes one's style
+     (test `view_transition`).
   2. ☐ Capture: every element with a `view-transition-name` (and the root)
      gives its border box, its transform to the page, and a recorded paint
      of its old state (AnyRender's recording `Scene`).
@@ -243,6 +245,11 @@ does not set its font differs in text width there; that is the platform, not
 a bug.
 
 ## Working notes
+
+- `scroll_snap::a_slow_drag_settles_on_the_nearest_row` can fail when the
+  whole suite runs: fling velocity is measured with `Instant::now()` while
+  the test paces moves with real sleeps, so a busy machine bunches them
+  into a fling. It needs a clock the harness controls.
 
 - Local builds pick up `Projects/.cargo/config.toml`: it patches the Dioxus
   crates to the sibling `Projects/dioxus` fork and sets `jobs = 2`. Don't

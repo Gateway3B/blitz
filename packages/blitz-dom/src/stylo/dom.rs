@@ -347,7 +347,8 @@ impl selectors::Element for BlitzNode<'_> {
             None => None,
         };
 
-        pseudo.is_some_and(|psuedo| psuedo == *pe)
+        // A named view transition pseudo-element matches its own name and `*`.
+        pseudo.is_some_and(|pseudo| pseudo.matches(pe))
     }
 
     fn apply_selector_flags(&self, flags: ElementSelectorFlags) {

@@ -19,6 +19,8 @@ pub(crate) fn init_stylo_prefs() {
         style_config::set_pref!("layout.css.text-indent-keywords.enabled", true);
         style_config::set_pref!("layout.css.word-break.break-word.enabled", true);
         style_config::set_pref!("layout.css.svg-properties.enabled", true);
+        // `view-transition-name` and the `::view-transition*` pseudo-elements.
+        style_config::set_pref!("layout.css.view-transitions.enabled", true);
         // `display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: N`
         style_config::set_pref!("layout.css.display-webkit-box.enabled", true);
         style_config::set_pref!("layout.css.webkit-line-clamp.enabled", true);

@@ -63,12 +63,12 @@ blitz-test-harness = { path = "./packages/blitz-test-harness" }
 # Servo dependencies
 # g3: Stylo, Taffy and Parley come from our forks (see G3-PATCHES.md). Git dependencies
 # rather than [patch], so crates that depend on this fork need no patches.
-style = { version = "0.25.0", package = "stylo", git = "https://github.com/Gateway3B/stylo", rev = "af854340ebc88eba03c527ec8a42d4178be728e1" }
-style_traits = { version = "0.25.0", package = "stylo_traits", git = "https://github.com/Gateway3B/stylo", rev = "af854340ebc88eba03c527ec8a42d4178be728e1" }
-style_atoms = { version = "0.25.0", package = "stylo_atoms", git = "https://github.com/Gateway3B/stylo", rev = "af854340ebc88eba03c527ec8a42d4178be728e1" }
-style_config = { version = "0.25.0", package = "stylo_static_prefs", git = "https://github.com/Gateway3B/stylo", rev = "af854340ebc88eba03c527ec8a42d4178be728e1" }
-style_dom = { version = "0.25.0", package = "stylo_dom", git = "https://github.com/Gateway3B/stylo", rev = "af854340ebc88eba03c527ec8a42d4178be728e1" }
-selectors = { version = "0.43.0", package = "selectors", git = "https://github.com/Gateway3B/stylo", rev = "af854340ebc88eba03c527ec8a42d4178be728e1" }
+style = { version = "0.25.0", package = "stylo", git = "https://github.com/Gateway3B/stylo", rev = "551b088e76ab3d74ba4c45d2797fd857ba963432" }
+style_traits = { version = "0.25.0", package = "stylo_traits", git = "https://github.com/Gateway3B/stylo", rev = "551b088e76ab3d74ba4c45d2797fd857ba963432" }
+style_atoms = { version = "0.25.0", package = "stylo_atoms", git = "https://github.com/Gateway3B/stylo", rev = "551b088e76ab3d74ba4c45d2797fd857ba963432" }
+style_config = { version = "0.25.0", package = "stylo_static_prefs", git = "https://github.com/Gateway3B/stylo", rev = "551b088e76ab3d74ba4c45d2797fd857ba963432" }
+style_dom = { version = "0.25.0", package = "stylo_dom", git = "https://github.com/Gateway3B/stylo", rev = "551b088e76ab3d74ba4c45d2797fd857ba963432" }
+selectors = { version = "0.43.0", package = "selectors", git = "https://github.com/Gateway3B/stylo", rev = "551b088e76ab3d74ba4c45d2797fd857ba963432" }
 cssparser = { version = "0.38.0" }
 
 # HTML5ever dependencies

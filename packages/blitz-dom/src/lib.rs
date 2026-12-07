@@ -97,6 +97,8 @@ pub mod traversal;
 mod tree;
 
 mod url;
+
+mod view_transition;
 /// Visibility observation: the `visible` event of a node coming into or going out of view.
 mod visibility;
 
