@@ -318,7 +318,7 @@ pub fn position(input: stylo::Position) -> taffy::Position {
 /// <https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_positioned_layout/Containing_block#identifying_the_containing_block>
 pub fn establishes_fixed_containing_block(style: &stylo::ComputedValues) -> bool {
     use style::values::computed::{Perspective, Rotate, Scale, Translate};
-    use style::values::specified::box_::{Contain, ContainerType, WillChangeBits};
+    use style::values::specified::box_::{Contain, WillChangeBits};
 
     let box_style = style.get_box();
     if !box_style.transform.0.is_empty()
@@ -343,12 +343,9 @@ pub fn establishes_fixed_containing_block(style: &stylo::ComputedValues) -> bool
     {
         return true;
     }
-    if box_style
-        .container_type
-        .intersects(ContainerType::SIZE | ContainerType::INLINE_SIZE)
-    {
-        return true;
-    }
+    // A size container (`container-type: size` or `inline-size`) is not one: it applies size
+    // and style containment but not layout containment, as browsers resolved
+    // (https://github.com/w3c/csswg-drafts/issues/10544).
 
     let effects = style.get_effects();
     !effects.filter.0.is_empty() || !effects.backdrop_filter.0.is_empty()

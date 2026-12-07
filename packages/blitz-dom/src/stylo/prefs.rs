@@ -27,6 +27,9 @@ pub(crate) fn init_stylo_prefs() {
         // `display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: N`
         style_config::set_pref!("layout.css.display-webkit-box.enabled", true);
         style_config::set_pref!("layout.css.webkit-line-clamp.enabled", true);
+        // The unprefixed longhand that `-webkit-line-clamp` sets. Without it, `line-clamp`
+        // in a stylesheet is dropped and a `-webkit-box` lays out as a legacy flexbox.
+        style_config::set_pref!("layout.css.line-clamp.enabled", true);
         #[cfg(feature = "writing-mode")]
         {
             style_config::set_pref!("layout.css.writing-mode.enabled", true);
