@@ -50,9 +50,14 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   gallery, `g3-ui/native`).
 - ☑ Parity harness (see "Parity" below).
 - ☐ WPT checkout at `wpt/WPT_COMMIT` for engine work.
-- ☐ Carry the still-relevant patches from the October `blitz-exp` experiment
-  (hit testing in border-box coordinates, Shift+wheel, Android night mode,
-  rustls roots). Transforms in `getBoundingClientRect` is upstream #1798.
+- ☑ Carry the still-relevant patches from the October `blitz-exp` experiment.
+  Shift+wheel, Android night mode (and following a switch while running) and
+  ending the process when Android starts a second Activity are carried; so is
+  upstream #699, hit testing that skips nodes removed since the last resolve.
+  Already on `g3`: hit testing in border-box coordinates, rustls with bundled
+  roots on Android, redirected images, and the guard against a state-only
+  snapshot's missing attributes (the Stylo fork's `get_attr`). Transforms in
+  `getBoundingClientRect` is upstream #1798.
 - ☑ A `Cargo.lock` on `g3` that matches the Stylo, Taffy and Parley forks,
   made without the local path overrides.
 
