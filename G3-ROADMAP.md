@@ -129,10 +129,12 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
      page underneath during a transition; an element's own transform is
      drawn in its image rather than moved to its group; `mix-blend-mode:
      plus-lighter` between old and new images.
-  5. ◐ g3-route-transitions calls it under `native` (its branch
+  5. ☑ g3-route-transitions calls it under `native` (its branch
      `native-blitz`; g3-ui's `native` turns it on with `transitions`), through
-     dioxus-native-dom's new `DocumentHandle`. Not yet run on a device: the
-     native gallery needs a routed demo.
+     dioxus-native-dom's new `DocumentHandle`. The native gallery's
+     Transitions page runs it on the Android emulator (a recording shows the
+     Material back motion fade through, frame by frame); the transition runs
+     in a task of its own, since navigating drops the handler's task.
   Follow-up: capture the old and new states at the next style pass, as the
   spec does, instead of at the calls, so a caller need not resolve first.
   The stylesheet needs no view-transition classes, `@view-transition` or
@@ -218,9 +220,10 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   scripts are handled under `native` (see W3); app crates are next.
 
 ### W4 — g3-route-transitions on native
-- ☐ Page transitions without the View Transitions API under `native` (CSS
-  animations on the outgoing and incoming page), or on View Transitions if W2
-  lands them.
+- ◐ Page transitions under `native` run on the engine's View Transitions
+  (W2), with the web stylesheet. Next: compare each motion (both platforms,
+  push, sheet, segment) against Chrome frame by frame, and time frames on
+  the emulator.
 
 ### W5 — Swift Circuits on native
 - ☐ `native-blitz` branch; the app starts on Dioxus Native on Windows.
