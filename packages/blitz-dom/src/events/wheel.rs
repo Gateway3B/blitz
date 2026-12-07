@@ -3,6 +3,8 @@ use blitz_traits::{
     node_id::NodeId,
 };
 
+use keyboard_types::Modifiers;
+
 use crate::BaseDocument;
 
 /// The axes a wheel event's default scroll moves.
@@ -90,7 +92,15 @@ impl WheelGesture {
 const WHEEL_LINE_PX: f64 = 20.0;
 
 pub(crate) fn handle_wheel(doc: &mut BaseDocument, _: NodeId, event: BlitzWheelEvent) {
-    let (scroll_x, scroll_y) = event.delta.to_pixels(WHEEL_LINE_PX);
+    let (mut scroll_x, mut scroll_y) = event.delta.to_pixels(WHEEL_LINE_PX);
+    // Shift turns a mouse wheel's vertical scroll horizontal, as browsers do: a mouse wheel
+    // has no other way to scroll sideways. A trackpad scrolls both ways by itself.
+    if event.source == BlitzWheelSource::Wheel
+        && event.mods.contains(Modifiers::SHIFT)
+        && scroll_x == 0.0
+    {
+        (scroll_x, scroll_y) = (scroll_y, 0.0);
+    }
     let (scroll_x, scroll_y) = match doc.wheel_gesture.track(&event) {
         WheelAxes::Both => (scroll_x, scroll_y),
         WheelAxes::Horizontal => (scroll_x, 0.0),
