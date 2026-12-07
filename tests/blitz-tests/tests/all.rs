@@ -78,6 +78,7 @@ mod input_types;
 mod interaction_state_canonicalization;
 mod interaction_state_teardown;
 mod isolation_without_blending;
+mod keyboard_scroll;
 mod lang_attribute;
 mod line_break;
 mod line_clamp;

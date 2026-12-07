@@ -1,6 +1,7 @@
 mod driver;
 mod ime;
 mod keyboard;
+mod keyboard_scroll;
 mod pointer;
 mod queue;
 mod wheel;

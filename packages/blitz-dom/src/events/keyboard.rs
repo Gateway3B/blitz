@@ -36,6 +36,10 @@ pub(crate) fn handle_key_or_input_event(
             }
             return;
         }
+        // Keys the focused element does not take scroll (see `keyboard_scroll.rs`).
+        if doc.scroll_with_key(event) {
+            return;
+        }
         if event.key == Key::Named(NamedKey::Tab) {
             let backwards = event.modifiers.contains(Modifiers::SHIFT);
             if backwards {
