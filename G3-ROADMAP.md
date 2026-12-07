@@ -96,7 +96,11 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   baseline.
 - ☐ Default width of a text input (`size` attribute; 300px today, about 20
   characters in browsers) and of a textarea's rows with `line-height: normal`.
-- ☐ `overflow: auto` (scrollbars only when content overflows).
+  Chrome: `size` (20) × the font's OS/2 average character width, plus its
+  maximum minus its average; needs those metrics from the field's font.
+  g3's fields set their width, so this matters for unstyled pages only.
+- ☑ `overflow: auto` (scrollbars only when content overflows; overlay
+  scrollbars, so no gutter): test `overflow_auto_scrollbar`.
 - ◐ Scroll snap (`scroll-snap-type`/`-align`/`-stop`): a touch pan glides onto
   a snap position, starting at the fling's speed. Left: after wheel, keyboard
   and programmatic scrolls, `scroll-padding`/`scroll-margin`, the viewport.
