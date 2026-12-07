@@ -147,6 +147,7 @@ mod transform_2d_subset;
 mod transform_3d;
 mod transform_viewport_scale;
 mod ua_stylesheet_order;
+mod view_transition;
 mod visible_events;
 mod wheel_axis_lock;
 mod whitespace_modes;
