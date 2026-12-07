@@ -69,7 +69,7 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
 | Input types, placeholders, `<select>` (2), `:required`, `:read-only`, `:placeholder-shown` | #1458, #1676, #1325, #1321 | ☑ on `g3`; `forms` probe 30/30. Left: `<select multiple>`, optgroup labels |
 | Transforms in client rects | #1798 | ☑ on `g3` |
 | Margin, border and padding on non-atomic inlines | #1018 | ☐ Today only the background is drawn. The PR needs six DioxusLabs/parley commits (span edges in line breaking, ~1,500 lines); they conflict with the Parley fork's 0.14 line breaker (reshaping, char-based justification), so the port is a rewrite. Deferred: no gallery page differs from Chrome for it. |
-| IME composition | #1086, #1513, #844 | ☐ |
+| IME composition | #1086, #1513, #844 | ◐ Android: the fork's own keyboard bridge (composing, commit, delete around the caret, the field's keyboard kind). Swift Circuits on the emulator: tapping the email field opens Gboard's email layout and taps on its keys type into the field (2026-12-07). Desktop IME (winit's preedit) not checked. |
 | Android: safe-area insets, fling, soft keyboard, accessibility | #370, #1646, #1272, #1633, #1539 | ☐ |
 | Frame pacing to display refresh | #1311 | ☐ Low priority: g3's renderer (vello_gpu) presents with vsync, so an animation already runs at the display's rate (60 fps measured on the emulator, 59–60 on the Tab A); the PR is for the CPU renderers, which redraw as fast as they can. It conflicts with the fork's shell. |
 
