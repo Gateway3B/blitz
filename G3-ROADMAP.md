@@ -172,7 +172,29 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   `fill-box` is the content box), with pixel tests in `native_svg.rs`.
   Stylo's Servo build parses `fill-box`, `border-box` and `view-box` only.
 - ☑ `env(safe-area-inset-*)` values on mobile (Android: edge to edge).
-- ☐ `backdrop-filter` and full `filter` on the default (non-Skia) renderer.
+- ◐ `filter` on the default renderer. Vello draws only flood, blur, drop
+  shadow and offset filters (its `unimplemented!()` covers the rest, even on
+  its main branch), so `brightness()` (about 200 uses across the g3 apps, 12
+  in the route transitions' dimming), `grayscale()`, `invert()`, `saturate()`
+  and the others drew nothing. ☑ 2026-12-07: they are drawn by changing the
+  colors painted (`blitz-paint/src/color_filter.rs`): each is an affine map of
+  color that keeps alpha, which commutes with compositing, so it is exact up
+  to clamping. `opacity()` is the element's opacity. Tests `color_filters.rs`;
+  WPT filter-effects 230 → 235. Not done: images inside a color filter, color
+  filters in `backdrop-filter`, blur on the CPU renderer's backdrop.
+- ◐ **WPT regressions against upstream** (83 tests upstream passes and `g3`
+  failed, 2026-12-07). Rendered on both builds and compared: 64 are false
+  passes upstream (it drew the reference wrong too: inline margins ignored,
+  absolutely positioned boxes under `opacity` not drawn, 3D transforms and
+  placeholders ignored), so they now show real gaps: `text-autospace` (18),
+  `@scope`, `::slotted`, typed `attr()`, `invert()` on images, 3D rendering
+  contexts. 13 were real; fixed: size containers made themselves the
+  containing block of positioned descendants (2 tests), unprefixed
+  `line-clamp` was dropped, a fixed box hoisted into a fixed scroll box was
+  clipped by it. Left: `transform-style: preserve-3d` (g3 uses none), ruby
+  and an abspos static position next to negative inline margins, `clip-path`
+  on a split inline, scrolling to an anchor in an empty relative span, a
+  baseline next to an orthogonal flow, `<select multiple>`.
 
 - ☑ Popovers and the top layer, opened from Rust (`BaseDocument::show_popover`):
   every g3-ui overlay sits in a `popover="manual"` layer. Left: `::backdrop`,
