@@ -97,9 +97,10 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   which a narrower table shrinks; the cell itself lays out as `width: auto`
   (`NodeFlags::WIDTH_IN_TABLE_COLUMN`). Widths on later rows' cells and on
   `<col>` are still rigid.
-- ☐ An inline-block whose only content is an `overflow: hidden` block sits on
-  its bottom edge in browsers (CSS 2 §10.8.1); here it takes the inner text's
-  baseline.
+- ☑ An inline-block whose content ends in an `overflow: hidden` block sits on
+  that block's bottom edge (CSS 2 §10.8.1; measured in Chrome: not on the
+  text inside, not below the inline-block's padding), through a wrapper too;
+  a later line still gives the baseline. In the Taffy fork's block layout.
 - ☐ Default width of a text input (`size` attribute; 300px today, about 20
   characters in browsers) and of a textarea's rows with `line-height: normal`.
   Chrome: `size` (20) × the font's OS/2 average character width, plus its
