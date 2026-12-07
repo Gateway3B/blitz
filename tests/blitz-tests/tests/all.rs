@@ -135,6 +135,7 @@ mod style_property_invalidation;
 mod svg_attr_sizing;
 mod svg_background_size;
 mod table_part_client_rects;
+mod table_widths;
 mod text_geometry;
 mod text_input_kind;
 mod text_offset_map;
