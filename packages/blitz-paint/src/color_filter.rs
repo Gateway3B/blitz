@@ -6,11 +6,15 @@
 //! compositing and antialiasing mix colors with weights that add up to one, and an affine
 //! map commutes with such a mix, so filtering every color drawn inside an element gives
 //! what filtering the element's composited pixels gives (up to clamping between draws).
-//! Images are not filtered.
+//! Images are filtered pixel by pixel on the CPU, and the last few kept (by image and
+//! matrix, the matrix rounded so that an animated filter reuses them).
 
 use anyrender::{Glyph, NormalizedCoord, Paint, PaintRef, PaintScene, RenderContext, ResourceId};
 use kurbo::{Affine, Shape, Stroke, Vec2};
-use peniko::{BlendMode, Color, Fill, FontData, Gradient, ImageBrushRef, StyleRef};
+use peniko::{
+    BlendMode, Blob, Color, Fill, FontData, Gradient, ImageAlphaType, ImageBrush, ImageBrushRef,
+    ImageData, ImageFormat, StyleRef,
+};
 use std::any::Any;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -187,10 +191,84 @@ impl<'s, S: PaintScene> ColorFilterScene<'s, S> {
 }
 
 /// `brush` through `matrix`; a gradient is rebuilt into `gradient`.
+/// Filtered copies of images, most recently used last.
+type FilteredImages = Vec<((u64, [i32; 20]), ImageData)>;
+
+thread_local! {
+    static FILTERED_IMAGES: RefCell<FilteredImages> = const { RefCell::new(Vec::new()) };
+}
+
+/// How many filtered images are kept.
+const FILTERED_IMAGE_CACHE: usize = 24;
+
+/// `image` drawn through `matrix`.
+fn filtered_image(matrix: &ColorMatrix, image: &ImageData) -> ImageData {
+    // Rounded to 1/256, so frames of an animated filter come out the same image.
+    let mut rounded = [0i32; 20];
+    for (i, value) in matrix.iter().flatten().enumerate() {
+        rounded[i] = (value * 256.0).round() as i32;
+    }
+    let key = (image.data.id(), rounded);
+    if let Some(found) = FILTERED_IMAGES.with_borrow_mut(|cache| {
+        let index = cache.iter().position(|(k, _)| *k == key)?;
+        let entry = cache.remove(index);
+        let image = entry.1.clone();
+        cache.push(entry);
+        Some(image)
+    }) {
+        return found;
+    }
+
+    let mut m = [[0f32; 5]; 4];
+    for (i, value) in rounded.iter().enumerate() {
+        m[i / 5][i % 5] = *value as f32 / 256.0;
+    }
+    let (r, b) = match image.format {
+        ImageFormat::Rgba8 => (0, 2),
+        ImageFormat::Bgra8 => (2, 0),
+        // A format added later: drawn as it is.
+        _ => return image.clone(),
+    };
+    let premultiplied = image.alpha_type == ImageAlphaType::AlphaPremultiplied;
+    let mut pixels = image.data.data().to_vec();
+    for pixel in pixels.chunks_exact_mut(4) {
+        let alpha = pixel[3] as f32 / 255.0;
+        let unpremultiply = if premultiplied && alpha > 0.0 {
+            1.0 / alpha
+        } else {
+            1.0
+        };
+        let c = [
+            pixel[r] as f32 / 255.0 * unpremultiply,
+            pixel[1] as f32 / 255.0 * unpremultiply,
+            pixel[b] as f32 / 255.0 * unpremultiply,
+            alpha,
+        ];
+        let filtered = apply(&m, Color::new(c)).components;
+        let premultiply = if premultiplied { filtered[3] } else { 1.0 };
+        pixel[r] = (filtered[0] * premultiply * 255.0).round() as u8;
+        pixel[1] = (filtered[1] * premultiply * 255.0).round() as u8;
+        pixel[b] = (filtered[2] * premultiply * 255.0).round() as u8;
+        pixel[3] = (filtered[3] * 255.0).round() as u8;
+    }
+    let filtered = ImageData {
+        data: Blob::from(pixels),
+        ..image.clone()
+    };
+    FILTERED_IMAGES.with_borrow_mut(|cache| {
+        if cache.len() >= FILTERED_IMAGE_CACHE {
+            cache.remove(0);
+        }
+        cache.push((key, filtered.clone()));
+    });
+    filtered
+}
+
 fn filter_brush<'a>(
     matrix: &ColorMatrix,
     brush: PaintRef<'a>,
     gradient: &'a mut Option<Gradient>,
+    image: &'a mut Option<ImageData>,
 ) -> PaintRef<'a> {
     match brush {
         Paint::Solid(color) => Paint::Solid(apply(matrix, color)),
@@ -202,6 +280,10 @@ fn filter_brush<'a>(
             }
             Paint::Gradient(gradient.insert(filtered))
         }
+        Paint::Image(brush) => Paint::Image(ImageBrush {
+            image: image.insert(filtered_image(matrix, brush.image)),
+            sampler: brush.sampler,
+        }),
         other => other,
     }
 }
@@ -280,8 +362,8 @@ impl<S: PaintScene> PaintScene for ColorFilterScene<'_, S> {
                 anti_aliasing,
             ),
             Some(matrix) => {
-                let mut gradient = None;
-                let brush = filter_brush(&matrix, brush, &mut gradient);
+                let (mut gradient, mut image) = (None, None);
+                let brush = filter_brush(&matrix, brush, &mut gradient, &mut image);
                 self.inner.stroke(
                     style,
                     transform,
@@ -314,8 +396,8 @@ impl<S: PaintScene> PaintScene for ColorFilterScene<'_, S> {
                 anti_aliasing,
             ),
             Some(matrix) => {
-                let mut gradient = None;
-                let brush = filter_brush(&matrix, brush, &mut gradient);
+                let (mut gradient, mut image) = (None, None);
+                let brush = filter_brush(&matrix, brush, &mut gradient, &mut image);
                 self.inner.fill(
                     style,
                     transform,
@@ -383,7 +465,17 @@ impl<S: PaintScene> PaintScene for ColorFilterScene<'_, S> {
     }
 
     fn draw_image(&mut self, image: ImageBrushRef, transform: Affine) {
-        self.inner.draw_image(image, transform)
+        match self.filters.current() {
+            None => self.inner.draw_image(image, transform),
+            Some(matrix) => {
+                let filtered = filtered_image(&matrix, image.image);
+                let brush = ImageBrush {
+                    image: &filtered,
+                    sampler: image.sampler,
+                };
+                self.inner.draw_image(brush, transform)
+            }
+        }
     }
 }
 

@@ -70,3 +70,40 @@ fn opacity_filter_fades() {
     let p = pixel("background: #000; filter: opacity(0.5)");
     assert!(near(p, [128, 128, 128]), "{p:?}");
 }
+
+#[test]
+fn images_are_filtered_too() {
+    use blitz_dom::node::{ImageData, RasterImageData, Status};
+    let html = r#"<html><body style="margin:0; background:#fff">
+        <div id="box" style="width:50px; height:50px; background: url('https://example.com/red.png'); filter: invert(1)"></div>
+    </body></html>"#;
+    let mut doc = HtmlDocument::from_html(
+        html,
+        DocumentConfig {
+            viewport: Some(Viewport::new(60, 60, 1.0, ColorScheme::Light)),
+            html_parser_provider: Some(Arc::new(HtmlProvider) as _),
+            ..Default::default()
+        },
+    );
+    doc.resolve(0.0);
+    let id = doc.query_selector("#box").unwrap().unwrap();
+    {
+        let red: Vec<u8> = std::iter::repeat_n([255u8, 0, 0, 255], 50 * 50)
+            .flatten()
+            .collect();
+        let element = doc.get_node_mut(id).unwrap().element_data_mut().unwrap();
+        for layer in element.background_images.iter_mut().flatten() {
+            layer.status = Status::Ok;
+            layer.image = ImageData::Raster(RasterImageData::new(50, 50, Arc::new(red.clone())));
+        }
+    }
+    doc.resolve(0.0);
+    let buffer = render_to_buffer::<VelloCpuImageRenderer, _>(
+        |scene| paint_scene(scene, doc.as_mut(), 1.0, 60, 60, 0, 0),
+        60,
+        60,
+    );
+    let idx = (25 * 60 + 25) * 4;
+    let p = [buffer[idx], buffer[idx + 1], buffer[idx + 2]];
+    assert!(near(p, [0, 255, 255]), "inverted red is cyan: {p:?}");
+}
