@@ -12,6 +12,14 @@
 //! ```
 //!
 //! is `count/milliseconds` per kind (glyph runs, with the glyphs in brackets).
+//!
+//! To find what a frame costs the GPU, kinds of drawing can be left out while the app runs:
+//! list them, separated by spaces or lines, in `$BLITZ_PAINT_SKIP` or, on Android (where an
+//! app has no environment to set), in `/data/data/<package>/files/paint-skip` (write it
+//! with `adb shell run-as <package>` on a debuggable build). The file is read every frame.
+//! Kinds: `fill-rect`, `fill-rounded`, `fill-path`, `gradient` (any fill or stroke with a
+//! gradient), `image`, `stroke`, `glyphs`, `shadow`, `clip` (clip layers are not pushed),
+//! and `layer` (layers are pushed as a plain clip: no opacity, blend, filter or isolation).
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -27,6 +35,70 @@ use peniko::{BlendMode, Color, Fill, FontData, StyleRef};
 struct Tally {
     count: u32,
     time: Duration,
+}
+
+/// The kinds of drawing to leave out this frame.
+#[derive(Default)]
+struct Skips {
+    fill_rect: bool,
+    fill_rounded: bool,
+    fill_path: bool,
+    gradient: bool,
+    image: bool,
+    stroke: bool,
+    glyphs: bool,
+    shadow: bool,
+    clip: bool,
+    layer: bool,
+}
+
+impl Skips {
+    fn read() -> Self {
+        let list = std::env::var("BLITZ_PAINT_SKIP").ok().or_else(|| {
+            // An Android app's command line is its package name.
+            let package = std::fs::read_to_string("/proc/self/cmdline").ok()?;
+            let package = package.trim_end_matches('\0');
+            std::fs::read_to_string(format!("/data/data/{package}/files/paint-skip")).ok()
+        });
+        let mut skips = Self::default();
+        for kind in list.iter().flat_map(|list| list.split_whitespace()) {
+            match kind {
+                "fill-rect" => skips.fill_rect = true,
+                "fill-rounded" => skips.fill_rounded = true,
+                "fill-path" => skips.fill_path = true,
+                "gradient" => skips.gradient = true,
+                "image" => skips.image = true,
+                "stroke" => skips.stroke = true,
+                "glyphs" => skips.glyphs = true,
+                "shadow" => skips.shadow = true,
+                "clip" => skips.clip = true,
+                "layer" => skips.layer = true,
+                _ => {}
+            }
+        }
+        skips
+    }
+
+    fn brush(&self, brush: &PaintRef<'_>) -> bool {
+        match brush {
+            anyrender::Paint::Gradient(_) => self.gradient,
+            anyrender::Paint::Image(_) | anyrender::Paint::Resource(_) => self.image,
+            _ => false,
+        }
+    }
+
+    fn any(&self) -> bool {
+        self.fill_rect
+            || self.fill_rounded
+            || self.fill_path
+            || self.gradient
+            || self.image
+            || self.stroke
+            || self.glyphs
+            || self.shadow
+            || self.clip
+            || self.layer
+    }
 }
 
 #[derive(Default)]
@@ -49,6 +121,9 @@ pub(crate) struct TimedScene<'s, S: PaintScene> {
     inner: &'s mut S,
     tallies: Tallies,
     started: Instant,
+    skips: Skips,
+    /// For each layer pushed and not yet popped, whether it was left out.
+    skipped_layers: Vec<bool>,
 }
 
 impl<'s, S: PaintScene> TimedScene<'s, S> {
@@ -57,6 +132,8 @@ impl<'s, S: PaintScene> TimedScene<'s, S> {
             inner,
             tallies: Tallies::default(),
             started: Instant::now(),
+            skips: Skips::read(),
+            skipped_layers: Vec::new(),
         }
     }
 
@@ -67,6 +144,9 @@ impl<'s, S: PaintScene> TimedScene<'s, S> {
         let ms = |d: Duration| d.as_secs_f64() * 1000.0;
         let item =
             |name: &str, tally: Tally| format!("{name} {}/{:.1}", tally.count, ms(tally.time));
+        if self.skips.any() {
+            println!("paint: skipping some kinds of drawing (paint-skip)");
+        }
         println!(
             "paint {:.1}ms: {} {} {} {} glyphs {}({})/{:.1} {} {} {} {} {}",
             ms(total),
@@ -134,12 +214,24 @@ impl<S: PaintScene> PaintScene for TimedScene<'_, S> {
         backdrop_filter: Option<Arc<Filter>>,
     ) {
         let inner = &mut *self.inner;
+        if self.skips.layer {
+            self.skipped_layers.push(false);
+            timed(&mut self.tallies.layer, || {
+                inner.push_clip_layer(fill, transform, clip)
+            });
+            return;
+        }
+        self.skipped_layers.push(false);
         timed(&mut self.tallies.layer, || {
             inner.push_layer(fill, blend, alpha, transform, clip, filter, backdrop_filter)
         })
     }
 
     fn push_clip_layer(&mut self, fill: Fill, transform: Affine, clip: &impl Shape) {
+        self.skipped_layers.push(self.skips.clip);
+        if self.skips.clip {
+            return;
+        }
         let tally = if clip.as_rect().is_some() {
             &mut self.tallies.clip_rect
         } else {
@@ -156,6 +248,7 @@ impl<S: PaintScene> PaintScene for TimedScene<'_, S> {
         transform: Affine,
         clip: &impl Shape,
     ) {
+        self.skipped_layers.push(false);
         let inner = &mut *self.inner;
         timed(&mut self.tallies.layer, || {
             inner.push_mask_layer(fill, mode, transform, clip)
@@ -163,6 +256,9 @@ impl<S: PaintScene> PaintScene for TimedScene<'_, S> {
     }
 
     fn pop_layer(&mut self) {
+        if self.skipped_layers.pop() == Some(true) {
+            return;
+        }
         let inner = &mut *self.inner;
         timed(&mut self.tallies.pop, || inner.pop_layer())
     }
@@ -176,6 +272,10 @@ impl<S: PaintScene> PaintScene for TimedScene<'_, S> {
         shape: &impl Shape,
         anti_aliasing: anyrender::AntiAliasing,
     ) {
+        let brush = brush.into();
+        if self.skips.stroke || self.skips.brush(&brush) {
+            return;
+        }
         let inner = &mut *self.inner;
         timed(&mut self.tallies.stroke, || {
             inner.stroke(
@@ -198,13 +298,17 @@ impl<S: PaintScene> PaintScene for TimedScene<'_, S> {
         shape: &impl Shape,
         anti_aliasing: anyrender::AntiAliasing,
     ) {
-        let tally = if shape.as_rect().is_some() {
-            &mut self.tallies.fill_rect
+        let brush = brush.into();
+        let (tally, skip) = if shape.as_rect().is_some() {
+            (&mut self.tallies.fill_rect, self.skips.fill_rect)
         } else if is_rounded(shape) {
-            &mut self.tallies.fill_rounded
+            (&mut self.tallies.fill_rounded, self.skips.fill_rounded)
         } else {
-            &mut self.tallies.fill_path
+            (&mut self.tallies.fill_path, self.skips.fill_path)
         };
+        if skip || self.skips.brush(&brush) {
+            return;
+        }
         let inner = &mut *self.inner;
         timed(tally, || {
             inner.fill(
@@ -233,6 +337,9 @@ impl<S: PaintScene> PaintScene for TimedScene<'_, S> {
         glyphs: impl Iterator<Item = Glyph> + Clone,
         anti_aliasing: anyrender::AntiAliasing,
     ) {
+        if self.skips.glyphs {
+            return;
+        }
         self.tallies.glyph_count += glyphs.clone().count() as u32;
         let inner = &mut *self.inner;
         timed(&mut self.tallies.glyphs, || {
@@ -263,6 +370,9 @@ impl<S: PaintScene> PaintScene for TimedScene<'_, S> {
         color: Color,
         kind: BoxShadowKind,
     ) {
+        if self.skips.shadow {
+            return;
+        }
         let inner = &mut *self.inner;
         timed(&mut self.tallies.shadow, || {
             inner.draw_box_shadow(transform, box_shape, offset, spread, std_dev, color, kind)
