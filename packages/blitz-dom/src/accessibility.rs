@@ -1,17 +1,49 @@
 use crate::{
     BaseDocument, ElementData, Node as BlitzDomNode, NodeData, NodeId as BlitzDomNodeId, local_name,
 };
-use accesskit::{Node as AccessKitNode, NodeId, Role, TreeId, TreeInfo, TreeUpdate};
+use accesskit::{
+    Action, ActionRequest, Invalid, Live, Node as AccessKitNode, NodeId, Rect, Role, Toggled,
+    TreeId, TreeInfo, TreeUpdate,
+};
 use style::properties::longhands::visibility;
 use stylo_taffy::CopyStyleGetters;
 
 impl BaseDocument {
+    /// Carry out an action a screen reader asked for on a node: a click (a double tap in
+    /// TalkBack) through [`click`](Self::click), so the node's handlers and its default
+    /// action run as for a tap, or moving focus to it. Returns whether anything was done.
+    pub fn handle_accessibility_action(&mut self, request: &ActionRequest) -> bool {
+        if request.target_tree != TreeId::ROOT {
+            return false;
+        }
+        let target = BlitzDomNodeId::from_u64(request.target_node.0);
+        let Some(node) = self.get_node(target) else {
+            return false;
+        };
+        let hidden = std::iter::successors(Some(node), |node| {
+            node.parent.and_then(|parent| self.get_node(parent))
+        })
+        .any(|node| {
+            node.is_hidden_from_accessibility_tree()
+                || node.attr(local_name!("aria-hidden")) == Some("true")
+        });
+        if hidden {
+            return false;
+        }
+        match request.action {
+            Action::Click if node.supports_accessibility_click() => self.click(target),
+            Action::Focus if node.is_focussable() => self.set_focus_to(target),
+            _ => false,
+        }
+    }
+
     pub fn build_accessibility_tree(&self) -> TreeUpdate {
         let mut nodes = std::collections::HashMap::new();
         let mut window = AccessKitNode::new(Role::Window);
         let mut hidden_nodes = std::collections::HashSet::new();
         let mut labelled_by_nodes = Vec::new();
         let mut described_by_nodes = Vec::new();
+        let mut label_nodes = Vec::new();
 
         self.visit(|node_id, node| {
             if node.is_hidden_from_accessibility_tree()
@@ -33,6 +65,12 @@ impl BaseDocument {
             if node.attr(local_name!("aria-labelledby")).is_some() {
                 labelled_by_nodes.push(node_id);
             }
+            if node
+                .element_data()
+                .is_some_and(|element| element.name.local == local_name!("label"))
+            {
+                label_nodes.push(node_id);
+            }
             if node.attr(local_name!("aria-describedby")).is_some() {
                 described_by_nodes.push(node_id);
             }
@@ -40,6 +78,36 @@ impl BaseDocument {
         });
 
         let mut label = FlatText::default();
+        // A form control's name from its `<label>`: the one naming it by `for`, or the one
+        // around it. `aria-label` and `aria-labelledby` (below) take precedence.
+        for label_id in label_nodes {
+            let label_node = &self.nodes[label_id];
+            let target = match label_node.attr(local_name!("for")) {
+                Some(for_id) => self
+                    .nodes_to_id
+                    .get(for_id)
+                    .and_then(|ids| ids.first().copied()),
+                None => self.first_labelable_descendant(label_id),
+            };
+            let Some(target) = target else {
+                continue;
+            };
+            if !self.nodes[target].is_labelable()
+                || self.nodes[target].attr(local_name!("aria-label")).is_some()
+            {
+                continue;
+            }
+            let Some((_, builder)) = nodes.get_mut(&target) else {
+                continue;
+            };
+            label.clear();
+            label_node.write_flat_text_content(&mut label);
+            if !label.text.is_empty() {
+                builder.set_label(label.text.as_str());
+                builder.push_labelled_by(NodeId(label_id.as_u64()));
+            }
+        }
+
         for node_id in labelled_by_nodes {
             let Some(id_refs) = self.nodes[node_id].attr(local_name!("aria-labelledby")) else {
                 continue;
@@ -96,6 +164,24 @@ impl BaseDocument {
         }
     }
 
+    /// The first form control inside a `<label>`, the one it names when it has no `for`.
+    fn first_labelable_descendant(&self, label_id: BlitzDomNodeId) -> Option<BlitzDomNodeId> {
+        let mut stack: Vec<_> = self.nodes[label_id]
+            .children
+            .iter()
+            .rev()
+            .copied()
+            .collect();
+        while let Some(id) = stack.pop() {
+            let node = &self.nodes[id];
+            if node.is_labelable() {
+                return Some(id);
+            }
+            stack.extend(node.children.iter().rev().copied());
+        }
+        None
+    }
+
     fn referenced_dom_ids_to_node_ids<'a>(
         &'a self,
         nodes_reference: &'a str,
@@ -113,6 +199,9 @@ impl BaseDocument {
         let id = NodeId(node.id.as_u64());
 
         let mut builder = AccessKitNode::default();
+        if let Some(bounds) = self.accessibility_bounds(node) {
+            builder.set_bounds(bounds);
+        }
         if node.parent.is_none() {
             builder.set_role(Role::Window)
         } else if let Some(element_data) = node.element_data() {
@@ -128,6 +217,14 @@ impl BaseDocument {
 
             builder.set_role(role);
 
+            if node.supports_accessibility_click() {
+                builder.add_action(Action::Click);
+            }
+            if node.is_focussable() {
+                builder.add_action(Action::Focus);
+            }
+            set_states(&mut builder, node, element_data, role);
+
             // https://www.w3.org/TR/wai-aria-1.2/#tree_exclusion
             if element_data.attr(local_name!("aria-hidden")) == Some("true") {
                 builder.set_hidden();
@@ -142,7 +239,11 @@ impl BaseDocument {
                 builder.set_expanded(data.open);
             }
 
-            if element_data.attr(local_name!("aria-disabled")) == Some("true") {
+            if element_data.attr(local_name!("aria-disabled")) == Some("true")
+                || node
+                    .element_state()
+                    .contains(style_dom::ElementState::DISABLED)
+            {
                 builder.set_disabled();
             }
 
@@ -154,6 +255,12 @@ impl BaseDocument {
 
             if let Some(aria_label) = element_data.attr(local_name!("aria-label")) {
                 builder.set_label(aria_label);
+            } else if role == Role::Image
+                && let Some(alt) = element_data.attr(local_name!("alt"))
+            {
+                builder.set_label(alt);
+            } else if let Some(title) = element_data.attr(local_name!("title")) {
+                builder.set_label(title);
             }
             if let Some(aria_description) = element_data.attr(local_name!("aria-description")) {
                 builder.set_description(aria_description);
@@ -182,9 +289,82 @@ impl BaseDocument {
 
         (id, builder)
     }
+
+    /// The node's bounding box in physical pixels relative to the viewport origin,
+    /// which is the coordinate space AccessKit expects for `bounds`. Text nodes have
+    /// no layout box of their own, so they use their parent element's bounds.
+    fn accessibility_bounds(&self, node: &BlitzDomNode) -> Option<Rect> {
+        let node_id = if node.is_text_node() {
+            node.parent?
+        } else if node.is_element() || node.parent.is_none() {
+            node.id
+        } else {
+            return None;
+        };
+        let rect = self.get_client_bounding_rect(node_id)?;
+        let scale = self.viewport().scale_f64();
+        Some(Rect::new(
+            rect.x * scale,
+            rect.y * scale,
+            (rect.x + rect.width) * scale,
+            (rect.y + rect.height) * scale,
+        ))
+    }
 }
 
 impl BlitzDomNode {
+    /// Whether a screen reader can activate the node with a click: a control, a link with
+    /// an `href`, or an element whose role is one of those, unless it is disabled.
+    fn supports_accessibility_click(&self) -> bool {
+        let Some(element) = self.element_data() else {
+            return false;
+        };
+        if self
+            .element_state()
+            .contains(style_dom::ElementState::DISABLED)
+            || element.attr(local_name!("aria-disabled")) == Some("true")
+        {
+            return false;
+        }
+        if let Some(role) = element.attr(local_name!("role"))
+            && matches!(
+                role,
+                "button"
+                    | "link"
+                    | "checkbox"
+                    | "radio"
+                    | "switch"
+                    | "tab"
+                    | "menuitem"
+                    | "menuitemcheckbox"
+                    | "menuitemradio"
+                    | "option"
+                    | "treeitem"
+            )
+        {
+            return true;
+        }
+        match &*element.name.local {
+            "button" | "summary" | "select" | "option" => true,
+            "a" => element.attr(local_name!("href")).is_some(),
+            "input" => matches!(
+                element.input_type().unwrap_or("text"),
+                "button" | "submit" | "reset" | "checkbox" | "radio" | "image" | "color" | "file"
+            ),
+            _ => false,
+        }
+    }
+
+    /// A form control a `<label>` can name.
+    fn is_labelable(&self) -> bool {
+        self.element_data()
+            .is_some_and(|element| match &*element.name.local {
+                "button" | "meter" | "output" | "progress" | "select" | "textarea" => true,
+                "input" => element.input_type() != Some("hidden"),
+                _ => false,
+            })
+    }
+
     // https://www.w3.org/TR/wai-aria-1.2/#tree_exclusion
     fn is_hidden_from_accessibility_tree(&self) -> bool {
         self.try_stylo_element_data()
@@ -254,6 +434,107 @@ impl FlatText {
     }
 }
 
+/// What a screen reader announces about a control's state: checked or pressed, its value
+/// (a text field's text, a slider's number), whether it is required or invalid, and how a
+/// live region's changes are spoken.
+fn set_states(builder: &mut AccessKitNode, node: &BlitzDomNode, element: &ElementData, role: Role) {
+    let attr = |name| element.attr(name);
+    let state = node.element_state();
+
+    let toggled = |value: &str| match value {
+        "true" => Some(Toggled::True),
+        "false" => Some(Toggled::False),
+        "mixed" => Some(Toggled::Mixed),
+        _ => None,
+    };
+    if let Some(toggled) = attr(local_name!("aria-checked"))
+        .or(attr(local_name!("aria-pressed")))
+        .and_then(toggled)
+    {
+        builder.set_toggled(toggled);
+    } else if element.name.local == local_name!("input")
+        && matches!(role, Role::CheckBox | Role::RadioButton)
+    {
+        builder.set_toggled(if state.contains(style_dom::ElementState::INDETERMINATE) {
+            Toggled::Mixed
+        } else {
+            state.contains(style_dom::ElementState::CHECKED).into()
+        });
+    }
+
+    if let Some(input) = element.text_input_data() {
+        // The editor holds a password input's mask, not its value.
+        builder.set_value(input.editor.text().to_string());
+    }
+    if let Some(placeholder) = attr(local_name!("placeholder")) {
+        builder.set_placeholder(placeholder);
+    }
+
+    let number = |name| attr(name).and_then(|value: &str| value.trim().parse::<f64>().ok());
+    let (now, min, max) = if attr(local_name!("aria-valuenow")).is_some() {
+        (
+            number(local_name!("aria-valuenow")),
+            number(local_name!("aria-valuemin")),
+            number(local_name!("aria-valuemax")),
+        )
+    } else if matches!(role, Role::Slider | Role::ProgressIndicator | Role::Meter)
+        && attr(local_name!("role")).is_none()
+    {
+        let max = number(local_name!("max"));
+        let min = number(local_name!("min"));
+        let default_max = if role == Role::Slider { 100.0 } else { 1.0 };
+        (
+            number(local_name!("value")),
+            min.or(Some(0.0)),
+            max.or(Some(default_max)),
+        )
+    } else {
+        (None, None, None)
+    };
+    if let Some(now) = now {
+        builder.set_numeric_value(now);
+    }
+    if let Some(min) = min {
+        builder.set_min_numeric_value(min);
+    }
+    if let Some(max) = max {
+        builder.set_max_numeric_value(max);
+    }
+    if let Some(text) = attr(local_name!("aria-valuetext")) {
+        builder.set_value(text);
+    }
+
+    if attr(local_name!("aria-required")) == Some("true") || attr(local_name!("required")).is_some()
+    {
+        builder.set_required();
+    }
+    match attr(local_name!("aria-invalid")) {
+        Some("true") => builder.set_invalid(Invalid::True),
+        Some("grammar") => builder.set_invalid(Invalid::Grammar),
+        Some("spelling") => builder.set_invalid(Invalid::Spelling),
+        _ => {}
+    }
+    if attr(local_name!("aria-modal")) == Some("true") {
+        builder.set_modal();
+    }
+    let live = match attr(local_name!("aria-live")) {
+        Some("polite") => Some(Live::Polite),
+        Some("assertive") => Some(Live::Assertive),
+        Some("off") => Some(Live::Off),
+        _ => match role {
+            Role::Status | Role::Log => Some(Live::Polite),
+            Role::Alert => Some(Live::Assertive),
+            _ => None,
+        },
+    };
+    if let Some(live) = live {
+        builder.set_live(live);
+    }
+    if attr(local_name!("aria-busy")) == Some("true") {
+        builder.set_busy();
+    }
+}
+
 fn role_from_name(name: &str) -> Option<Role> {
     match name {
         "alert" => Some(Role::Alert),
@@ -271,6 +552,7 @@ fn role_from_name(name: &str) -> Option<Role> {
         "option" => Some(Role::ListBoxOption),
         "progressbar" => Some(Role::ProgressIndicator),
         "radio" => Some(Role::RadioButton),
+        "switch" => Some(Role::Switch),
         "scrollbar" => Some(Role::ScrollBar),
         "slider" => Some(Role::Slider),
         "spinbutton" => Some(Role::SpinButton),
