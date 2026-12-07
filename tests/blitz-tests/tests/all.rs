@@ -20,6 +20,7 @@ mod button_cursor;
 mod checked_attribute;
 mod click_method;
 mod clipboard;
+mod color_filters;
 mod comment_layout;
 mod container_queries;
 mod counting_scene;

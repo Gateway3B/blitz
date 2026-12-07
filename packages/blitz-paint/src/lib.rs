@@ -5,6 +5,7 @@
 
 mod blend;
 mod color;
+mod color_filter;
 mod debug_overlay;
 mod filters;
 mod gradient;
@@ -110,11 +111,18 @@ pub fn paint_scene_damaged(
     #[cfg(feature = "paint-times")]
     {
         let mut timed = timing::TimedScene::new(scene);
-        generator.paint_scene(&mut timed);
+        let mut filtered =
+            color_filter::ColorFilterScene::new(&mut timed, generator.color_filters.clone());
+        generator.paint_scene(&mut filtered);
+        drop(filtered);
         timed.report();
     }
     #[cfg(not(feature = "paint-times"))]
-    generator.paint_scene(scene);
+    {
+        let mut filtered =
+            color_filter::ColorFilterScene::new(scene, generator.color_filters.clone());
+        generator.paint_scene(&mut filtered);
+    }
 
     let painted = generator.into_painted();
     doc.record_paint(painted, damage.is_none());

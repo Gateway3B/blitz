@@ -16,6 +16,35 @@ pub(crate) fn convert_filters(filters: &[StyloFilter], bounds: Rect) -> Option<F
     ))
 }
 
+/// Like [`convert_filters`] for an element's `filter`, leaving out the color filters and
+/// `opacity()`, which are drawn without a filter layer (see `color_filter.rs` and
+/// [`opacity_of`]). `None` if nothing is left.
+pub(crate) fn convert_layer_filters(filters: &[StyloFilter], bounds: Rect) -> Option<Filter> {
+    let effects: Vec<FilterEffect> = filters
+        .iter()
+        .filter(|filter| {
+            crate::color_filter::matrix_of(filter).is_none()
+                && !matches!(filter, StyloFilter::Opacity(_))
+        })
+        .filter_map(convert_single_filter)
+        .collect();
+    if effects.is_empty() {
+        return None;
+    }
+    Some(Filter::linear_list(effects, bounds))
+}
+
+/// The product of the `opacity()` functions in a filter list.
+pub(crate) fn opacity_of(filters: &[StyloFilter]) -> f32 {
+    filters
+        .iter()
+        .map(|filter| match filter {
+            StyloFilter::Opacity(amount) => amount.0.clamp(0.0, 1.0),
+            _ => 1.0,
+        })
+        .product()
+}
+
 pub(crate) fn convert_single_filter(filter: &StyloFilter) -> Option<FilterEffect> {
     Some(match filter {
         StyloFilter::Blur(radius) => FilterEffect::blur(radius.px()),

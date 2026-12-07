@@ -16,7 +16,7 @@ use super::kurbo_css::CssBox;
 use crate::blend::convert_blend_mode;
 use crate::color::{Color, ToColorColor};
 use crate::debug_overlay::render_debug_overlay;
-use crate::filters::convert_filters;
+use crate::filters::{convert_filters, convert_layer_filters};
 use crate::kurbo_css::NonUniformRoundedRectRadii;
 use crate::layers::LayerManager;
 use crate::sizing::compute_object_fit;
@@ -153,6 +153,9 @@ pub struct BlitzDomPainter<'dom, 'a> {
     /// The captured element whose view transition image is being painted,
     /// if one is (see `view_transition.rs`).
     pub(crate) painting_image_of: std::cell::Cell<Option<NodeId>>,
+    /// The color filters in effect, shared with the scene painted into (see
+    /// `color_filter.rs`) and with the painters of sub-documents.
+    pub(crate) color_filters: crate::color_filter::ColorFilters,
 }
 
 impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
@@ -212,6 +215,7 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
             damage: None,
             painted: RefCell::new(Vec::new()),
             painting_image_of: std::cell::Cell::new(None),
+            color_filters: Default::default(),
         }
     }
 
@@ -570,7 +574,9 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
         }
 
         let effects = styles.get_effects();
-        let opacity = effects.opacity;
+        // `opacity()` in `filter` is the element's opacity again (Vello draws no opacity
+        // filter), and color filters change the colors painted (`color_filter.rs`).
+        let opacity = effects.opacity * crate::filters::opacity_of(&effects.filter.0);
         if opacity == 0.0 {
             return;
         }
@@ -737,6 +743,11 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
 
         let paints_own_box = !node.is_inline_with_only_block_children();
 
+        let color_matrix = crate::color_filter::matrix_of_list(&effects.filter.0);
+        if let Some(matrix) = color_matrix {
+            self.color_filters.push(matrix);
+        }
+
         cx.draw_outline(scene);
         if paints_own_box {
             cx.draw_outset_box_shadow(scene);
@@ -761,7 +772,7 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
                 let unscrolled_transform = cx.transform;
 
                 let border_box = cx.frame.border_box_path().bounding_box();
-                let filter = convert_filters(&effects.filter.0, border_box).map(Arc::new);
+                let filter = convert_layer_filters(&effects.filter.0, border_box).map(Arc::new);
                 let backdrop_filter =
                     convert_filters(&effects.backdrop_filter.0, border_box).map(Arc::new);
 
@@ -902,6 +913,9 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
             },
         );
 
+        if color_matrix.is_some() {
+            self.color_filters.pop();
+        }
         self.layer_manager
             .maybe_pop_layer(scene, blend_layer_pushed);
         self.layer_manager
@@ -1962,7 +1976,7 @@ impl ElementCx<'_, '_> {
             let initial_y = translation.y + content_box.origin().y;
             // let transform = self.transform.then_translate(Vec2 { x, y });
 
-            let painter = BlitzDomPainter::new(
+            let mut painter = BlitzDomPainter::new(
                 &sub_doc,
                 scale,
                 width,
@@ -1971,6 +1985,7 @@ impl ElementCx<'_, '_> {
                 initial_y,
                 self.context.resources,
             );
+            painter.color_filters = self.context.color_filters.clone();
             painter.paint_scene(scene);
         }
     }
