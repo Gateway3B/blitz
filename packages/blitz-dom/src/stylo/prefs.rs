@@ -30,6 +30,12 @@ pub(crate) fn init_stylo_prefs() {
         // The unprefixed longhand that `-webkit-line-clamp` sets. Without it, `line-clamp`
         // in a stylesheet is dropped and a `-webkit-box` lays out as a legacy flexbox.
         style_config::set_pref!("layout.css.line-clamp.enabled", true);
+        // `@property`: registered custom properties with an initial value. Tailwind v4
+        // gives every `--tw-*` variable its initial value this way, and without it the
+        // utilities combining them (shadows, rings, transforms) compute to nothing.
+        style_config::set_pref!("layout.css.properties-and-values.enabled", true);
+        // `@scope`
+        style_config::set_pref!("layout.css.at-scope.enabled", true);
         #[cfg(feature = "writing-mode")]
         {
             style_config::set_pref!("layout.css.writing-mode.enabled", true);
