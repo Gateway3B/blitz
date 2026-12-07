@@ -298,6 +298,20 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   fixed, with paint tests in `range_input.rs`.
 
 ### W6 — Devices
+- ◐ Swift Circuits on Dioxus Native runs on the Android emulator
+  (`G3_Native_TabA`, 2026-12-07): from `crates/game`, `RUSTUP_TOOLCHAIN=nightly
+  dx build --platform android --target x86_64-linux-android
+  --no-default-features --fullstack false --features native --renderer native`
+  with a dx built from the Dioxus fork (it now writes a NativeActivity for
+  the native renderer; delete `target/dx/<app>/<profile>/android` after a
+  web-view build, whose wry Kotlin files linger there). The lessons and
+  level 1 were played by touch (a tap flips a switch, one drag draws the
+  wire through every cell), the result card shows three stars, and progress
+  survives a restart (g3-native-plugins' storage, now that dioxus-native
+  hands manganis the Activity). The finished circuit's current animation:
+  60 fps, 0–1% of refreshes missed, p95 about 20 ms (`smoothness.mjs`, three
+  runs; emulator, so not a speed number). The store reports itself
+  unavailable there, as expected without Play billing.
 - ☐ Android build on the Galaxy Tab A (SM-T510, 32-bit, Mali-G71); measure
   against the WebView numbers in the spike doc (idle ~2.0 s CPU/10 s;
   animating ~20–27 s/10 s).
