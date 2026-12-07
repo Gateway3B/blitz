@@ -92,6 +92,7 @@ impl BaseDocument {
         {
             layout.sticky_offset = Point::ZERO;
             self.nodes.bump_geometry_generation();
+            self.damage_node(node_id);
         }
     }
 
@@ -162,6 +163,7 @@ impl BaseDocument {
             {
                 layout.sticky_offset = offset;
                 changed = true;
+                self.damage_node(node_id);
             }
         }
         if changed {

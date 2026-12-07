@@ -67,11 +67,14 @@ hot-reload = ["dep:dioxus-devtools"]
 devtools = ["blitz-shell/devtools"]
 embedded-devtools-frontend = ["devtools", "blitz-shell/embedded-devtools-frontend"]
 
+# Paint every frame whole, rather than only what changed since the last.
+full-redraw = []
 # Debug/Logging
 log-times = ["log-phase-times", "log-frame-times"]
 log-phase-times = ["blitz-dom/log-phase-times"]
 log-frame-times = [
   "blitz-paint?/paint-times",
+  "blitz-shell/log-damage",
   "anyrender_vello_cpu?/log_frame_times",
   "anyrender_vello?/log_frame_times",
   "anyrender_vello_gpu?/log_frame_times",

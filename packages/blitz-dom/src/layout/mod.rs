@@ -13,6 +13,7 @@ use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
 use style::Atom;
 use style::values::computed::CSSPixelLength;
+use style::values::computed::Overflow;
 use style::values::computed::length_percentage::CalcLengthPercentage;
 use stylo_taffy::CopyStyleGetters;
 use stylo_taffy::TaffyStyloStyle;
@@ -1080,7 +1081,27 @@ impl RoundTree for LayoutPassState<'_> {
     }
 
     fn set_final_layout(&mut self, node_id: NodeId, layout: &Layout) {
-        *self.node_from_id_mut(node_id).final_layout_mut() = *layout;
+        // A scroll container's scrollbars follow its overflow; any other box's own paint
+        // does not (what overflows it is damaged where it moved).
+        let scrolls = self
+            .node_from_id(node_id)
+            .primary_styles()
+            .is_some_and(|style| {
+                let scrolls = |overflow| matches!(overflow, Overflow::Scroll | Overflow::Auto);
+                scrolls(style.clone_overflow_x()) || scrolls(style.clone_overflow_y())
+            });
+        let final_layout = self.node_from_id_mut(node_id).final_layout_mut();
+        // A box that moved or changed size is painted again (see `paint_damage`).
+        let moved = final_layout.location != layout.location
+            || final_layout.size != layout.size
+            || final_layout.border != layout.border
+            || final_layout.padding != layout.padding
+            || (scrolls
+                && final_layout.scrollable_overflow_rect != layout.scrollable_overflow_rect);
+        *final_layout = *layout;
+        if moved {
+            self.damage_node(dom_node_id(node_id));
+        }
         self.clamp_node_scroll_offset(dom_node_id(node_id));
     }
 

@@ -88,6 +88,7 @@ mod oof_dynamic_cb;
 mod opacity_in_background;
 mod outset_box_shadow_shape;
 mod overscroll_behavior;
+mod paint_damage;
 mod paint_order;
 mod paint_tree_bench;
 mod paint_tree_incremental;

@@ -66,6 +66,26 @@ pub fn paint_scene(
     x_offset: u32,
     y_offset: u32,
 ) {
+    paint_scene_damaged(scene, doc, scale, width, height, x_offset, y_offset, None);
+}
+
+/// [`paint_scene`], painting only `damage` (device pixels from the viewport's top left, as
+/// [`BaseDocument::take_paint_damage`] gives it), or everything with `None`.
+///
+/// What is outside the damage is not drawn at all: the scene is meant to be drawn over the
+/// last frame, by a renderer that kept it, with only the damage cleared first. Either way
+/// the document learns where each box was painted, for the damage of the next frame.
+#[allow(clippy::too_many_arguments)]
+pub fn paint_scene_damaged(
+    scene: &mut impl PaintScene,
+    doc: &mut BaseDocument,
+    scale: f64,
+    width: u32,
+    height: u32,
+    x_offset: u32,
+    y_offset: u32,
+    damage: Option<kurbo::Rect>,
+) {
     // Run `.paint()` on every custom widget in the document (and all subdocuments) ahead of time.
     // This helps us avoid borrow-checker issues as we recurse down the tree (`.paint()` require `&mut self`).
     //
@@ -83,7 +103,8 @@ pub fn paint_scene(
         x_offset as f64,
         y_offset as f64,
         &resources,
-    );
+    )
+    .with_damage(damage);
     #[cfg(feature = "paint-times")]
     {
         let mut timed = timing::TimedScene::new(scene);
@@ -93,12 +114,8 @@ pub fn paint_scene(
     #[cfg(not(feature = "paint-times"))]
     generator.paint_scene(scene);
 
-    // println!(
-    //     "Rendered using {} clips (depth: {}) (wanted: {})",
-    //     CLIPS_USED.load(atomic::Ordering::SeqCst),
-    //     CLIP_DEPTH_USED.load(atomic::Ordering::SeqCst),
-    //     CLIPS_WANTED.load(atomic::Ordering::SeqCst)
-    // );
+    let painted = generator.into_painted();
+    doc.record_paint(painted, damage.is_none());
 }
 
 #[cfg(feature = "custom-widget")]

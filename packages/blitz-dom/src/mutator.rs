@@ -674,6 +674,7 @@ impl DocumentMutator<'_> {
         // interaction state referencing removed nodes can retarget to the
         // nearest surviving ancestor.
         self.process_removed_subtree(node_id);
+        self.doc.damage_painted_subtree(node_id);
 
         let node = &mut self.doc.nodes[node_id];
 
@@ -713,6 +714,7 @@ impl DocumentMutator<'_> {
             self.doc.invalidate_relative_selectors_for_removal(node_id);
         }
         self.process_removed_subtree(node_id);
+        self.doc.damage_painted_subtree(node_id);
 
         let node = self.doc.drop_node_ignoring_parent_with(node_id, on_drop);
         self.mutations_occurred |= node_is_in_document;
@@ -762,6 +764,7 @@ impl DocumentMutator<'_> {
 
         for child_id in children {
             self.process_removed_subtree(child_id);
+            self.doc.damage_painted_subtree(child_id);
             let _ = self.doc.drop_node_ignoring_parent(child_id);
             if parent_is_in_doc {
                 devtools!(
@@ -1002,6 +1005,8 @@ impl DocumentMutator<'_> {
             if child_was_in_doc {
                 self.doc.invalidate_relative_selectors_for_removal(child_id);
             }
+            // Where it was painted, before it moves.
+            self.doc.damage_painted_subtree(child_id);
             let child = &mut self.doc.nodes[child_id];
             self.mutations_occurred |= child_was_in_doc;
             let Some(old_parent_id) = child.parent.take() else {

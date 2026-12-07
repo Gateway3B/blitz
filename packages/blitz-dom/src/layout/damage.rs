@@ -81,6 +81,9 @@ impl BaseDocument {
         // own damage is non-empty whenever it was restyled or inserted, the
         // only ways for it to start or stop being sticky.
         if !own_damage.is_empty() {
+            // Restyled or inserted, so painted again (see `paint_damage`). Only its own
+            // damage: what it gets from its children below is theirs.
+            self.damage_node(node_id);
             let (is_sticky, blends) =
                 self.nodes[node_id]
                     .primary_styles()
@@ -93,6 +96,10 @@ impl BaseDocument {
                     });
             self.note_sticky(node_id, is_sticky);
             self.note_blending(node_id, blends);
+            let backdrop = self.nodes[node_id]
+                .primary_styles()
+                .is_some_and(|style| crate::paint_damage::has_backdrop_filter(&style));
+            self.note_backdrop(node_id, backdrop);
         }
 
         let mut damage_from_children = RestyleDamage::empty();

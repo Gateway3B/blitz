@@ -155,6 +155,15 @@ pub struct LayoutData {
     /// (see `sticky.rs`). Zero for every other box.
     pub sticky_offset: taffy::Point<f32>,
     pub scrollable_overflow: KurboRect,
+    /// What this box and what it contains paint, in device pixels from its border box's
+    /// corner: the border box grown by its own ink (shadows, outline, filters, an outside
+    /// list marker, glyphs reaching past their lines) and the ink of its descendants, kept
+    /// inside it on the axes it clips. Computed with `scrollable_overflow`.
+    pub ink_overflow: KurboRect,
+    /// Where this box and what it contains were last painted, in device pixels from the
+    /// viewport's top left, clipped to what was visible. `None` if it drew nothing visible
+    /// (see `paint_damage`).
+    pub paint_bounds: Option<KurboRect>,
     /// The writing mode this node's layout algorithm ran in (the root takes it from `<body>`),
     /// recorded by the layout pass for CSSOM geometry lookups.
     #[cfg(feature = "writing-mode")]
@@ -170,6 +179,8 @@ impl LayoutData {
             scroll_offset: crate::Point::ZERO,
             sticky_offset: taffy::Point::ZERO,
             scrollable_overflow: KurboRect::ZERO,
+            ink_overflow: KurboRect::ZERO,
+            paint_bounds: None,
             #[cfg(feature = "writing-mode")]
             writing_mode: stylo_taffy::WritingMode::empty(),
         }

@@ -389,6 +389,8 @@ pub struct BaseDocument {
     pub(crate) rounded_at_scale: Option<f32>,
     /// Whether and what kind of scroll animation is currently in progress
     pub(crate) scroll_animation: ScrollAnimationState,
+    /// What the next frame has to paint again (see `paint_damage`).
+    pub(crate) paint_damage: crate::paint_damage::PaintDamageState,
     /// Scrollers which have moved and are awaiting a `scrollend` event. Includes scrolls
     /// which have already ended but whose `scrollend` has not been queued yet.
     pub(crate) active_scroll_nodes: Vec<ScrollTarget>,
@@ -691,6 +693,7 @@ impl BaseDocument {
             last_animation_time: 0.0,
             rounded_at_scale: None,
             scroll_animation: ScrollAnimationState::None,
+            paint_damage: crate::paint_damage::PaintDamageState::new(),
             active_scroll_nodes: Vec::new(),
             pending_events: EventQueue::default(),
             resize_observers: HashMap::new(),
@@ -1078,6 +1081,7 @@ impl BaseDocument {
     /// first `<summary>` child is activated.
     pub fn toggle_details_open(&mut self, details_id: NodeId) {
         use crate::qual_name;
+        self.damage_node(details_id);
 
         let node = &self.nodes[details_id];
         if !node.data.is_element_with_tag_name(&local_name!("details")) {
@@ -1452,6 +1456,7 @@ impl BaseDocument {
             node
         }
 
+        self.damage_painted_subtree(node_id);
         let node = remove_pe_ignoring_parent(self, node_id);
 
         // Update child_idx values
@@ -1682,6 +1687,11 @@ impl BaseDocument {
             }
         };
 
+        // A stylesheet, font or sub-document can change anything; an image damages the boxes
+        // that show it.
+        if !matches!(resource, Resource::Image(..)) {
+            self.damage_all();
+        }
         match resource {
             Resource::Css(css) => {
                 let node_id = res.node_id.unwrap();
@@ -2172,6 +2182,7 @@ impl BaseDocument {
     pub fn clear_focus(&mut self) {
         self.close_select();
         if let Some(id) = self.focus_node_id {
+            self.damage_node(id);
             let shell_provider = self.shell_provider.clone();
             self.snapshot_node_and(id, ElementState::FOCUS | ElementState::FOCUSRING, |node| {
                 node.blur(shell_provider)
@@ -2203,6 +2214,11 @@ impl BaseDocument {
         if Some(focus_node_id) == self.focus_node_id {
             return false;
         }
+        // The caret and focus ring move.
+        if let Some(old) = self.focus_node_id {
+            self.damage_node(old);
+        }
+        self.damage_node(focus_node_id);
         self.close_select();
         // A node that is not in the document cannot be focused
         if !self.nodes[focus_node_id].flags.is_in_document() {
@@ -2389,6 +2405,16 @@ impl BaseDocument {
         if cfg!(feature = "scrollbars") {
             self.scrollbar_activity.insert(node_id, Instant::now());
         }
+    }
+
+    /// The scrollers whose overlay scrollbars are showing or fading out.
+    pub(crate) fn scrollbars_fading(&self) -> Vec<NodeId> {
+        use crate::node::scrollbar::{FADE_DELAY, FADE_DURATION};
+        self.scrollbar_activity
+            .iter()
+            .filter(|(_, last)| last.elapsed() < FADE_DELAY + FADE_DURATION + FADE_DURATION)
+            .map(|(&id, _)| id)
+            .collect()
     }
 
     /// Whether any overlay scrollbars are awaiting or animating their
@@ -2839,6 +2865,7 @@ impl BaseDocument {
             return;
         }
         self.pending_device_changes |= changes;
+        self.damage_all();
         self.shell_provider.request_redraw();
     }
 
@@ -3023,6 +3050,9 @@ impl BaseDocument {
     }
 
     pub fn set_viewport_scroll(&mut self, scroll: crate::Point<f64>) {
+        if scroll != self.viewport_scroll() {
+            self.damage_all();
+        }
         self.nodes.set_viewport_scroll(scroll);
         self.refresh_sticky_offsets();
     }
@@ -3063,10 +3093,36 @@ impl BaseDocument {
         (pos, *self.nodes[node_id].unrounded_layout())
     }
 
+    /// The transforms of `node_id` and its containing blocks, as one map in CSS pixels of
+    /// page coordinates (positions from `physical_unrounded_geometry`).
+    pub(crate) fn css_transform_to_page(&self, node_id: NodeId) -> kurbo::Affine {
+        let mut transform = kurbo::Affine::IDENTITY;
+        let scale = self.viewport.scale() as f64;
+        let mut current = Some(node_id);
+        while let Some(id) = current {
+            let node = &self.nodes[id];
+            if let Some(local) = node.transform().as_deref() {
+                let (origin, _) = self.physical_unrounded_geometry(id);
+                let origin = kurbo::Vec2::new(
+                    origin.x as f64 + node.scroll_offset().x,
+                    origin.y as f64 + node.scroll_offset().y,
+                );
+                let css_transform =
+                    kurbo::Affine::scale(1.0 / scale) * *local * kurbo::Affine::scale(scale);
+                transform = kurbo::Affine::translate(origin)
+                    * css_transform
+                    * kurbo::Affine::translate(-origin)
+                    * transform;
+            }
+            current = node.containing_block();
+        }
+        transform
+    }
+
     /// The page scroll to take off a node's position to get client coordinates. Zero for a
     /// box anchored to the viewport (see [`Node::is_viewport_anchored`]), which does not move
     /// with the page.
-    fn client_scroll_offset(&self, node: &Node) -> crate::Point<f64> {
+    pub(crate) fn client_scroll_offset(&self, node: &Node) -> crate::Point<f64> {
         match node.is_viewport_anchored() {
             true => crate::Point::ZERO,
             false => self.viewport_scroll(),
@@ -3112,26 +3168,7 @@ impl BaseDocument {
             size.width = (size.width - border.left - border.right).max(0.0);
             size.height = (size.height - border.top - border.bottom).max(0.0);
         }
-        let mut transform = kurbo::Affine::IDENTITY;
-        let scale = self.viewport.scale() as f64;
-        let mut current = Some(node_id);
-        while let Some(id) = current {
-            let node = &self.nodes[id];
-            if let Some(local) = node.transform().as_deref() {
-                let (origin, _) = self.physical_unrounded_geometry(id);
-                let origin = kurbo::Vec2::new(
-                    origin.x as f64 + node.scroll_offset().x,
-                    origin.y as f64 + node.scroll_offset().y,
-                );
-                let css_transform =
-                    kurbo::Affine::scale(1.0 / scale) * *local * kurbo::Affine::scale(scale);
-                transform = kurbo::Affine::translate(origin)
-                    * css_transform
-                    * kurbo::Affine::translate(-origin)
-                    * transform;
-            }
-            current = node.containing_block();
-        }
+        let transform = self.css_transform_to_page(node_id);
         let rect = transform.transform_rect_bbox(kurbo::Rect::from_origin_size(
             (pos.x as f64, pos.y as f64),
             (size.width as f64, size.height as f64),
@@ -3345,6 +3382,7 @@ impl BaseDocument {
         node_id: NodeId,
         cb: impl FnOnce(PlainEditorDriver<TextBrush>),
     ) {
+        self.damage_node(node_id);
         let Some(node) = self.nodes.get_mut(node_id) else {
             return;
         };
@@ -3363,6 +3401,7 @@ impl BaseDocument {
     /// Recompute the scroll offset of the text input at `node_id` (if any) so that its caret
     /// remains visible within the input's content box.
     pub(crate) fn clamp_text_input_scroll(&mut self, node_id: NodeId) {
+        self.damage_node(node_id);
         let Some(node) = self.nodes.get_mut(node_id) else {
             return;
         };

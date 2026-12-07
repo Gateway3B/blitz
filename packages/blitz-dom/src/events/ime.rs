@@ -4,6 +4,8 @@ use crate::BaseDocument;
 
 pub(crate) fn handle_ime_event(doc: &mut BaseDocument, event: BlitzImeEvent) {
     if let Some(node_id) = doc.focus_node_id {
+        // Composing text, its underline and the caret are painted again.
+        doc.damage_node(node_id);
         let node = &mut doc.nodes[node_id];
         let text_input_data = node
             .data
