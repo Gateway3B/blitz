@@ -205,9 +205,13 @@ impl WindowRenderer for DioxusNativeWindowRenderer {
         self.inner.borrow_mut().render(draw_fn)
     }
 
-    fn render_damaged<F: FnOnce(&mut Self::ScenePainter<'_>, Option<kurbo::Rect>)>(
+    fn draws_backdrop_filters(&self) -> bool {
+        self.inner.borrow().draws_backdrop_filters()
+    }
+
+    fn render_damaged<F: FnOnce(&mut Self::ScenePainter<'_>, Option<&[kurbo::Rect]>)>(
         &mut self,
-        damage: Option<kurbo::Rect>,
+        damage: Option<&[kurbo::Rect]>,
         draw_fn: F,
     ) {
         self.inner.borrow_mut().render_damaged(damage, draw_fn)

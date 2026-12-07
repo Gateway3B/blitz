@@ -145,9 +145,9 @@ pub struct BlitzDomPainter<'dom, 'a> {
     // Pre-computed `Scene`s for each CustomWidget
     resources: &'a PaintResources,
 
-    /// Only this part of the window, in screen coordinates, is painted (see
+    /// Only these parts of the window, in screen coordinates, are painted (see
     /// [`paint_scene_damaged`](crate::paint_scene_damaged)). `None` paints everything.
-    pub(crate) damage: Option<Rect>,
+    pub(crate) damage: Option<Vec<Rect>>,
     /// Where each box visited was painted, for the document's paint damage.
     pub(crate) painted: RefCell<Vec<(NodeId, Option<Rect>)>>,
     /// The captured element whose view transition image is being painted,
@@ -216,9 +216,25 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
     }
 
     /// Paint only `damage` (screen coordinates), or everything with `None`.
-    pub(crate) fn with_damage(mut self, damage: Option<Rect>) -> Self {
-        self.damage = damage;
+    pub(crate) fn with_damage(mut self, damage: Option<&[Rect]>) -> Self {
+        self.damage = damage.map(<[Rect]>::to_vec);
         self
+    }
+
+    /// Whether a frame that paints only its damage can leave out what is painted within
+    /// `rect` (in device pixels from the viewport's corner, `None` for nothing at all).
+    pub(crate) fn outside_damage(&self, rect: Option<Rect>) -> bool {
+        let Some(damage) = &self.damage else {
+            return false;
+        };
+        rect.is_none_or(|rect| {
+            damage.iter().all(|damage| {
+                rect.x1 <= damage.x0
+                    || rect.x0 >= damage.x1
+                    || rect.y1 <= damage.y0
+                    || rect.y0 >= damage.y1
+            })
+        })
     }
 
     /// Where each box visited was painted.
@@ -248,8 +264,12 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
         let root_id = root_element.id;
         // Only the damage is painted: everything else is left as the last frame drew it.
         let initial = Vec2::new(self.initial_x, self.initial_y);
-        if let Some(damage) = self.damage {
-            scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &(damage + initial));
+        if let Some(damage) = &self.damage {
+            let mut clip = kurbo::BezPath::new();
+            for rect in damage {
+                clip.extend((*rect + initial).path_elements(0.1));
+            }
+            scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip);
         }
         let bg_width = (self.width as f32).max(root_element.final_layout().size.width);
         let bg_height = (self.height as f32).max(root_element.final_layout().size.height);
@@ -629,12 +649,7 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
         // only some damage leaves a box away from it as the last frame drew it.
         let visible = screen_bbox.intersect(clip_rect);
         self.painted.borrow_mut().push((node_id, Some(visible)));
-        if let Some(damage) = self.damage
-            && (visible.x1 <= damage.x0
-                || visible.x0 >= damage.x1
-                || visible.y1 <= damage.y0
-                || visible.y0 >= damage.y1)
-        {
+        if self.outside_damage(Some(visible)) {
             return;
         }
 

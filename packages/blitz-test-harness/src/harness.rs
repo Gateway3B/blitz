@@ -18,6 +18,8 @@ pub struct HarnessOptions {
     pub base_url: Option<String>,
     /// Net provider used to fetch sub-resources (stylesheets, images, fonts, etc)
     pub net_provider: Option<Arc<dyn NetProvider>>,
+    /// Render inline `<svg>` natively (`DocumentConfig::native_svg`)
+    pub native_svg: Option<bool>,
 }
 
 impl Default for HarnessOptions {
@@ -29,6 +31,7 @@ impl Default for HarnessOptions {
             color_scheme: ColorScheme::Light,
             base_url: None,
             net_provider: None,
+            native_svg: None,
         }
     }
 }
@@ -44,6 +47,7 @@ impl HarnessOptions {
             )),
             base_url: self.base_url,
             net_provider: self.net_provider,
+            native_svg: self.native_svg,
             html_parser_provider: Some(Arc::new(HtmlProvider) as _),
             ..Default::default()
         }

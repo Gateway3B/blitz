@@ -335,3 +335,29 @@ mod tests {
         assert!((len - 100.0).abs() < 1e-6);
     }
 }
+
+/// The bounding box of the dashes `stroke` draws along `path` (before the stroke's width),
+/// or `None` when no dash is drawn.
+pub(crate) fn dash_bounds(path: &BezPath, stroke: &Stroke) -> Option<Rect> {
+    let mut bounds: Option<Rect> = None;
+    let mut segment = BezPath::new();
+    let flush = |segment: &mut BezPath, bounds: &mut Option<Rect>| {
+        if segment.elements().len() > 1 {
+            let rect = kurbo::Shape::bounding_box(&*segment);
+            *bounds = Some(bounds.map_or(rect, |b| b.union(rect)));
+        }
+        segment.truncate(0);
+    };
+    for element in kurbo::dash(
+        path.elements().iter().copied(),
+        stroke.dash_offset,
+        &stroke.dash_pattern,
+    ) {
+        if matches!(element, kurbo::PathEl::MoveTo(_)) {
+            flush(&mut segment, &mut bounds);
+        }
+        segment.push(element);
+    }
+    flush(&mut segment, &mut bounds);
+    bounds
+}

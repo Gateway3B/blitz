@@ -19,7 +19,7 @@ struct Frames {
     pixels: Vec<u8>,
 }
 
-fn render(doc: &mut BaseDocument, scale: f64, damage: Option<Rect>) -> Vec<u8> {
+fn render(doc: &mut BaseDocument, scale: f64, damage: Option<&[Rect]>) -> Vec<u8> {
     let (width, height) = doc.viewport().window_size;
     render_to_buffer::<VelloCpuImageRenderer, _>(
         |scene| paint_scene_damaged(scene, doc, scale, width, height, 0, 0, damage),
@@ -34,16 +34,37 @@ impl Frames {
     }
 
     fn with_scale(body: &str, scale: f32) -> Self {
-        let mut harness = Harness::from_html_with(
-            &format!(
-                r#"<html><body style="margin:0; background:white; font: 16px sans-serif">{body}</body></html>"#
-            ),
+        Self::with_options(
+            body,
             HarnessOptions {
                 width: SIZE,
                 height: SIZE,
                 scale,
                 ..Default::default()
             },
+        )
+    }
+
+    /// With inline `<svg>` rendered natively.
+    fn native_svg(body: &str) -> Self {
+        Self::with_options(
+            body,
+            HarnessOptions {
+                width: SIZE,
+                height: SIZE,
+                native_svg: Some(true),
+                ..Default::default()
+            },
+        )
+    }
+
+    fn with_options(body: &str, options: HarnessOptions) -> Self {
+        let scale = options.scale;
+        let mut harness = Harness::from_html_with(
+            &format!(
+                r#"<html><body style="margin:0; background:white; font: 16px sans-serif">{body}</body></html>"#
+            ),
+            options,
         );
         harness.pump();
         let pixels = {
@@ -81,17 +102,19 @@ impl Frames {
         let scale = self.scale;
         let mut doc = self.harness.base_mut();
         let damage = doc.take_paint_damage();
-        let partial = match damage {
-            PaintDamage::None => self.pixels.clone(),
-            PaintDamage::Full => render(&mut doc, scale, None),
-            PaintDamage::Rect(rect) => {
-                let painted = render(&mut doc, scale, Some(rect));
+        let partial = match damage.rects() {
+            None => render(&mut doc, scale, None),
+            Some(rects) => {
+                // The renderer clears each rectangle and draws the scene over the kept frame.
+                let painted = render(&mut doc, scale, Some(rects));
                 let (width, _) = doc.viewport().window_size;
                 let mut pixels = self.pixels.clone();
-                for y in rect.y0 as usize..rect.y1 as usize {
-                    for x in rect.x0 as usize..rect.x1 as usize {
-                        let i = (y * width as usize + x) * 4;
-                        pixels[i..i + 4].copy_from_slice(&painted[i..i + 4]);
+                for rect in rects {
+                    for y in rect.y0 as usize..rect.y1 as usize {
+                        for x in rect.x0 as usize..rect.x1 as usize {
+                            let i = (y * width as usize + x) * 4;
+                            pixels[i..i + 4].copy_from_slice(&painted[i..i + 4]);
+                        }
                     }
                 }
                 pixels
@@ -122,11 +145,19 @@ impl Frames {
     }
 }
 
-/// The damage's rectangle, failing on a full repaint or none.
+/// The rectangle around the damage, failing on a full repaint or none.
 fn rect(damage: PaintDamage) -> Rect {
-    match damage {
-        PaintDamage::Rect(rect) => rect,
-        other => panic!("expected a damaged rectangle, got {other:?}"),
+    match damage.bounds() {
+        Some(rect) => rect,
+        None => panic!("expected damaged rectangles, got {damage:?}"),
+    }
+}
+
+/// The damage's rectangles, failing on a full repaint or none.
+fn rects(damage: PaintDamage) -> Vec<Rect> {
+    match damage.rects() {
+        Some(rects) if !rects.is_empty() => rects.to_vec(),
+        _ => panic!("expected damaged rectangles, got {damage:?}"),
     }
 }
 
@@ -483,7 +514,7 @@ fn a_shadow_that_grows_then_moves_with_its_parent() {
 }
 
 /// How many glyph runs a frame paints with `damage`.
-fn glyph_runs(doc: &mut BaseDocument, damage: Option<Rect>) -> usize {
+fn glyph_runs(doc: &mut BaseDocument, damage: Option<&[Rect]>) -> usize {
     let (width, height) = doc.viewport().window_size;
     let mut scene = anyrender::recording::Scene::new();
     paint_scene_damaged(&mut scene, doc, 1.0, width, height, 0, 0, damage);
@@ -506,7 +537,7 @@ fn boxes_away_from_the_damage_are_not_painted() {
     frames.harness.pump();
     let mut doc = frames.harness.base_mut();
     let damage = rect(doc.take_paint_damage());
-    let painted = glyph_runs(&mut doc, Some(damage));
+    let painted = glyph_runs(&mut doc, Some(&[damage]));
     assert!(
         painted <= 4,
         "{painted} of {all} glyph runs painted for {damage:?}"
@@ -538,4 +569,86 @@ fn a_backdrop_filter_is_painted_again_only_when_its_backdrop_changes() {
         "{damage:?}"
     );
     assert!(damage.y1 < 140.0, "the far box stays out: {damage:?}");
+}
+
+#[test]
+fn a_dash_moving_along_an_svg_path_paints_only_where_it_was_and_is() {
+    // A short dash on a long path around a 200px `<svg>`, as an animated
+    // `stroke-dashoffset` moves it: the damage is the dash, not the `<svg>`.
+    let mut frames = Frames::native_svg(
+        r#"<svg width="200" height="200" style="display:block">
+             <rect x="80" y="80" width="40" height="40" fill="blue"/>
+             <path id="p" d="M0 20 H200 V180 H0" fill="none" stroke="red" stroke-width="4"
+                   stroke-dasharray="20 980"/>
+           </svg>"#,
+    );
+    frames.style("#p", "stroke-dashoffset", "-10px");
+    let damage = rect(frames.frame());
+    assert!(
+        damage.width() <= 44.0 && damage.height() <= 24.0,
+        "{damage:?}"
+    );
+
+    // Round the corner and down the side: where it was and where it is, each on its own.
+    frames.style("#p", "stroke-dashoffset", "-300px");
+    let damage = rects(frames.frame());
+    assert_eq!(damage.len(), 2, "{damage:?}");
+    let area: f64 = damage.iter().map(|rect| rect.area()).sum();
+    assert!(area <= 2.0 * 44.0 * 44.0, "{damage:?}");
+
+    // Off the end of the path: only where it was.
+    frames.style("#p", "stroke-dashoffset", "-700px");
+    frames.frame();
+}
+
+#[test]
+fn changes_spread_over_the_window_paint_around_each() {
+    // Twelve small boxes in the corners and along the edges.
+    let spots: String = [
+        (2, 2), (90, 2), (180, 2), (2, 90), (180, 90), (2, 180),
+        (90, 180), (180, 180), (45, 45), (135, 45), (45, 135), (135, 135),
+    ]
+    .iter()
+    .enumerate()
+    .map(|(i, (x, y))| {
+        format!(
+            r#"<div id="s{i}" style="position:absolute; left:{x}px; top:{y}px; width:10px; height:10px; background:red"></div>"#
+        )
+    })
+    .collect();
+    let mut frames = Frames::new(&spots);
+
+    // Two far apart: two rectangles, not the window between them.
+    frames.style("#s0", "background-color", "green");
+    frames.style("#s7", "background-color", "green");
+    let damage = rects(frames.frame());
+    assert_eq!(damage.len(), 2, "{damage:?}");
+    assert!(
+        damage.iter().all(|rect| rect.area() <= 20.0 * 20.0),
+        "{damage:?}"
+    );
+
+    // All twelve: joined down to at most eight, still far less than the window.
+    for i in 0..12 {
+        frames.style(&format!("#s{i}"), "background-color", "blue");
+    }
+    let damage = rects(frames.frame());
+    assert!(damage.len() <= PaintDamage::MAX_RECTS, "{damage:?}");
+    let area: f64 = damage.iter().map(|rect| rect.area()).sum();
+    assert!(area < 0.5 * 200.0 * 200.0, "{area} {damage:?}");
+}
+
+#[test]
+fn a_renderer_without_backdrop_filters_repaints_only_what_changed_behind_one() {
+    let mut frames = Frames::new(
+        r#"<div id="panel" style="position:absolute; left:20px; top:10px; width:100px; height:60px; backdrop-filter: blur(4px); background: rgba(255,255,255,0.3)"></div>
+           <div id="behind" style="position:absolute; left:60px; top:40px; width:20px; height:20px; background:red"></div>"#,
+    );
+    frames.harness.base_mut().set_backdrop_filters_drawn(false);
+    frames.style("#behind", "background-color", "green");
+    let damage = rect(frames.frame());
+    assert!(
+        damage.width() <= 30.0 && damage.height() <= 30.0,
+        "{damage:?}"
+    );
 }

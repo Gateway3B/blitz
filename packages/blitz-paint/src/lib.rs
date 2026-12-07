@@ -70,8 +70,9 @@ pub fn paint_scene(
     paint_scene_damaged(scene, doc, scale, width, height, x_offset, y_offset, None);
 }
 
-/// [`paint_scene`], painting only `damage` (device pixels from the viewport's top left, as
-/// [`BaseDocument::take_paint_damage`] gives it), or everything with `None`.
+/// [`paint_scene`], painting only `damage` (rectangles in device pixels from the viewport's
+/// top left, which may overlap, as [`blitz_dom::PaintDamage::rects`] gives them), or
+/// everything with `None`.
 ///
 /// What is outside the damage is not drawn at all: the scene is meant to be drawn over the
 /// last frame, by a renderer that kept it, with only the damage cleared first. Either way
@@ -85,7 +86,7 @@ pub fn paint_scene_damaged(
     height: u32,
     x_offset: u32,
     y_offset: u32,
-    damage: Option<kurbo::Rect>,
+    damage: Option<&[kurbo::Rect]>,
 ) {
     // Run `.paint()` on every custom widget in the document (and all subdocuments) ahead of time.
     // This helps us avoid borrow-checker issues as we recurse down the tree (`.paint()` require `&mut self`).

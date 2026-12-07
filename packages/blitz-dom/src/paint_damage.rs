@@ -10,10 +10,14 @@
 //! - A box whose style changed (any restyle damage, which includes animations and
 //!   transitions), whose layout moved or resized, or that scrolled, is *dirty*. So is a text
 //!   field being typed in, and the boxes of a subtree taken out of the document.
-//! - The damage is the union, over dirty boxes, of where each was painted and where it is
-//!   now. Both are its ink overflow (`LayoutData::ink_overflow`): its border box grown by
-//!   what it paints outside it (shadows, outlines, filters, an outside list marker) and by
-//!   what its descendants paint.
+//! - Each dirty box damages where it was painted and where it is now. Both are its ink
+//!   overflow (`LayoutData::ink_overflow`): its border box grown by what it paints outside
+//!   it (shadows, outlines, filters, an outside list marker) and by what its descendants
+//!   paint. A shape inside a natively rendered `<svg>` has no box: it damages where it was
+//!   painted and where it paints now (a dashed stroke only its dashes).
+//! - The damage is a few rectangles, not their union: changes spread over the window (pulses
+//!   moving along a background's traces) repaint only around each. Rectangles that overlap,
+//!   or whose union wastes little, are joined, and at most [`MAX_RECTS`] are kept.
 //!
 //! - An element with a `backdrop-filter` shows what is painted behind it, so damage that
 //!   reaches its box (or the pixels its filter samples around it) damages the whole box
@@ -39,15 +43,92 @@ const SLACK: f64 = 2.0;
 /// More damaged boxes than this in one frame paint everything.
 const MAX_DAMAGED_NODES: usize = 4096;
 
+/// The most rectangles a frame's damage is kept as: each is cleared and clipped to on its
+/// own, so a few cost nothing, but joining what is close is cheaper than many small ones.
+const MAX_RECTS: usize = 8;
+
+/// Two rectangles are joined when their union is no more than this much larger, in device
+/// pixels, than the two together.
+const JOIN_WASTE: f64 = 64.0 * 64.0;
+
 /// What a frame has to paint again.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum PaintDamage {
     /// Nothing changed since the last frame.
     None,
     /// This rectangle, in device pixels from the viewport's top left.
     Rect(Rect),
+    /// These rectangles (two to [`Self::MAX_RECTS`], which may overlap), in device pixels from the
+    /// viewport's top left.
+    Rects(Vec<Rect>),
     /// Everything.
     Full,
+}
+
+impl PaintDamage {
+    /// The most rectangles [`PaintDamage::Rects`] holds.
+    pub const MAX_RECTS: usize = MAX_RECTS;
+
+    /// The rectangles to paint, or `None` for everything (and none for nothing).
+    pub fn rects(&self) -> Option<&[Rect]> {
+        match self {
+            Self::None => Some(&[]),
+            Self::Rect(rect) => Some(std::slice::from_ref(rect)),
+            Self::Rects(rects) => Some(rects),
+            Self::Full => None,
+        }
+    }
+
+    /// The rectangle around everything to paint, or `None` for everything or nothing.
+    pub fn bounds(&self) -> Option<Rect> {
+        self.rects()?.iter().copied().reduce(|a, b| a.union(b))
+    }
+}
+
+/// Join rectangles that overlap or nearly do, then the pairs whose union adds least until
+/// at most [`MAX_RECTS`] are left.
+fn join_rects(mut rects: Vec<Rect>) -> Vec<Rect> {
+    // Many small changes (a list re-rendered) are cheaper as one rectangle than as a long
+    // search for the best few.
+    if rects.len() > 64 {
+        return rects
+            .into_iter()
+            .reduce(|a, b| a.union(b))
+            .into_iter()
+            .collect();
+    }
+    let waste = |a: Rect, b: Rect| a.union(b).area() - a.area() - b.area();
+    loop {
+        let mut joined = false;
+        'search: for i in 0..rects.len() {
+            for j in i + 1..rects.len() {
+                if waste(rects[i], rects[j]) <= JOIN_WASTE || rects[i].overlaps(rects[j]) {
+                    rects[i] = rects[i].union(rects[j]);
+                    rects.swap_remove(j);
+                    joined = true;
+                    break 'search;
+                }
+            }
+        }
+        if !joined {
+            break;
+        }
+    }
+    while rects.len() > MAX_RECTS {
+        let mut best = (0, 1, f64::INFINITY);
+        for i in 0..rects.len() {
+            for j in i + 1..rects.len() {
+                let cost = waste(rects[i], rects[j]);
+                if cost < best.2 {
+                    best = (i, j, cost);
+                }
+            }
+        }
+        let (i, j, _) = best;
+        rects[i] = rects[i].union(rects[j]);
+        rects.swap_remove(j);
+    }
+    rects
 }
 
 /// The damage collected since the last frame was painted.
@@ -58,6 +139,12 @@ pub(crate) struct PaintDamageState {
     rect: Option<Rect>,
     /// Elements with a `backdrop-filter`.
     backdrop_nodes: Vec<NodeId>,
+    /// Whether the renderer draws backdrop filters (one that does not needs nothing more
+    /// painted behind them).
+    backdrops_drawn: bool,
+    /// Where elements without a box of their own (inside a natively rendered `<svg>`) were
+    /// last painted, as `blitz-paint` records it.
+    svg_painted: std::collections::HashMap<NodeId, Rect>,
     /// The text selection last painted.
     selection: crate::selection::TextSelection,
 }
@@ -69,6 +156,8 @@ impl PaintDamageState {
             nodes: Vec::new(),
             rect: None,
             backdrop_nodes: Vec::new(),
+            backdrops_drawn: true,
+            svg_painted: Default::default(),
             selection: Default::default(),
         }
     }
@@ -191,6 +280,12 @@ pub(crate) fn has_backdrop_filter(style: &ComputedValues) -> bool {
 }
 
 impl BaseDocument {
+    /// Tell the document whether the renderer draws `backdrop-filter`s (`anyrender`'s
+    /// `WindowRenderer::draws_backdrop_filters`). Until told, it assumes it does.
+    pub fn set_backdrop_filters_drawn(&mut self, drawn: bool) {
+        self.paint_damage.backdrops_drawn = drawn;
+    }
+
     /// Paint the whole window next frame.
     pub fn damage_all(&mut self) {
         self.paint_damage.full = true;
@@ -316,13 +411,25 @@ impl BaseDocument {
             return PaintDamage::Full;
         }
 
-        let mut rect = rect;
+        let mut rects: Vec<Rect> = rect.into_iter().collect();
         let mut nodes = nodes;
         // Scrollbars fading out are drawn on their scroller.
         nodes.extend(self.scrollbars_fading());
         nodes.sort_unstable();
         nodes.dedup();
         for id in nodes {
+            // A shape inside an `<svg>` damages where it was painted and where it will be:
+            // not the whole `<svg>`, which can be the size of the window.
+            #[cfg(feature = "svg-native")]
+            if let Some(&painted) = self.paint_damage.svg_painted.get(&id)
+                && let Some(now) = self.svg_shape_paint_extent(id)
+            {
+                // Where it was and where it is, each on its own: a dash moving round a
+                // corner damages two small places, not the box around both.
+                rects.push(painted);
+                rects.extend(now);
+                continue;
+            }
             // A box without its own layout (an inline element, a text node) is painted by
             // the nearest ancestor that has one.
             let mut current = Some(id);
@@ -340,12 +447,12 @@ impl BaseDocument {
             };
             let node = &self.nodes[target];
             let painted = node.try_layout_data().and_then(|data| data.paint_bounds);
-            rect = union(rect, union(painted, self.paint_extent(target)));
+            rects.extend(union(painted, self.paint_extent(target)));
         }
 
-        let Some(mut rect) = rect else {
+        if rects.is_empty() {
             return PaintDamage::None;
-        };
+        }
 
         // A backdrop filter samples what is painted behind it: damage that reaches it
         // repaints it whole, with the margin its filter reads, and that can reach another.
@@ -367,13 +474,13 @@ impl BaseDocument {
                 Some((bounds.inflate(reach, reach), bounds))
             })
             .collect();
-        let mut repainted = vec![false; backdrops.len()];
+        let mut repainted = vec![!self.paint_damage.backdrops_drawn; backdrops.len()];
         loop {
             let mut grew = false;
             for (index, (sampled, _)) in backdrops.iter().enumerate() {
-                if !repainted[index] && rect.overlaps(*sampled) {
+                if !repainted[index] && rects.iter().any(|rect| rect.overlaps(*sampled)) {
                     repainted[index] = true;
-                    rect = rect.union(*sampled);
+                    rects.push(*sampled);
                     grew = true;
                 }
             }
@@ -384,12 +491,21 @@ impl BaseDocument {
 
         let (width, height) = self.viewport.window_size;
         let viewport = Rect::new(0.0, 0.0, width as f64, height as f64);
-        let rect = rect.inflate(SLACK, SLACK).intersect(viewport);
-        if rect.width() <= 0.0 || rect.height() <= 0.0 {
-            return PaintDamage::None;
-        }
+        let rects: Vec<Rect> = rects
+            .into_iter()
+            .map(|rect| rect.inflate(SLACK, SLACK).intersect(viewport))
+            .filter(|rect| rect.width() > 0.0 && rect.height() > 0.0)
+            .collect();
         // Whole pixels, so that the edge of the damage is not drawn antialiased.
-        PaintDamage::Rect(rect.expand())
+        let mut rects: Vec<Rect> = join_rects(rects)
+            .into_iter()
+            .map(|rect| rect.expand())
+            .collect();
+        match rects.len() {
+            0 => PaintDamage::None,
+            1 => PaintDamage::Rect(rects.pop().unwrap()),
+            _ => PaintDamage::Rects(rects),
+        }
     }
 
     /// Record where the boxes painted in a frame were painted (`None` for a box that was
@@ -399,13 +515,20 @@ impl BaseDocument {
         bounds: impl IntoIterator<Item = (NodeId, Option<Rect>)>,
         full: bool,
     ) {
+        if full {
+            self.paint_damage.svg_painted.clear();
+        }
         for (id, rect) in bounds {
-            if let Some(data) = self
-                .nodes
-                .get_mut(id)
-                .and_then(|node| node.try_layout_data_mut())
-            {
+            let Some(node) = self.nodes.get_mut(id) else {
+                continue;
+            };
+            if let Some(data) = node.try_layout_data_mut() {
                 data.paint_bounds = rect;
+            } else {
+                match rect {
+                    Some(rect) => self.paint_damage.svg_painted.insert(id, rect),
+                    None => self.paint_damage.svg_painted.remove(&id),
+                };
             }
         }
         let state = &mut self.paint_damage;
