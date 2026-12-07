@@ -57,6 +57,25 @@ impl<D: Document> Harness<D> {
     pub fn layout_rect_of(&self, node_id: NodeId) -> Rect {
         let doc = self.base();
         let node = doc.get_node(node_id).expect("node does not exist");
+        // The content of an `<svg>` has no layout box: its bounding box, from
+        // the client rect, moved back to page coordinates.
+        let in_svg = |id: Option<NodeId>| {
+            id.and_then(|id| doc.get_node(id))
+                .and_then(|node| node.element_data())
+                .is_some_and(|element| element.name.ns == blitz_dom::ns!(svg))
+        };
+        if in_svg(Some(node_id))
+            && in_svg(node.parent)
+            && let Some(rect) = doc.get_client_bounding_rect(node_id)
+        {
+            let scroll = doc.viewport_scroll();
+            return Rect {
+                x: (rect.x + scroll.x) as f32,
+                y: (rect.y + scroll.y) as f32,
+                width: rect.width as f32,
+                height: rect.height as f32,
+            };
+        }
         let pos = node.absolute_position(0.0, 0.0);
         let layout = node.final_layout();
         Rect {

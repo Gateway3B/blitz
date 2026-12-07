@@ -86,7 +86,9 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   round them to CSS pixels. At 2x a 12px Times line was 13.5px in Blitz and
   15px in Chrome. Fixed in the Parley fork: gallery pages matching Chrome at
   2x went from 37 to 74 of 100 (mean difference 1.6% to 0.4%).
-- ☑ Client rects for table rows. ☐ Client rects for native SVG shapes.
+- ☑ Client rects for table rows, and for the content of a native `<svg>`
+  (its bounding box through the transforms above it), which the test
+  harness now uses to click a shape by selector.
 - ☐ Table widths, two cases measured against Chrome: a `width: 100%` table
   whose columns need more keeps its container's width (its cells overflow
   it) where a browser grows the table to its columns; and a cell `width` is
