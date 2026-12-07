@@ -223,3 +223,30 @@ fn a_fling_into_the_end_stops_animating() {
         "a fling that can move nothing keeps the document animating"
     );
 }
+
+#[test]
+fn a_wheel_scroll_settles_on_the_nearest_row_once_the_wheel_stops() {
+    let mut harness = wheel("scroll-snap-align:center", "y mandatory");
+    let scroller = harness.node("#wheel");
+    // Two notches of a mouse wheel: 50px, which leaves the wheel between rows.
+    harness.wheel_at(100.0, 90.0, 0.0, -25.0);
+    advance(&mut harness, Duration::from_millis(30));
+    harness.wheel_at(100.0, 90.0, 0.0, -25.0);
+    harness.tick(0.0);
+    assert_eq!(offset(&harness, scroller), 50.0);
+    // Still turning: no snap yet.
+    advance(&mut harness, Duration::from_millis(50));
+    harness.tick(0.0);
+    assert_eq!(offset(&harness, scroller), 50.0);
+    settle(&mut harness);
+    assert_eq!(offset(&harness, scroller), 36.0);
+}
+
+#[test]
+fn without_scroll_snap_type_a_wheel_scroll_rests_where_it_stops() {
+    let mut harness = wheel("scroll-snap-align:center", "none");
+    let scroller = harness.node("#wheel");
+    harness.wheel_at(100.0, 90.0, 0.0, -50.0);
+    settle(&mut harness);
+    assert_eq!(offset(&harness, scroller), 50.0);
+}

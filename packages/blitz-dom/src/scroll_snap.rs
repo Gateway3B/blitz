@@ -7,9 +7,12 @@
 //! and slowing to a stop. A slow release glides to the nearest position. `scroll-snap-stop:
 //! always` keeps a fling from passing an area. `proximity` snaps only near a position.
 //!
-//! Not yet: snapping after wheel or keyboard scrolls, after programmatic scrolls and
-//! layout changes, `scroll-padding` and `scroll-margin`, and the viewport as a snap
-//! container (snapping on the root element).
+//! A wheel scrolls in steps with no gesture end, so a snap container it moved snaps to
+//! the nearest position once the wheel has been still for [`WHEEL_SETTLE_MS`].
+//!
+//! Not yet: snapping after keyboard scrolls, after programmatic scrolls and layout
+//! changes, `scroll-padding` and `scroll-margin`, and the viewport as a snap container
+//! (snapping on the root element).
 
 use style::values::computed::Overflow;
 use style::values::specified::box_::{
@@ -33,6 +36,9 @@ const FLING_DISTANCE_MS: f64 = 0.95 / 0.003;
 const GLIDE_MS: f64 = 250.0;
 const SHORTEST_GLIDE_MS: f64 = 120.0;
 const LONGEST_GLIDE_MS: f64 = 1200.0;
+
+/// How long the wheel must be still before the container it scrolled snaps.
+pub(crate) const WHEEL_SETTLE_MS: f64 = 150.0;
 
 /// How near (as a share of the scrollport) a `proximity` snap container must come to a
 /// snap position to snap to it.
@@ -97,6 +103,36 @@ impl BaseDocument {
         self.track_scroll(ScrollTarget::Node(scroller));
         self.shell_provider.request_redraw();
         true
+    }
+
+    /// The wheel scrolled what is under `target`: if that is a snap container, it snaps
+    /// once the wheel has been still for [`WHEEL_SETTLE_MS`].
+    pub(crate) fn note_wheel_scroll(&mut self, target: NodeId) {
+        let Some(scroller) = self.panned_scroller(target) else {
+            return;
+        };
+        let snaps = self.nodes[scroller].primary_styles().is_some_and(|style| {
+            style.get_box().scroll_snap_type.strictness() != ScrollSnapStrictness::None
+        });
+        if snaps {
+            self.pending_wheel_snap = Some((scroller, self.clock_ms()));
+        }
+    }
+
+    /// Snaps the container the wheel scrolled once the wheel has been still long enough,
+    /// and keeps frames coming until then. Called before each frame's scroll animation.
+    pub(crate) fn settle_wheel_snap(&mut self) {
+        let Some((scroller, at)) = self.pending_wheel_snap else {
+            return;
+        };
+        if self.clock_ms() - at < WHEEL_SETTLE_MS {
+            self.shell_provider.request_redraw();
+            return;
+        }
+        self.pending_wheel_snap = None;
+        if self.nodes.get(scroller).is_some() {
+            self.snap_after_pan(scroller, None);
+        }
     }
 
     /// Where the snap container `scroller`, scrolled to `current` and heading for

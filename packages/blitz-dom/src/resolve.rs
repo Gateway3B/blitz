@@ -75,6 +75,7 @@ impl BaseDocument {
             return;
         }
 
+        self.settle_wheel_snap();
         self.resolve_scroll_animation();
 
         // Drop scrollbar-activity entries whose fade-out has finished (also

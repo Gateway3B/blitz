@@ -414,6 +414,9 @@ pub struct BaseDocument {
     pub(crate) next_visibility_observer_order: u64,
     /// The trackpad scroll gesture under way, locked to its main axis
     pub(crate) wheel_gesture: WheelGesture,
+    /// A snap container scrolled by the wheel, and when the last wheel event came: it
+    /// snaps once the wheel has been still for a moment (see `scroll_snap.rs`).
+    pub(crate) pending_wheel_snap: Option<(NodeId, f64)>,
 
     /// Text selection state (for non-input text)
     pub(crate) text_selection: TextSelection,
@@ -712,6 +715,7 @@ impl BaseDocument {
             visibility_observers: HashMap::new(),
             next_visibility_observer_order: 0,
             wheel_gesture: WheelGesture::default(),
+            pending_wheel_snap: None,
             text_selection: TextSelection::default(),
             scratch: DocumentScratch::default(),
         };
