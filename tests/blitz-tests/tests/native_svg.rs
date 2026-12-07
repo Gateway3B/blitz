@@ -2147,3 +2147,25 @@ fn transform_box_fill_box_on_a_css_box_is_its_content_box() {
     assert_eq!(pixel(&buffer, 65, 65), LIME);
     assert_eq!(pixel(&buffer, 75, 75), BLUE);
 }
+
+/// `paint-order: stroke` paints the stroke under the fill: the inner half of
+/// a 20px stroke around a square at (20, 20) shows at (25, 25) only in the
+/// normal order. The game draws its label halos this way.
+#[test]
+fn paint_order_stroke_paints_the_stroke_under_the_fill() {
+    let square = |order: &str| {
+        format!(
+            r#"<svg width="100" height="100"><rect x="20" y="20" width="60" height="60" fill="lime" stroke="red" stroke-width="20" style="paint-order: {order}"/></svg>"#
+        )
+    };
+    let mut normal = load(&square("normal"), true);
+    let buffer = render(&mut normal);
+    assert_eq!(pixel(&buffer, 25, 25), RED);
+    assert_eq!(pixel(&buffer, 50, 50), LIME);
+    for order in ["stroke", "stroke fill", "markers stroke"] {
+        let mut halo = load(&square(order), true);
+        let buffer = render(&mut halo);
+        assert_eq!(pixel(&buffer, 25, 25), LIME, "{order}");
+        assert_eq!(pixel(&buffer, 15, 15), RED, "{order}");
+    }
+}

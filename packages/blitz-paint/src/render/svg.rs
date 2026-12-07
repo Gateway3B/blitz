@@ -588,13 +588,16 @@ impl ElementCx<'_, '_> {
                 );
             }
             let svg = style.get_inherited_svg();
-            if let Some(paint) = self.svg_paint(&target, &svg.fill, &svg.fill_opacity) {
-                draw_svg_glyphs(scene, run, transform, &paint, None);
-            }
-            if let Some(stroke) = &run.stroke
-                && let Some(paint) = self.svg_paint(&target, &svg.stroke, &svg.stroke_opacity)
-            {
-                draw_svg_glyphs(scene, run, transform, &paint, Some(stroke));
+            for stroking in paint_passes(&style) {
+                if !stroking {
+                    if let Some(paint) = self.svg_paint(&target, &svg.fill, &svg.fill_opacity) {
+                        draw_svg_glyphs(scene, run, transform, &paint, None);
+                    }
+                } else if let Some(stroke) = &run.stroke
+                    && let Some(paint) = self.svg_paint(&target, &svg.stroke, &svg.stroke_opacity)
+                {
+                    draw_svg_glyphs(scene, run, transform, &paint, Some(stroke));
+                }
             }
             if alpha < 1.0 {
                 scene.pop_layer();
@@ -826,42 +829,62 @@ impl ElementCx<'_, '_> {
         stroke: Option<&Stroke>,
     ) {
         let svg = target.style.get_inherited_svg();
-        if let Some(paint) = self.svg_paint(target, &svg.fill, &svg.fill_opacity) {
-            let rule = match svg.fill_rule {
-                FillRule::Nonzero => Fill::NonZero,
-                FillRule::Evenodd => Fill::EvenOdd,
-            };
-            match &paint {
-                ShapePaint::Solid(color) => {
-                    scene.fill(rule, transform, *color, None, path, AntiAliasing::Enabled)
+        for stroking in paint_passes(target.style) {
+            if !stroking {
+                let Some(paint) = self.svg_paint(target, &svg.fill, &svg.fill_opacity) else {
+                    continue;
+                };
+                let rule = match svg.fill_rule {
+                    FillRule::Nonzero => Fill::NonZero,
+                    FillRule::Evenodd => Fill::EvenOdd,
+                };
+                match &paint {
+                    ShapePaint::Solid(color) => {
+                        scene.fill(rule, transform, *color, None, path, AntiAliasing::Enabled)
+                    }
+                    ShapePaint::Gradient(gradient, brush_transform) => scene.fill(
+                        rule,
+                        transform,
+                        gradient,
+                        Some(*brush_transform),
+                        path,
+                        AntiAliasing::Enabled,
+                    ),
                 }
-                ShapePaint::Gradient(gradient, brush_transform) => scene.fill(
-                    rule,
-                    transform,
-                    gradient,
-                    Some(*brush_transform),
-                    path,
-                    AntiAliasing::Enabled,
-                ),
+            } else if let Some(stroke) = stroke
+                && let Some(paint) = self.svg_paint(target, &svg.stroke, &svg.stroke_opacity)
+            {
+                match &paint {
+                    ShapePaint::Solid(color) => {
+                        scene.stroke(stroke, transform, *color, None, path, AntiAliasing::Enabled)
+                    }
+                    ShapePaint::Gradient(gradient, brush_transform) => scene.stroke(
+                        stroke,
+                        transform,
+                        gradient,
+                        Some(*brush_transform),
+                        path,
+                        AntiAliasing::Enabled,
+                    ),
+                }
             }
         }
-        if let Some(stroke) = stroke
-            && let Some(paint) = self.svg_paint(target, &svg.stroke, &svg.stroke_opacity)
-        {
-            match &paint {
-                ShapePaint::Solid(color) => {
-                    scene.stroke(stroke, transform, *color, None, path, AntiAliasing::Enabled)
-                }
-                ShapePaint::Gradient(gradient, brush_transform) => scene.stroke(
-                    stroke,
-                    transform,
-                    gradient,
-                    Some(*brush_transform),
-                    path,
-                    AntiAliasing::Enabled,
-                ),
-            }
-        }
+    }
+}
+
+/// The fill and stroke passes in the order `paint-order` gives (`false` the
+/// fill, `true` the stroke): the stroke first for `stroke`, `stroke fill`,
+/// `markers stroke`... Markers are not drawn, so their place does not matter.
+fn paint_passes(style: &ComputedValues) -> [bool; 2] {
+    use style::values::specified::svg::PaintOrder;
+    let order = &style.get_inherited_svg().paint_order;
+    let first = (0..3)
+        .map(|position| order.order_at(position))
+        .find(|part| matches!(part, PaintOrder::Fill | PaintOrder::Stroke));
+    if first == Some(PaintOrder::Stroke) {
+        [true, false]
+    } else {
+        [false, true]
     }
 }
 
