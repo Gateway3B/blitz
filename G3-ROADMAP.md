@@ -106,7 +106,24 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
 - ☐ Input types `email`/`url`/`tel`/`number`/`search` as text inputs with the
   right soft keyboard.
 - ☐ `<audio>`/`<video>`: at least audio playback through a native backend.
-- ☐ View Transitions, or an equivalent the engine can do (see W4).
+- ◐ View Transitions (same-document, level 1), so g3-route-transitions' CSS
+  and logic run unchanged on native (W4). There is no script, so the entry
+  point is a Rust `start_view_transition` with the update as a callback.
+  Phases:
+  1. ☐ Stylo (fork): Servo pseudo-elements `::view-transition`,
+     `-group(name|*)`, `-image-pair(..)`, `-old(..)`, `-new(..)`, carrying
+     the name as Gecko's do; `view-transition-name` on.
+  2. ☐ Capture: every element with a `view-transition-name` (and the root)
+     gives its border box, its transform to the page, and a recorded paint
+     of its old state (AnyRender's recording `Scene`).
+  3. ☐ The pseudo-element tree after the update, styled by Stylo, with the
+     UA rules and the group's generated keyframes (old box to new box).
+  4. ☐ Paint: old images replay their scenes; new images paint the live
+     element, which paints nowhere else while the transition runs; end
+     when the pseudo-elements' animations finish.
+  5. ☐ g3-route-transitions calls it under `native`.
+  The stylesheet needs no view-transition classes, `@view-transition` or
+  `:active-view-transition`.
 - ☐ `paint-order`, `transform-box` (Swift Circuits labels and part animations).
 - ☑ `env(safe-area-inset-*)` values on mobile (Android: edge to edge).
 - ☐ `backdrop-filter` and full `filter` on the default (non-Skia) renderer.
