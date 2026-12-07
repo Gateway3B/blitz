@@ -491,9 +491,18 @@ Wealth Wedges is kept apart). Most style with Tailwind v4 on top of g3-ui.
   with an unreachable `SERVER_URL`). Not yet: the server build on this
   machine (rustc crashes on `surrealdb-core` while the emulator holds the
   memory), so sign-in and the notes feature are unchecked natively.
-- ☐ Each app: carry the template's `native` feature over, replace its
-  scripts (tawny 17 files, keyscribe 29 JS files are the most), check its
-  screens against the web view.
+- ◐ **donation-engine** (branch `native-blitz`, 2026-12-07): the template's
+  `native` feature, and its one script (a Blob download of an export) saved
+  to the Downloads folder on a native desktop instead (Android shares it
+  through the native plugins, as before). Starts styled on the emulator, at
+  "Can't reach the server". Needed **g3-charts** `native` (branch
+  `native-blitz`): its stylesheet inlined, as native loads no asset links.
+- ☐ The other apps: carry the template's `native` feature over, replace their
+  scripts (tawny 17 files, keyscribe 29 JS files are the most; both also
+  play media, see W2), check their screens against the web view. All of them
+  need a reachable server to get past their first screen, which on this
+  machine means building the server while the emulator is not running
+  (rustc runs out of memory on `surrealdb-core` otherwise).
 
 ## Parity: how we find engine bugs
 
