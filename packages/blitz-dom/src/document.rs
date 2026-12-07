@@ -2469,6 +2469,18 @@ impl BaseDocument {
             tracing::warn!("No DOM - not resolving hit test");
             return (None, None);
         }
+        // While a view transition runs, its pseudo-element tree covers the
+        // viewport and is never an event target: everything hits the root.
+        if self.view_transition.is_some() {
+            let root = self.root_element();
+            let hit = HitResult {
+                node_id: root.id,
+                is_text: false,
+                x,
+                y,
+            };
+            return (Some(hit), None);
+        }
         let mut scrollbar = None;
         let hit = self
             .root_element()

@@ -125,8 +125,8 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
      when the pseudo-elements' animations finish.
      Tests `view_transition` (the tree, its animation, its end) and
      `view_transition_paint` (pixels: old state held, the group moving and
-     cross-fading, the new page after). Not yet: hit testing goes to the
-     page underneath during a transition; an element's own transform is
+     cross-fading, the new page after). Hits go to the root element while a
+     transition runs, as the overlay covers the page. Not yet: an element's own transform is
      drawn in its image rather than moved to its group; `mix-blend-mode:
      plus-lighter` between old and new images.
   5. ☑ g3-route-transitions calls it under `native` (its branch
