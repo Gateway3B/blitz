@@ -49,6 +49,13 @@ pub fn hoisted_child_position(tree: &NodeTree, sc_root_id: NodeId, child_id: Nod
     position
 }
 
+/// Whether the containing-block chain of `child_id` passes through the stacking-context
+/// root `sc_root_id`. One that does not (a fixed box positioned against the viewport,
+/// hoisted into a fixed scroll box) is not clipped by the root's overflow.
+pub fn hoisted_child_escapes_root(tree: &NodeTree, sc_root_id: NodeId, child_id: NodeId) -> bool {
+    !position_on_chain(tree, Some(sc_root_id), child_id).1
+}
+
 /// The offset of `child_id` (excluding its own location) from the border box of `until` on
 /// its positioning chain, and whether the chain led there. With `None`, or when it did not,
 /// the offset is from the top of the chain: the canvas, before the viewport's scroll.

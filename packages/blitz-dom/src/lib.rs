@@ -118,7 +118,9 @@ mod accessibility;
 
 pub use crate::layout::LayoutPassState;
 pub use crate::layout::inline_span::InlineSpanFragment;
-pub use crate::layout::paint_tree::{HoistedPaintChild, StackingContext, hoisted_child_position};
+pub use crate::layout::paint_tree::{
+    HoistedPaintChild, StackingContext, hoisted_child_escapes_root, hoisted_child_position,
+};
 pub use crate::layout::replaced::IntrinsicSizes;
 #[cfg(feature = "custom-widget")]
 pub use crate::node::Widget;

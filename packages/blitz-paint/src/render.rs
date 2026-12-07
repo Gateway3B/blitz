@@ -870,9 +870,21 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
                                     |scene| cx.draw_inline_layout(scene, content_position),
                                 );
                                 cx.draw_marker(scene, content_position);
-                                cx.draw_children(scene, cx.transform, child_clip_rect);
+                                cx.draw_children_deferring(
+                                    scene,
+                                    cx.transform,
+                                    child_clip_rect,
+                                    should_clip,
+                                );
                             },
                         );
+
+                        // Hoisted children whose containing block is outside this box are
+                        // not clipped by its overflow, though its effects still apply.
+                        if should_clip {
+                            let scrolled = self.scrolled_transform(node, unscrolled_transform);
+                            cx.draw_escaping_hoisted_children(scene, scrolled, child_clip_rect);
+                        }
 
                         // Overlay scrollbars, drawn unscrolled above the
                         // clipped content.
@@ -1573,11 +1585,35 @@ impl ElementCx<'_, '_> {
         }
     }
 
-    fn draw_children(
+    /// The positive-`z-index` hoisted children whose containing-block chain does not pass
+    /// through this stacking-context root, which [`Self::draw_children_deferring`] left out
+    /// to be drawn outside this box's overflow clip.
+    fn draw_escaping_hoisted_children(
         &self,
         scene: &mut impl PaintScene,
         parent_style_transform: Affine,
         clip_rect: Rect,
+    ) {
+        let Some(hoisted) = &self.node.stacking_context else {
+            return;
+        };
+        let tree = self.node.tree();
+        for hoisted_child in hoisted.pos_z_hoisted_children() {
+            if blitz_dom::hoisted_child_escapes_root(tree, self.node.id, hoisted_child.node_id) {
+                self.render_hoisted_child(scene, hoisted_child, parent_style_transform, clip_rect);
+            }
+        }
+    }
+
+    /// Paints the children in stacking order: negative `z-index`, in flow, then positive.
+    /// With `defer_escaping`, the positive-`z-index` hoisted children that escape this box's
+    /// overflow clip are left out (see [`Self::draw_escaping_hoisted_children`]).
+    fn draw_children_deferring(
+        &self,
+        scene: &mut impl PaintScene,
+        parent_style_transform: Affine,
+        clip_rect: Rect,
+        defer_escaping: bool,
     ) {
         // Negative z_index hoisted nodes
 
@@ -1625,7 +1661,17 @@ impl ElementCx<'_, '_> {
 
         // Positive z_index hoisted nodes
         if let Some(hoisted) = &self.node.stacking_context {
+            let tree = self.node.tree();
             for hoisted_child in hoisted.pos_z_hoisted_children() {
+                if defer_escaping
+                    && blitz_dom::hoisted_child_escapes_root(
+                        tree,
+                        self.node.id,
+                        hoisted_child.node_id,
+                    )
+                {
+                    continue;
+                }
                 self.render_hoisted_child(scene, hoisted_child, parent_style_transform, clip_rect);
             }
         }
