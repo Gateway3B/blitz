@@ -14,6 +14,7 @@ use std::ffi::c_void;
 use std::sync::{Mutex, OnceLock};
 
 use blitz_traits::events::BlitzImeEvent;
+use blitz_traits::shell::TextInputKind;
 use jni::objects::{GlobalRef, JObject, JString};
 use jni::sys::jint;
 use jni::{JNIEnv, JavaVM, NativeMethod};
@@ -133,23 +134,57 @@ fn call(bridge: &Bridge, method: &str) {
     }
 }
 
-/// Shows or hides the soft keyboard. A text field that takes focus calls this; showing it
-/// again for another field starts a new edit, so the keyboard's suggestions start over.
-/// Returns whether the activity has the bridge (otherwise winit's own request is the
-/// fallback, which shows a keyboard that sends key events only).
-pub(crate) fn set_keyboard_visible(visible: bool) -> bool {
+/// Shows or hides the soft keyboard, the one that suits `kind`. A text field that takes
+/// focus calls this; showing it again for another field starts a new edit, so the
+/// keyboard's suggestions start over. A field that asks for none (`inputmode="none"`)
+/// hides it. Returns whether the activity has the bridge (otherwise winit's own request
+/// is the fallback, which shows a keyboard that sends key events only).
+pub(crate) fn set_keyboard_visible(visible: bool, kind: TextInputKind) -> bool {
     let Some(Some(bridge)) = BRIDGE.get() else {
         return false;
     };
+    if visible {
+        set_input_kind(bridge, kind);
+    }
     call(
         bridge,
-        if visible {
+        if visible && kind != TextInputKind::None {
             "blitzShowKeyboard"
         } else {
             "blitzHideKeyboard"
         },
     );
     true
+}
+
+/// Tell the activity which keyboard the next edit wants: the numbers of
+/// `MainActivity.inputTypeFor`.
+fn set_input_kind(bridge: &Bridge, kind: TextInputKind) {
+    let code = match kind {
+        TextInputKind::Text | TextInputKind::None => 0,
+        TextInputKind::Search => 1,
+        TextInputKind::Email => 2,
+        TextInputKind::Url => 3,
+        TextInputKind::Tel => 4,
+        TextInputKind::Numeric => 5,
+        TextInputKind::Decimal => 6,
+        TextInputKind::Password => 7,
+        TextInputKind::Multiline => 8,
+    };
+    let Ok(mut env) = bridge.vm.attach_current_thread_permanently() else {
+        return;
+    };
+    if env
+        .call_method(
+            bridge.activity.as_obj(),
+            "blitzSetInputKind",
+            "(I)V",
+            &[jni::objects::JValue::Int(code)],
+        )
+        .is_err()
+    {
+        let _ = env.exception_clear();
+    }
 }
 
 /// Puts the app in the background, as Android does with a Back nothing handled.

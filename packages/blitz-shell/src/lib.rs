@@ -44,13 +44,15 @@ pub use crate::net::DataUriNetProvider;
     )
 ))]
 use blitz_traits::shell::FileDialogFilter;
-use blitz_traits::shell::ShellProvider;
+use blitz_traits::shell::{ShellProvider, TextInputKind};
 use std::sync::Arc;
 use winit::cursor::{Cursor, CursorIcon};
 use winit::dpi::{LogicalPosition, LogicalSize};
 pub use winit::event_loop::{ControlFlow, EventLoop, EventLoopProxy};
 pub use winit::window::Window;
-use winit::window::{ImeCapabilities, ImeEnableRequest, ImeRequest, ImeRequestData};
+use winit::window::{
+    ImeCapabilities, ImeEnableRequest, ImeHint, ImePurpose, ImeRequest, ImeRequestData,
+};
 
 #[derive(Default)]
 pub struct Config {
@@ -95,6 +97,8 @@ pub struct BlitzShellProvider {
     window: Arc<dyn Window>,
     proxy: BlitzShellProxy,
     doc_id: usize,
+    /// What the focused text field is for (see `set_text_input_kind`).
+    text_input_kind: std::sync::Mutex<TextInputKind>,
 }
 impl BlitzShellProvider {
     pub fn new(window: Arc<dyn Window>, proxy: BlitzShellProxy, doc_id: usize) -> Self {
@@ -102,7 +106,30 @@ impl BlitzShellProvider {
             window,
             proxy,
             doc_id,
+            text_input_kind: Default::default(),
         }
+    }
+}
+
+/// The IME's hint and purpose for a kind of text field.
+fn ime_hint_and_purpose(kind: TextInputKind) -> (ImeHint, ImePurpose) {
+    match kind {
+        TextInputKind::Text | TextInputKind::Search | TextInputKind::None => (
+            ImeHint::COMPLETION | ImeHint::SPELLCHECK,
+            ImePurpose::Normal,
+        ),
+        TextInputKind::Multiline => (
+            ImeHint::COMPLETION | ImeHint::SPELLCHECK | ImeHint::MULTILINE,
+            ImePurpose::Normal,
+        ),
+        TextInputKind::Email => (ImeHint::LATIN, ImePurpose::Email),
+        TextInputKind::Url => (ImeHint::LATIN, ImePurpose::Url),
+        TextInputKind::Tel => (ImeHint::NONE, ImePurpose::Phone),
+        TextInputKind::Numeric | TextInputKind::Decimal => (ImeHint::NONE, ImePurpose::Number),
+        TextInputKind::Password => (
+            ImeHint::HIDDEN_TEXT | ImeHint::SENSITIVE_DATA,
+            ImePurpose::Password,
+        ),
     }
 }
 
@@ -127,15 +154,26 @@ impl ShellProvider for BlitzShellProvider {
     fn set_window_title(&self, title: String) {
         self.window.set_title(&title);
     }
+    fn set_text_input_kind(&self, kind: TextInputKind) {
+        *self.text_input_kind.lock().unwrap() = kind;
+    }
     fn set_ime_enabled(&self, is_enabled: bool) {
+        let kind = *self.text_input_kind.lock().unwrap();
         #[cfg(target_os = "android")]
-        if crate::android::set_keyboard_visible(is_enabled) {
+        if crate::android::set_keyboard_visible(is_enabled, kind) {
             return;
         }
         if is_enabled {
-            let _ = self.window.request_ime_update(ImeRequest::Enable(
-                ImeEnableRequest::new(ImeCapabilities::new(), ImeRequestData::default()).unwrap(),
-            ));
+            let (hint, purpose) = ime_hint_and_purpose(kind);
+            let request = ImeEnableRequest::new(
+                ImeCapabilities::new().with_hint_and_purpose(),
+                ImeRequestData::default().with_hint_and_purpose(hint, purpose),
+            )
+            // A backend that refuses the hint still gets a plain request.
+            .or_else(|| ImeEnableRequest::new(ImeCapabilities::new(), ImeRequestData::default()));
+            if let Some(request) = request {
+                let _ = self.window.request_ime_update(ImeRequest::Enable(request));
+            }
         } else {
             let _ = self.window.request_ime_update(ImeRequest::Disable);
         }

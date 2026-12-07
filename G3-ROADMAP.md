@@ -103,8 +103,12 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
 - ☑ Scroll-driven animations (`scroll()`, `view()`) and 3D transforms,
   flattened with the parent's `perspective` (the picker wheel's tilt). Left:
   named timelines, `animation-range`.
-- ☐ Input types `email`/`url`/`tel`/`number`/`search` as text inputs with the
-  right soft keyboard.
+- ☑ Input types `email`/`url`/`tel`/`number`/`search` as text inputs with the
+  right soft keyboard: a focused field reports its `inputmode`, or else its
+  `type` (`ShellProvider::set_text_input_kind`), which Android's input
+  connection and winit's IME purpose follow; passwords get no suggestions
+  (test `text_input_kind`; a number field opens the numeric keypad on the
+  emulator).
 - ☐ `<audio>`/`<video>`: at least audio playback through a native backend.
 - ◐ View Transitions (same-document, level 1), so g3-route-transitions' CSS
   and logic run unchanged on native (W4). There is no script, so the entry

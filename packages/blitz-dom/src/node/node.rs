@@ -932,11 +932,17 @@ impl Node {
         self.mark_ancestors_dirty();
 
         // If focussing a text input, enable IME and set IME area
-        if self
+        if let Some(element) = self
             .element_data()
-            .and_then(|elem| elem.text_input_data())
-            .is_some()
+            .filter(|elem| elem.text_input_data().is_some())
         {
+            // The keyboard that suits the field: its `inputmode`, or its `type`.
+            let kind = blitz_traits::shell::TextInputKind::of(
+                element.attr(markup5ever::local_name!("inputmode")),
+                element.attr(markup5ever::local_name!("type")),
+                element.name.local == markup5ever::local_name!("textarea"),
+            );
+            shell_provider.set_text_input_kind(kind);
             shell_provider.set_ime_enabled(true);
             let mut pos = self.absolute_position(0.0, 0.0);
             pos.x += self.final_layout().content_box_x();

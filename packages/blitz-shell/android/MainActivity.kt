@@ -150,6 +150,35 @@ class MainActivity : NativeActivity() {
         runOnUiThread { window.decorView.requestApplyInsets() }
     }
 
+    /** Which keyboard the next edit wants, as Blitz numbers them (see [inputTypeFor]). */
+    @Volatile
+    var inputKind = 0
+
+    /** Called by Blitz before it shows the keyboard for a text field. */
+    fun blitzSetInputKind(kind: Int) {
+        inputKind = kind
+    }
+
+    /** The keyboard for each kind of text field Blitz reports, and its action key. */
+    fun inputTypeFor(kind: Int): Pair<Int, Int> = when (kind) {
+        1 -> InputType.TYPE_CLASS_TEXT to EditorInfo.IME_ACTION_SEARCH
+        2 -> (InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS) to
+            EditorInfo.IME_ACTION_DONE
+        3 -> (InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI) to
+            EditorInfo.IME_ACTION_GO
+        4 -> InputType.TYPE_CLASS_PHONE to EditorInfo.IME_ACTION_DONE
+        5 -> InputType.TYPE_CLASS_NUMBER to EditorInfo.IME_ACTION_DONE
+        6 -> (InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or
+            InputType.TYPE_NUMBER_FLAG_SIGNED) to EditorInfo.IME_ACTION_DONE
+        7 -> (InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD) to
+            (EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING)
+        8 -> (InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+            InputType.TYPE_TEXT_FLAG_AUTO_CORRECT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES) to
+            EditorInfo.IME_ACTION_NONE
+        else -> (InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT) to
+            EditorInfo.IME_ACTION_DONE
+    }
+
     /**
      * Called by Blitz when a text field takes focus: a new edit, so the keyboard's
      * suggestions start over.
@@ -198,8 +227,10 @@ class KeyboardInput(private val activity: MainActivity) : View(activity) {
     override fun onCheckIsTextEditor() = true
 
     override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection {
-        outAttrs.inputType = InputType.TYPE_CLASS_TEXT
-        outAttrs.imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+        val (inputType, action) = activity.inputTypeFor(activity.inputKind)
+        outAttrs.inputType = inputType
+        outAttrs.imeOptions = action or EditorInfo.IME_FLAG_NO_FULLSCREEN or
+            EditorInfo.IME_FLAG_NO_EXTRACT_UI
         outAttrs.initialSelStart = 0
         outAttrs.initialSelEnd = 0
         return KeyboardConnection(this, activity)

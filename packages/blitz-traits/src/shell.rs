@@ -6,6 +6,71 @@ use cursor_icon::CursorIcon;
 // TODO: fill out with meaningful errors
 pub struct ClipboardError;
 
+/// What a focused text field is for: its `inputmode`, or else what its `type`
+/// implies, as browsers choose the on-screen keyboard.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum TextInputKind {
+    /// Ordinary text.
+    #[default]
+    Text,
+    /// A search query (the keyboard's action key searches).
+    Search,
+    /// An email address.
+    Email,
+    /// A URL.
+    Url,
+    /// A telephone number.
+    Tel,
+    /// Whole numbers (`inputmode="numeric"`).
+    Numeric,
+    /// Numbers with a decimal separator and a sign (`type="number"`,
+    /// `inputmode="decimal"`).
+    Decimal,
+    /// A password: hidden, with no suggestions and nothing learnt.
+    Password,
+    /// Several lines of text (`<textarea>`).
+    Multiline,
+    /// No on-screen keyboard (`inputmode="none"`): the page provides its own.
+    None,
+}
+
+impl TextInputKind {
+    /// The kind for a text field with this `inputmode` attribute (if any),
+    /// `type` attribute (for an `<input>`), or neither (a `<textarea>`).
+    pub fn of(inputmode: Option<&str>, input_type: Option<&str>, is_textarea: bool) -> Self {
+        let by_mode = match inputmode.map(str::to_ascii_lowercase).as_deref() {
+            Some("none") => Some(Self::None),
+            Some("text") => Some(Self::Text),
+            Some("search") => Some(Self::Search),
+            Some("email") => Some(Self::Email),
+            Some("url") => Some(Self::Url),
+            Some("tel") => Some(Self::Tel),
+            Some("numeric") => Some(Self::Numeric),
+            Some("decimal") => Some(Self::Decimal),
+            _ => None,
+        };
+        // A password stays hidden whatever its mode asks for.
+        let input_type = input_type.map(str::to_ascii_lowercase);
+        if input_type.as_deref() == Some("password") {
+            return Self::Password;
+        }
+        if let Some(kind) = by_mode {
+            return kind;
+        }
+        if is_textarea {
+            return Self::Multiline;
+        }
+        match input_type.as_deref() {
+            Some("search") => Self::Search,
+            Some("email") => Self::Email,
+            Some("url") => Self::Url,
+            Some("tel") => Self::Tel,
+            Some("number") => Self::Decimal,
+            _ => Self::Text,
+        }
+    }
+}
+
 /// Abstraction over windowing / operating system ("shell") functionality that allows a Blitz document
 /// to access that functionality without depending on a specific shell environment.
 pub trait ShellProvider: Send + Sync + 'static {
@@ -18,6 +83,11 @@ pub trait ShellProvider: Send + Sync + 'static {
     }
     fn set_ime_enabled(&self, is_enabled: bool) {
         let _ = is_enabled;
+    }
+    /// What the text field taking focus is for, so that the shell can show the
+    /// on-screen keyboard that suits it. Called before `set_ime_enabled(true)`.
+    fn set_text_input_kind(&self, kind: TextInputKind) {
+        let _ = kind;
     }
     fn set_ime_cursor_area(&self, x: f32, y: f32, width: f32, height: f32) {
         let _ = x;
