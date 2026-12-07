@@ -99,6 +99,7 @@ mod tree;
 mod url;
 
 mod view_transition;
+pub use view_transition::{ViewTransitionBox, ViewTransitionPhase};
 /// Visibility observation: the `visible` event of a node coming into or going out of view.
 mod visibility;
 

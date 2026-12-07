@@ -420,6 +420,10 @@ pub enum SpecialElementData {
     /// Selected files
     #[cfg(feature = "file-input")]
     FileInput(FileData),
+    /// A part of a running view transition's pseudo-element tree: which
+    /// `::view-transition*` pseudo-element this node is (see
+    /// `crate::view_transition`).
+    ViewTransition(style::selector_parser::PseudoElement),
     /// No data (for nodes that don't need any node-specific data)
     #[default]
     None,
@@ -463,6 +467,7 @@ impl Clone for SpecialElementData {
             Self::Select(data) => Self::Select(data.clone()),
             #[cfg(feature = "file-input")]
             Self::FileInput(data) => Self::FileInput(data.clone()),
+            Self::ViewTransition(pseudo) => Self::ViewTransition(pseudo.clone()),
             Self::None => Self::None,
         }
     }
@@ -1230,6 +1235,9 @@ impl std::fmt::Debug for SpecialElementData {
             SpecialElementData::Select(_) => f.write_str("NodeSpecificData::Select"),
             #[cfg(feature = "file-input")]
             SpecialElementData::FileInput(_) => f.write_str("NodeSpecificData::FileInput"),
+            SpecialElementData::ViewTransition(pseudo) => {
+                write!(f, "NodeSpecificData::ViewTransition({pseudo:?})")
+            }
             SpecialElementData::None => f.write_str("NodeSpecificData::None"),
         }
     }

@@ -96,3 +96,99 @@ fn the_tree_root_takes_its_rules() {
         style::values::computed::ZIndex::Integer(7)
     );
 }
+
+// A transition: capture, update, animate, end.
+
+fn card_page() -> Harness {
+    Harness::from_html_with(
+        "<html><head><style>
+            body { margin: 0 }
+            #card { position: absolute; left: 10px; top: 20px; width: 100px; height: 50px;
+                    view-transition-name: card }
+        </style></head><body><div id=card></div></body></html>",
+        HarnessOptions::default(),
+    )
+}
+
+/// The group node for `name` in the running transition's tree.
+fn group(harness: &Harness, name: &str) -> Option<blitz_dom::NodeId> {
+    let document = harness.base();
+    let tree = document.view_transition_tree()?;
+    document.get_node(tree)?.children.iter().copied().find(|&id| {
+        matches!(
+            &document.get_node(id).unwrap().element_data().unwrap().special_data,
+            blitz_dom::node::SpecialElementData::ViewTransition(PseudoElement::ViewTransitionGroup(n))
+                if &**n == name
+        )
+    })
+}
+
+fn move_card(harness: &mut Harness) {
+    let card = harness.node("#card");
+    harness.base_mut().set_style_property(card, "left", "200px");
+    harness
+        .base_mut()
+        .set_style_property(card, "width", "150px");
+    harness.pump();
+}
+
+#[test]
+fn a_transition_animates_a_named_element_from_its_old_box_to_its_new_one() {
+    let mut harness = card_page();
+    assert!(harness.base_mut().start_view_transition());
+    let old: Vec<_> = harness.base().view_transition_old_elements();
+    assert_eq!(old.len(), 2, "the root and the card");
+    // What the painter does at the next frame.
+    harness.base().set_view_transition_old_images(Vec::new());
+    assert!(harness.base().view_transition_ready_for_update());
+
+    move_card(&mut harness);
+    harness.base_mut().view_transition_update_done();
+    harness.tick(0.0);
+    let card = group(&harness, "card").expect("a group for the card");
+    let width = |harness: &Harness| {
+        harness
+            .base()
+            .get_node(card)
+            .unwrap()
+            .final_layout()
+            .size
+            .width
+    };
+    assert_eq!(width(&harness), 100.0, "it starts at the old width");
+    harness.tick(0.125);
+    let middle = width(&harness);
+    assert!(middle > 100.0 && middle < 150.0, "half way it is {middle}");
+    assert!(group(&harness, "root").is_some());
+
+    // The default duration is 0.25s.
+    harness.tick(0.2);
+    harness.tick(0.05);
+    assert_eq!(harness.base().view_transition_phase(), None, "it ended");
+    assert!(harness.base().view_transition_tree().is_none());
+}
+
+#[test]
+fn two_elements_with_one_name_skip_the_transition() {
+    let mut harness = Harness::from_html_with(
+        "<html><body><div style='view-transition-name: x'></div>\
+         <div style='view-transition-name: x'></div></body></html>",
+        HarnessOptions::default(),
+    );
+    assert!(!harness.base_mut().start_view_transition());
+    assert_eq!(harness.base().view_transition_phase(), None);
+}
+
+#[test]
+fn skipping_removes_the_tree() {
+    let mut harness = card_page();
+    harness.base_mut().start_view_transition();
+    move_card(&mut harness);
+    harness.base_mut().view_transition_update_done();
+    harness.tick(0.0);
+    assert!(harness.base().view_transition_tree().is_some());
+    harness.base_mut().skip_view_transition();
+    harness.pump();
+    assert!(harness.base().view_transition_tree().is_none());
+    assert_eq!(harness.query("view-transition"), None);
+}

@@ -364,6 +364,8 @@ pub struct BaseDocument {
     /// (`:focus-visible`) only on a text field, as browsers do. See
     /// [`Self::set_focus_from_pointer`].
     focus_from_pointer: bool,
+    /// The running view transition, if any (see `crate::view_transition`).
+    pub(crate) view_transition: Option<crate::view_transition::ViewTransition>,
     /// Whether the latest input was a pointer press (`Some(true)`) or a key
     /// (`Some(false)`), if there has been any. Focus a script moves shows a
     /// ring after a key or before any input, and after a pointer press only if
@@ -650,6 +652,7 @@ impl BaseDocument {
             hover_follows_layout: true,
             focus_node_id: None,
             focus_from_pointer: false,
+            view_transition: None,
             last_input_was_pointer: None,
             active_node_id: None,
             mousedown_node_id: None,
