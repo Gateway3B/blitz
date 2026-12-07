@@ -82,7 +82,7 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
 | Transforms in client rects | #1798 | ☑ on `g3` |
 | Margin, border and padding on non-atomic inlines | #1018 | ☑ 2026-12-07. The inline sides take up space and wrap as in browsers, and each line's part of the box is painted by the normal background and border painters and is what client rects, `offsetTop`/`offsetLeft` and `scrollIntoView` use. The six DioxusLabs/parley#83 commits were reworked onto the Parley fork's 0.14 line breaker: each edge is glued to its span's first or last character. Text is shaped apart only at spans with edges, and Blitz asks for a box for every span (`StyleRunBuilder::push_span_style`). Tests: 63 inline tests in `tests/blitz-tests` (the PR's 15 included), 553 in Parley. Gallery parity at 2x: 9 pages closer to Chrome, none further (e.g. progress.md 0.46% → 0.02%). |
 | IME composition | #1086, #1513, #844 | ◐ Android: the fork's own keyboard bridge (composing, commit, delete around the caret, the field's keyboard kind). Swift Circuits on the emulator: tapping the email field opens Gboard's email layout and taps on its keys type into the field (2026-12-07). Desktop IME (winit's preedit) not checked. |
-| Android: safe-area insets, fling, soft keyboard, accessibility | #370, #1646, #1272, #1633, #1539 | ☐ |
+| Android: safe-area insets, fling, soft keyboard, accessibility | #370, #1646, #1272, #1633, #1539 | ◐ Safe areas, the soft keyboard and flings are our own (W2, W3). Accessibility: #1539 and #842 carried and extended (2026-12-07, see W6). |
 | Frame pacing to display refresh | #1311 | ☐ Low priority: g3's renderer (vello_gpu) presents with vsync, so an animation already runs at the display's rate (60 fps measured on the emulator, 59–60 on the Tab A); the PR is for the CPU renderers, which redraw as fast as they can. It conflicts with the fork's shell. |
 
 ### W2 — Original engine work (nothing upstream yet)
@@ -425,7 +425,20 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   music). Both draw the same screens (`compare/side-by-side.png`). Next: the
   same on the Tab A (needs it unlocked), where the GPU and CPU are the limit.
 - ☐ iOS build (Mac session).
-- ☐ Accessibility pass (TalkBack / VoiceOver) through AccessKit.
+- ◐ Accessibility through AccessKit. **Android** (2026-12-07): the adapter runs on
+  the NativeActivity, and with TalkBack on, the emulator's accessibility dump
+  of Swift Circuits' home reads as a screen reader should: "PLAY", "DAILY 0 of 3
+  today", "LEVELS 1 / 105 solved", "Mute music" (a toggle, unchecked), "Music
+  volume" (a seek bar), the headings and the static text, each where it is on
+  screen, nothing twice. Before, the tree had no text at all (text runs say
+  nothing in AccessKit's model) and the adapter could not start on a
+  NativeActivity. Clicks and focus from a screen reader go through
+  `BaseDocument::click` and focus (tests); driving TalkBack itself over adb
+  does not work on the emulator (its gestures and keyboard commands are not
+  injected), so a person with TalkBack on a device is the remaining check.
+  Swift Circuits hides its decorative chevrons (`aria-hidden`). Not done:
+  explore-by-touch depends on hover events reaching the decor view (unverified),
+  scroll actions, iOS (VoiceOver), and a pass over g3-ui's components.
 
 ## Parity: how we find engine bugs
 
