@@ -68,7 +68,7 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
 | Password inputs (13) | (#482, #1519) | ☑ on `g3`, our own implementation |
 | Input types, placeholders, `<select>` (2), `:required`, `:read-only`, `:placeholder-shown` | #1458, #1676, #1325, #1321 | ☑ on `g3`; `forms` probe 30/30. Left: `<select multiple>`, optgroup labels |
 | Transforms in client rects | #1798 | ☑ on `g3` |
-| Margin, border and padding on non-atomic inlines | #1018 | ☐ |
+| Margin, border and padding on non-atomic inlines | #1018 | ☐ Today only the background is drawn. The PR needs six DioxusLabs/parley commits (span edges in line breaking, ~1,500 lines); they conflict with the Parley fork's 0.14 line breaker (reshaping, char-based justification), so the port is a rewrite. Deferred: no gallery page differs from Chrome for it. |
 | IME composition | #1086, #1513, #844 | ☐ |
 | Android: safe-area insets, fling, soft keyboard, accessibility | #370, #1646, #1272, #1633, #1539 | ☐ |
 | Frame pacing to display refresh | #1311 | ☐ |
