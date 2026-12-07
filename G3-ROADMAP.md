@@ -221,9 +221,11 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
 
 ### W4 — g3-route-transitions on native
 - ◐ Page transitions under `native` run on the engine's View Transitions
-  (W2), with the web stylesheet. Next: compare each motion (both platforms,
-  push, sheet, segment) against Chrome frame by frame, and time frames on
-  the emulator.
+  (W2), with the web stylesheet. Material forward measured on the emulator
+  (screenrecord at 30 fps): the old page fades out drifting left, the new one
+  fades in from the right and settles, over about 230ms, as the shared-axis
+  keyframes say. Next: the same scene in the web playground to compare each
+  motion (both platforms, push, sheet, segment) with Chrome frame by frame.
 
 ### W5 — Swift Circuits on native
 - ☐ `native-blitz` branch; the app starts on Dioxus Native on Windows.
