@@ -17,9 +17,9 @@ use crate::DioxusNativeWindowRenderer;
 use crate::KeyboardShortcut;
 use crate::color_scheme::{ColorScheme, WindowColorScheme};
 use crate::event_handlers::WindowEventHandlers;
-use crate::page_visibility::{Hidden, WindowVisibility};
 use crate::{BlitzShellEvent, DioxusDocument, WindowConfig, contexts::DioxusNativeDocument};
 use dioxus_native_dom::BackHandlers;
+use dioxus_native_dom::{Hidden, WindowVisibility};
 #[cfg(feature = "devtools")]
 use winit::keyboard::{ModifiersState, PhysicalKey};
 

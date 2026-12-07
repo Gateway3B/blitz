@@ -99,6 +99,13 @@ pub fn current_android_app() -> android_activity::AndroidApp {
     ANDROID_APP.get().unwrap().clone()
 }
 
+#[cfg(target_os = "android")]
+#[cfg_attr(docsrs, doc(cfg(target_os = "android")))]
+/// The app's private files directory, once [`set_android_app`] has run.
+pub fn android_data_dir() -> Option<std::path::PathBuf> {
+    ANDROID_APP.get()?.internal_data_path()
+}
+
 pub struct BlitzShellProvider {
     window: Arc<dyn Window>,
     proxy: BlitzShellProxy,

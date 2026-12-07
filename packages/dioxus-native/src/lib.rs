@@ -18,7 +18,6 @@ mod dioxus_renderer;
 mod event_handlers;
 mod hooks;
 mod link_handler;
-mod page_visibility;
 mod shortcut;
 
 #[cfg(feature = "prelude")]
@@ -89,9 +88,9 @@ use blitz_dom::StyleThreading;
 pub use blitz_dom::{FontContext, Widget, build_single_font_ctx};
 pub use color_scheme::{ColorScheme, set_color_scheme, use_color_scheme};
 pub use config::Config;
+pub use dioxus_native_dom::use_page_visible;
 pub use event_handlers::WinitEventHandlerId;
 pub use hooks::{use_back_button, use_window_event};
-pub use page_visibility::use_page_visible;
 pub use shortcut::KeyboardShortcut;
 pub use winit;
 pub use winit::dpi::{LogicalSize, PhysicalSize};

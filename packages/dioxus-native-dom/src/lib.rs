@@ -14,6 +14,7 @@ mod dioxus_document;
 mod events;
 mod mutation_buffer;
 mod mutation_writer;
+mod page_visibility;
 mod write_once_attr;
 pub use back_handlers::{BackHandlers, use_back_handler};
 pub use blitz_dom::DocumentConfig;
@@ -23,6 +24,9 @@ pub use events::{
     NativeFocusData, NativeImageData, NativeScrollData, NativeTouchData, NativeVisibleData,
     NativeWheelData, NodeHandle, synthetic_click_event, synthetic_form_event,
 };
+pub use page_visibility::use_page_visible;
+#[doc(hidden)]
+pub use page_visibility::{Hidden, WindowVisibility};
 pub use write_once_attr::{CustomWidgetAttr, SubDocumentAttr};
 
 pub use blitz_dom::NodeId;

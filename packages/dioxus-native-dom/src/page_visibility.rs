@@ -1,6 +1,10 @@
 //! Whether a window's page can be seen: the counterpart of the web's
 //! `document.visibilityState`, for work that should stop while nobody can
-//! see or hear the app (music, polling, animation).
+//! see or hear the app (music, polling, animation), or run again when it
+//! comes back (refetching what may have changed meanwhile).
+//!
+//! Here rather than in `dioxus-native` so that a library can read it with
+//! only the document crate; `dioxus-native` provides the context per window.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -10,13 +14,13 @@ use dioxus_vdom::{try_consume_context, use_hook};
 
 /// Why a window's page might not be seen. It is visible when none holds.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) struct Hidden {
+pub struct Hidden {
     /// Minimized: Windows reports a zero-sized surface.
-    pub(crate) minimized: bool,
+    pub minimized: bool,
     /// Covered or off screen, where the platform reports it (macOS, iOS, web).
-    pub(crate) occluded: bool,
+    pub occluded: bool,
     /// The app is in the background (Android, iOS) or its surfaces are gone.
-    pub(crate) suspended: bool,
+    pub suspended: bool,
 }
 
 impl Hidden {
@@ -27,14 +31,16 @@ impl Hidden {
 
 /// A window's visibility, provided as a root context.
 #[derive(Clone)]
-pub(crate) struct WindowVisibility {
+pub struct WindowVisibility {
     visible: Signal<bool>,
     hidden: Rc<Cell<Hidden>>,
 }
 
 impl WindowVisibility {
     /// A visible window's. Call it inside the window's runtime.
-    pub(crate) fn new() -> Self {
+    // Not `Default`: its signal needs a runtime to live in.
+    #[allow(clippy::new_without_default)]
+    pub fn new() -> Self {
         Self {
             visible: Signal::new(true),
             hidden: Rc::default(),
@@ -43,7 +49,7 @@ impl WindowVisibility {
 
     /// Change why the window may be hidden, and update the signal if that
     /// changes whether it is visible.
-    pub(crate) fn update(&self, change: impl FnOnce(&mut Hidden)) {
+    pub fn update(&self, change: impl FnOnce(&mut Hidden)) {
         let mut hidden = self.hidden.get();
         change(&mut hidden);
         self.hidden.set(hidden);

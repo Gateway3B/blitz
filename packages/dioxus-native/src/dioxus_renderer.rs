@@ -129,6 +129,12 @@ impl DioxusNativeWindowRenderer {
                 {
                     inner_options = inner_options.keep_frames(true);
                 }
+                // Keep the driver's compiled pipelines between starts. A Galaxy Tab A took
+                // over a second to compile them, showing a black window meanwhile.
+                #[cfg(all(target_os = "android", not(feature = "vello")))]
+                if let Some(dir) = blitz_shell::android_data_dir() {
+                    inner_options = inner_options.pipeline_cache_dir(dir.join("gpu-pipelines"));
+                }
                 let inner_renderer = InnerRenderer::with_options(inner_options);
             } else {
                 let inner_renderer = InnerRenderer::with_options(config);

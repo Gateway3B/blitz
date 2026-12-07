@@ -161,6 +161,9 @@ pub struct View<Rend: WindowRenderer> {
     repaint_all: bool,
     /// `BLITZ_FULL_REDRAW` is set: always paint everything (to rule out paint damage).
     full_redraw_only: bool,
+    /// When the last resume began, to print how long until its first frames.
+    #[cfg(feature = "log-damage")]
+    resume_started: Option<std::time::Instant>,
 
     #[cfg(target_arch = "wasm32")]
     pending_resize: Option<winit::dpi::PhysicalSize<u32>>,
@@ -284,6 +287,8 @@ impl<Rend: WindowRenderer> View<Rend> {
             keyboard_reveal: (0, None),
             repaint_all: true,
             full_redraw_only: std::env::var_os("BLITZ_FULL_REDRAW").is_some(),
+            #[cfg(feature = "log-damage")]
+            resume_started: None,
             #[cfg(target_arch = "wasm32")]
             pending_resize: None,
             #[cfg(target_arch = "wasm32")]
@@ -362,6 +367,10 @@ impl<Rend: WindowRenderer> View<Rend> {
     /// in response. Renderers that are polled instead (see
     /// [`WindowRenderer::is_pending`]) are completed from [`redraw`](Self::redraw).
     pub fn resume(&mut self) {
+        #[cfg(feature = "log-damage")]
+        {
+            self.resume_started = Some(std::time::Instant::now());
+        }
         let window_id = self.window_id();
         let animation_time = self.current_animation_time();
 
@@ -382,6 +391,8 @@ impl<Rend: WindowRenderer> View<Rend> {
                 proxy.send_event(BlitzShellEvent::ResumeReady { window_id });
             });
 
+        #[cfg(feature = "log-damage")]
+        log_since_resume(self.resume_started, "renderer resumed");
         // Polled renderers finish their setup in `complete_resume`, which `redraw` calls.
         if self.renderer.is_pending() {
             self.window.request_redraw();
@@ -395,6 +406,8 @@ impl<Rend: WindowRenderer> View<Rend> {
         if !self.renderer.complete_resume() {
             return false;
         }
+        #[cfg(feature = "log-damage")]
+        log_since_resume(self.resume_started, "complete_resume");
 
         #[cfg(any(target_os = "android", target_os = "ios"))]
         self.refresh_safe_area();
@@ -437,6 +450,8 @@ impl<Rend: WindowRenderer> View<Rend> {
             )
         });
         self.repaint_all = false;
+        #[cfg(feature = "log-damage")]
+        log_since_resume(self.resume_started, "first frame rendered");
 
         true
     }
@@ -527,7 +542,14 @@ impl<Rend: WindowRenderer> View<Rend> {
                 damage
             };
             #[cfg(feature = "log-damage")]
-            log_damage(&damage, width, height);
+            {
+                log_damage(&damage, width, height);
+                if let Some(started) = self.resume_started
+                    && started.elapsed().as_secs() < 3
+                {
+                    log_since_resume(Some(started), "redraw");
+                }
+            }
             // The document's damage is from the viewport's corner; the window's surface also
             // covers the safe area.
             let offset = kurbo::Vec2::new(insets.left as f64, insets.top as f64);
@@ -1191,6 +1213,14 @@ mod tests {
         let size = PhysicalSize::new(100, 50);
         let insets = PhysicalInsets::new(40, 80, 40, 80);
         assert_eq!(content_size(size, insets), (0, 0));
+    }
+}
+
+/// Print how long after a resume began a step came (feature `log-damage`).
+#[cfg(feature = "log-damage")]
+fn log_since_resume(started: Option<std::time::Instant>, step: &str) {
+    if let Some(started) = started {
+        println!("resume: {step} at {} ms", started.elapsed().as_millis());
     }
 }
 
