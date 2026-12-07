@@ -2,7 +2,7 @@ use blitz_traits::node_id::NodeId;
 use std::collections::VecDeque;
 use stylo_taffy::CopyStyleGetters;
 
-use web_time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use web_time::{Duration, Instant};
 
 use blitz_traits::{
     events::{
@@ -273,12 +273,8 @@ pub(crate) fn handle_pointermove(
         }
     }
 
+    let time_ms = doc.clock_ms() as u64;
     if let DragMode::Panning(state) = &mut doc.drag_mode {
-        let time_ms = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_millis() as u64;
-
         let target = state.target;
         let (dx, dy) = state.update(time_ms, event.screen_x(), event.screen_y());
 
@@ -607,10 +603,7 @@ pub(crate) fn handle_pointerup(
         doc.shell_provider.request_redraw();
     }
 
-    let time_ms = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap()
-        .as_millis() as u64;
+    let time_ms = doc.clock_ms() as u64;
 
     if let DragMode::Panning(state) = &drag_mode
         && !default_prevented

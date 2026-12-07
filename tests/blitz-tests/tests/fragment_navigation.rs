@@ -30,10 +30,17 @@ fn layout_doc(html: &str) -> HtmlDocument {
 
 /// Drive `resolve` repeatedly (advancing the wall-clock-based scroll animation)
 /// until the document reports it is no longer animating, or a timeout elapses.
+/// Let `ms` pass on the document's clock, which times smooth scrolls: the tests
+/// run on their own time, not the machine's.
+fn advance(doc: &mut HtmlDocument, ms: f64) {
+    let now = doc.clock_ms();
+    doc.set_clock_ms(Some(now + ms));
+}
+
 fn drive_until_settled(doc: &mut HtmlDocument) {
     let start = Instant::now();
     while doc.is_animating() {
-        std::thread::sleep(Duration::from_millis(8));
+        advance(doc, 8.0);
         doc.resolve(0.0);
         assert!(
             start.elapsed() < Duration::from_secs(5),
@@ -332,7 +339,7 @@ fn smooth_scroll_does_not_reverse_after_viewport_resize() {
         let before = loop {
             doc.scroll_to(scroller, 0.0, 0.0, ScrollBehavior::Instant);
             doc.scroll_to(scroller, 0.0, 900.0, ScrollBehavior::Smooth);
-            std::thread::sleep(Duration::from_millis(180));
+            advance(&mut doc, 180.0);
             doc.resolve(0.0);
             let offset = doc.get_node(scroller).unwrap().scroll_offset().y;
             if offset > 450.0 && offset < 900.0 {
@@ -351,7 +358,7 @@ fn smooth_scroll_does_not_reverse_after_viewport_resize() {
         assert!(previous >= before.min(expected_max));
         let start = Instant::now();
         while doc.is_animating() {
-            std::thread::sleep(Duration::from_millis(8));
+            advance(&mut doc, 8.0);
             doc.resolve(0.0);
             let current = doc.get_node(scroller).unwrap().scroll_offset().y;
             assert!(
@@ -432,7 +439,7 @@ fn wheel_scroll_cancels_smooth_scroll() {
     wheel_at(&mut doc, 5.0, 5.0, 0.0, -20.0);
     assert_eq!(doc.get_node(scroller).unwrap().scroll_offset().y, 20.0);
 
-    std::thread::sleep(Duration::from_millis(50));
+    advance(&mut doc, 50.0);
     doc.resolve(0.0);
     assert_eq!(doc.get_node(scroller).unwrap().scroll_offset().y, 20.0);
 }

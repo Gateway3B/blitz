@@ -364,6 +364,8 @@ pub struct BaseDocument {
     /// (`:focus-visible`) only on a text field, as browsers do. See
     /// [`Self::set_focus_from_pointer`].
     focus_from_pointer: bool,
+    /// What [`Self::clock_ms`] answers instead of the system clock, if set.
+    clock_override_ms: Option<f64>,
     /// The running view transition, if any (see `crate::view_transition`).
     pub(crate) view_transition: Option<crate::view_transition::ViewTransition>,
     /// Whether the latest input was a pointer press (`Some(true)`) or a key
@@ -652,6 +654,7 @@ impl BaseDocument {
             hover_follows_layout: true,
             focus_node_id: None,
             focus_from_pointer: false,
+            clock_override_ms: None,
             view_transition: None,
             last_input_was_pointer: None,
             active_node_id: None,
@@ -3085,6 +3088,22 @@ impl BaseDocument {
 
         // Else fallback to default cursor
         Some(CursorIcon::Default)
+    }
+
+    /// Milliseconds since the Unix epoch: the clock that times pointer
+    /// moves for flings, scroll animations and visibility reports. A test can
+    /// set it ([`Self::set_clock_ms`]) to run these on its own time.
+    pub fn clock_ms(&self) -> f64 {
+        self.clock_override_ms.unwrap_or_else(|| {
+            web_time::SystemTime::now()
+                .duration_since(web_time::UNIX_EPOCH)
+                .map_or(0.0, |time| time.as_millis() as f64)
+        })
+    }
+
+    /// Set the clock [`Self::clock_ms`] reads, or `None` for the system's.
+    pub fn set_clock_ms(&mut self, ms: Option<f64>) {
+        self.clock_override_ms = ms;
     }
 
     /// The animation time of the last style pass, for a caller that needs to

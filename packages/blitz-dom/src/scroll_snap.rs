@@ -16,7 +16,6 @@ use style::values::specified::box_::{
     ScrollSnapAlignKeyword, ScrollSnapAxis, ScrollSnapStop, ScrollSnapStrictness,
 };
 use stylo_taffy::CopyStyleGetters;
-use web_time::{SystemTime, UNIX_EPOCH};
 
 use crate::scrolling::{FlingState, ScrollAnimationState, ScrollTarget, ScrollToState};
 use crate::util::Point;
@@ -86,10 +85,7 @@ impl BaseDocument {
         } else {
             GLIDE_MS
         };
-        let start_time = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_millis() as u64 as f64;
+        let start_time = self.clock_ms();
         self.scroll_animation = ScrollAnimationState::ScrollTo(ScrollToState {
             target: ScrollTarget::Node(scroller),
             start: current,
