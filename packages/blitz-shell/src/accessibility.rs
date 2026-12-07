@@ -1,11 +1,13 @@
 use crate::{BlitzShellEvent, event::BlitzShellProxy};
-use accesskit::Rect;
+use accesskit::{Affine, Rect};
 use accesskit_xplat::{Adapter, EventHandler, WindowEvent as AccessKitEvent};
 use blitz_dom::BaseDocument;
 use std::sync::Arc;
+#[cfg(not(target_os = "android"))]
+use winit::raw_window_handle::HasWindowHandle;
 use winit::{
+    dpi::PhysicalInsets,
     event::WindowEvent,
-    raw_window_handle::HasWindowHandle,
     window::{Window, WindowId},
 };
 
@@ -41,10 +43,18 @@ impl AccessibilityState {
             ),
         }
     }
-    pub fn update_tree(&mut self, doc: &BaseDocument) {
-        let _ = doc;
-        self.adapter
-            .update_if_active(|| doc.build_accessibility_tree());
+    /// Send the document's tree to the platform, if a screen reader is listening. `insets`
+    /// is where the page starts in the window (the bars and cutouts it is kept clear of),
+    /// so the nodes' bounds are where they are on screen.
+    pub fn update_tree(&mut self, doc: &BaseDocument, insets: PhysicalInsets<u32>) {
+        self.adapter.update_if_active(|| {
+            let mut update = doc.build_accessibility_tree();
+            let offset = Affine::translate((insets.left as f64, insets.top as f64));
+            if let Some((_, window)) = update.nodes.iter_mut().find(|(id, _)| id.0 == u64::MAX) {
+                window.set_transform(offset);
+            }
+            update
+        });
     }
 
     /// Allows reacting to window events.
