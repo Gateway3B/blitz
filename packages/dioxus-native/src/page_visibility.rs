@@ -6,7 +6,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use dioxus_signals::{ReadSignal, ReadableExt, Signal, WritableExt};
-use dioxus_vdom::{consume_context, use_hook};
+use dioxus_vdom::{try_consume_context, use_hook};
 
 /// Why a window's page might not be seen. It is visible when none holds.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -60,9 +60,13 @@ impl WindowVisibility {
 /// It turns false while the window is minimized, while it is occluded on
 /// platforms that report that (macOS, iOS and the web; not Windows or
 /// Android), and while the app is suspended (Android and iOS in the
-/// background), and true again when it comes back.
+/// background), and true again when it comes back. A document without a
+/// window (a headless render or test) is always visible.
 pub fn use_page_visible() -> ReadSignal<bool> {
-    use_hook(|| consume_context::<WindowVisibility>().visible.into())
+    use_hook(|| match try_consume_context::<WindowVisibility>() {
+        Some(context) => context.visible.into(),
+        None => Signal::new(true).into(),
+    })
 }
 
 #[cfg(test)]
