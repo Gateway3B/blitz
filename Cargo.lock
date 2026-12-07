@@ -2653,6 +2653,7 @@ dependencies = [
  "dioxus-vdom-macro",
  "futures-util",
  "keyboard-types",
+ "kurbo",
  "manganis",
  "peniko",
  "slotmap",

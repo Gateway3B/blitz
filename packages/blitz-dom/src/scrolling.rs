@@ -941,8 +941,12 @@ impl BaseDocument {
                 let dx = fling_state.x_velocity * time_diff_ms;
                 let dy = fling_state.y_velocity * time_diff_ms;
 
-                self.scroll_chain_by(Some(fling_state.target), dx, dy);
-                if fling_state.x_velocity.abs() < 0.1 && fling_state.y_velocity.abs() < 0.1 {
+                let moved = self.scroll_chain_by(Some(fling_state.target), dx, dy);
+                // A fling ends when it slows down, or when it has run into the end of what
+                // it scrolls (and everything that chains from it): it would move nothing more.
+                let stopped =
+                    fling_state.x_velocity.abs() < 0.1 && fling_state.y_velocity.abs() < 0.1;
+                if stopped || (!moved && (dx != 0.0 || dy != 0.0)) {
                     self.scroll_animation = ScrollAnimationState::None;
                 }
             }

@@ -481,3 +481,34 @@ fn a_shadow_that_grows_then_moves_with_its_parent() {
     frames.style("#p", "margin-left", "10px");
     frames.frame();
 }
+
+/// How many glyph runs a frame paints with `damage`.
+fn glyph_runs(doc: &mut BaseDocument, damage: Option<Rect>) -> usize {
+    let (width, height) = doc.viewport().window_size;
+    let mut scene = anyrender::recording::Scene::new();
+    paint_scene_damaged(&mut scene, doc, 1.0, width, height, 0, 0, damage);
+    scene
+        .commands
+        .iter()
+        .filter(|command| matches!(command, anyrender::recording::RenderCommand::GlyphRun(_)))
+        .count()
+}
+
+#[test]
+fn boxes_away_from_the_damage_are_not_painted() {
+    let rows: String = (0..20)
+        .map(|i| format!(r#"<div id="r{i}" style="height:10px; font-size:8px">Row {i}</div>"#))
+        .collect();
+    let mut frames = Frames::new(&rows);
+    let all = glyph_runs(&mut frames.harness.base_mut(), None);
+    assert!(all >= 20, "{all}");
+    frames.style("#r3", "color", "red");
+    frames.harness.pump();
+    let mut doc = frames.harness.base_mut();
+    let damage = rect(doc.take_paint_damage());
+    let painted = glyph_runs(&mut doc, Some(damage));
+    assert!(
+        painted <= 4,
+        "{painted} of {all} glyph runs painted for {damage:?}"
+    );
+}

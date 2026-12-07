@@ -528,6 +528,9 @@ impl<Rend: WindowRenderer> View<Rend> {
             // covers the safe area.
             let offset = kurbo::Vec2::new(insets.left as f64, insets.top as f64);
             let damage = match damage {
+                // Nothing changed, but something animates: draw an empty frame, whose
+                // presentation paces the next one to the display, rather than spin.
+                PaintDamage::None if is_animating => Some(Some(kurbo::Rect::ZERO)),
                 PaintDamage::None => None,
                 PaintDamage::Rect(rect) => Some(Some(rect + offset)),
                 PaintDamage::Full => Some(None),
