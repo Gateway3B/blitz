@@ -105,6 +105,7 @@ Stylo `v0.25.0` plus:
 | `Request and cache baselines in ComputeSize passes (DioxusLabs/taffy#1361)` | The upstream PR squashed onto the release: `LayoutInput::requested_baselines`, baselines stored with cached measurements. | Carried Blitz PR #1279 needs it. | Upstream PR is open. |
 | `Flex: a container's baseline comes from its startmost item even when that item has none` | css-flexbox 8.5: the baseline is the first item's, synthesized from its border edge if it has none. The PR skipped ahead to the first item that has one. | A sortable table header whose button starts with an icon was 3.4px shorter than in Chrome. | Comment on taffy#1361, or a follow-up PR. |
 | `Round layout to a grid: device pixels for a scaled display` | `round_layout_to_grid(tree, node, grid)` rounds every edge to multiples of `1/grid`; `round_layout` is the grid of 1; `TaffyTree::set_rounding_grid`. | Blitz rounds to device pixels with it (see above). | PR to `DioxusLabs/taffy`. |
+| `Block: a scroll container child's bottom edge is its last baseline` | A block container's last baseline does not come from inside a scroll container child: the child's block-end border edge stands in (CSS 2 §10.8.1, as Chrome places it); later children are still asked for theirs. | An inline-block whose content is an `overflow: hidden` block sat on the text inside it instead of on the block's bottom (`inline_box_baseline.rs`). | PR to `DioxusLabs/taffy`. |
 
 ## Parley
 

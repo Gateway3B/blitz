@@ -75,3 +75,39 @@ fn trailing_br_does_not_move_last_baseline() {
     assert_eq!(a_height, 20.0);
     assert_eq!(a_y, b_y);
 }
+
+/// `#a` is a 20px `overflow: hidden` inline-block, whose baseline is its bottom edge: it
+/// shows where the others' baselines are without depending on the font.
+const REFERENCE: &str = r#"<span id="a" style="overflow: hidden; height: 20px">X</span>"#;
+
+#[test]
+fn an_inline_block_takes_a_scroll_container_childs_bottom_as_its_baseline() {
+    // Not the text inside the child, and not the inline-block's own bottom (its padding):
+    // the child's bottom edge, 50px down (Chrome).
+    let doc = layout_doc(&format!(
+        r#"{STYLE}<div>{REFERENCE}<span id="b" style="padding-bottom: 20px"><div style="overflow: hidden; height: 50px">X</div></span></div>"#
+    ));
+    let (a_y, _) = rect(&doc, "#a");
+    let (b_y, _) = rect(&doc, "#b");
+    assert_eq!(a_y - b_y, 30.0);
+}
+
+#[test]
+fn a_scroll_container_childs_bottom_carries_through_a_wrapper() {
+    let doc = layout_doc(&format!(
+        r#"{STYLE}<div>{REFERENCE}<span id="b"><div style="padding-bottom: 20px"><div style="overflow: hidden; height: 50px">X</div></div></span></div>"#
+    ));
+    let (a_y, _) = rect(&doc, "#a");
+    let (b_y, _) = rect(&doc, "#b");
+    assert_eq!(a_y - b_y, 30.0);
+}
+
+#[test]
+fn a_later_line_after_a_scroll_container_child_gives_the_baseline() {
+    let doc = layout_doc(&format!(
+        r#"{STYLE}<div>{REFERENCE}<span id="b"><div style="overflow: hidden; height: 50px">X</div><div>X</div><div></div></span></div>"#
+    ));
+    let (a_y, _) = rect(&doc, "#a");
+    let (b_y, _) = rect(&doc, "#b");
+    assert!(a_y - b_y > 30.0, "{}", a_y - b_y);
+}
