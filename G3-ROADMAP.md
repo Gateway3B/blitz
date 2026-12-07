@@ -232,8 +232,13 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   match, 24 close, 2 off, mean 0.4%, and 87 match, 11 close, 2 off, mean 0.3%
   once layout was rounded to device pixels. It started at mean 2.2% with 30
   matching.
-  The picker wheel's tilt now matches (diff 2.85% to 0.99%). Left: the table
-  width item in W2, and states after interaction.
+  The picker wheel's tilt now matches (diff 2.85% to 0.99%). On 2026-12-07,
+  after table widths and SVG client rects: at 2x 87 match, 11 close, 2 off,
+  mean 0.2%, and the per-element size list shrank from 13 kinds (SVG shapes
+  at 0x0, the table 421 vs 342) to 5: the refresher spinner (24.5 vs 20),
+  the spinner (62 vs 60), a textarea (89.2 vs 88.2, `line-height: normal`),
+  a stack (150 vs 149) and a span (14 vs 15). Left: those, and states after
+  interaction.
 - ◐ Replace each `document::eval` (23 call sites) with a renderer-neutral Rust
   implementation, keeping JS only where the browser needs it. All 18 of g3-ui's
   scripts are handled under `native` (see W3); app crates are next.
