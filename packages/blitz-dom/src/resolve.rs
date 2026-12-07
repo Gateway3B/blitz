@@ -240,16 +240,18 @@ impl BaseDocument {
         timer.print_times(&format!("Resolve({}): ", self.id()));
     }
 
-    fn resolve_transforms(&mut self, node_id: NodeId, resolve_all: bool) -> Rect {
+    /// Resolve transforms and overflow below `node_id`, and return its scrollable overflow
+    /// and ink overflow (see `LayoutData`) in its parent's coordinates.
+    fn resolve_transforms(&mut self, node_id: NodeId, resolve_all: bool) -> (Rect, Rect) {
         if !self.nodes.contains_key(node_id) {
-            return Rect::ZERO;
+            return (Rect::ZERO, Rect::ZERO);
         }
 
         let scale = self.viewport.scale_f64();
 
-        // Anonymous boxes are never skipped: damage marking walks the DOM
-        // parent chain, which bypasses them, so a damaged descendant may be
-        // reachable only through an undamaged anonymous box.
+        // Anonymous boxes are never skipped: damage marking walks the DOM parent
+        // chain, which bypasses them, so a damaged descendant may be reachable only
+        // through an undamaged anonymous box.
         if !resolve_all
             && !self.nodes[node_id].is_anonymous()
             && !self.nodes[node_id]
@@ -265,28 +267,54 @@ impl BaseDocument {
                 transform *= *t
             }
 
-            let overflow = *node.scrollable_overflow();
-            return transform.transform_rect_bbox(overflow);
+            return (
+                transform.transform_rect_bbox(*node.scrollable_overflow()),
+                transform.transform_rect_bbox(node.ink_overflow()),
+            );
         }
 
         let transform = self.nodes[node_id].set_transform(scale as f32);
 
         let w = self.nodes[node_id].final_layout().size.width as f64 * scale;
         let h = self.nodes[node_id].final_layout().size.height as f64 * scale;
-        let mut overflow = Rect::new(0.0, 0.0, w, h);
+        let border_box = Rect::new(0.0, 0.0, w, h);
+        let mut overflow = border_box;
+        let own_ink = crate::paint_damage::ink_insets(&self.nodes[node_id]);
+        let mut ink = border_box + own_ink * scale;
+        // What a box that clips contains only paints inside it.
+        let (clips_x, clips_y) = crate::paint_damage::clipped_axes(&self.nodes[node_id]);
+        let clip_ink = |child: Rect| -> Rect {
+            let mut child = child;
+            if clips_x {
+                child.x0 = child.x0.max(0.0);
+                child.x1 = child.x1.min(w);
+            }
+            if clips_y {
+                child.y0 = child.y0.max(0.0);
+                child.y1 = child.y1.min(h);
+            }
+            child
+        };
+        let mut add_child = |(child_overflow, child_ink): (Rect, Rect)| {
+            overflow = overflow.union(child_overflow);
+            let child_ink = clip_ink(child_ink);
+            if child_ink.width() > 0.0 && child_ink.height() > 0.0 {
+                ink = ink.union(child_ink);
+            }
+        };
 
         let layout_children = std::mem::take(self.nodes[node_id].layout_children.get_mut());
 
-        if let Some(ref children) = layout_children {
-            for &child_id in children {
+        let mut children = Vec::new();
+        if let Some(ref layout_children) = layout_children {
+            for &child_id in layout_children {
                 // Out-of-flow children are laid out relative to their containing
                 // block, not their DOM parent: they are visited (and their overflow
                 // accounted for) via the containing block's hoisted list below.
                 if self.nodes[child_id].is_out_of_flow() {
                     continue;
                 }
-                let child_rect_in_self = self.resolve_transforms(child_id, resolve_all);
-                overflow = overflow.union(child_rect_in_self);
+                children.push(self.resolve_transforms(child_id, resolve_all));
             }
         }
         let hoisted_children =
@@ -295,8 +323,7 @@ impl BaseDocument {
             if !self.nodes.contains_key(child_id) {
                 continue;
             }
-            let child_rect_in_self = self.resolve_transforms(child_id, resolve_all);
-            overflow = overflow.union(child_rect_in_self);
+            children.push(self.resolve_transforms(child_id, resolve_all));
         }
         *self.nodes[node_id].hoisted_children.borrow_mut() = hoisted_children;
         for pseudo in [self.nodes[node_id].before(), self.nodes[node_id].after()] {
@@ -304,11 +331,16 @@ impl BaseDocument {
             if self.nodes[pseudo].is_out_of_flow() {
                 continue;
             }
-            let child_rect_in_self = self.resolve_transforms(pseudo, resolve_all);
-            overflow = overflow.union(child_rect_in_self);
+            children.push(self.resolve_transforms(pseudo, resolve_all));
+        }
+        for child in children {
+            add_child(child);
         }
 
         *self.nodes[node_id].scrollable_overflow_mut() = overflow;
+        if let Some(data) = self.nodes[node_id].try_layout_data_mut() {
+            data.ink_overflow = ink;
+        }
         *self.nodes[node_id].layout_children.get_mut() = layout_children;
 
         let scaled_x = self.nodes[node_id].final_layout().location.x as f64 * scale;
@@ -320,7 +352,10 @@ impl BaseDocument {
             Affine::translate((scaled_x, scaled_y))
         };
 
-        full.transform_rect_bbox(overflow)
+        (
+            full.transform_rect_bbox(overflow),
+            full.transform_rect_bbox(ink),
+        )
     }
 
     /// Ensure that the layout_children field is populated for all nodes

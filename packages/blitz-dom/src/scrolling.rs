@@ -193,6 +193,7 @@ impl BaseDocument {
         };
         if clamped != current {
             *self.nodes[node_id].scroll_offset_mut() = clamped;
+            self.damage_node(node_id);
             self.nodes.bump_geometry_generation();
             self.refresh_sticky_offsets();
         }
@@ -203,6 +204,7 @@ impl BaseDocument {
             && layout.scroll_offset != Point::ZERO
         {
             layout.scroll_offset = Point::ZERO;
+            self.damage_node(node_id);
             self.nodes.bump_geometry_generation();
             self.refresh_sticky_offsets();
         }
@@ -456,6 +458,7 @@ impl BaseDocument {
                 if offset == initial {
                     return false;
                 }
+                self.damage_node(node_id);
 
                 self.nodes.bump_geometry_generation();
                 // Sticky boxes follow the scroll before any script or hit test

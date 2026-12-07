@@ -167,6 +167,7 @@ impl BaseDocument {
     /// Flip the showing state of a popover: the `:popover-open` state bit, with the restyle
     /// that depends on it, and its place in the top layer.
     fn set_popover_open(&mut self, node_id: NodeId, open: bool) {
+        self.damage_node(node_id);
         self.snapshot_node_and(node_id, ElementState::POPOVER_OPEN, |node| {
             if let Some(element) = node.element_data_mut() {
                 element.element_state.set(ElementState::POPOVER_OPEN, open);

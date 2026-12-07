@@ -367,6 +367,17 @@ impl Node {
         }
     }
 
+    /// What this box and its descendants paint, in device pixels from its border box's
+    /// corner (see `LayoutData::ink_overflow`).
+    pub fn ink_overflow(&self) -> KurboRect {
+        self.layout_data().ink_overflow
+    }
+
+    /// Where this box was last painted (see [`crate::BaseDocument::take_paint_damage`]).
+    pub fn paint_bounds(&self) -> Option<KurboRect> {
+        self.try_layout_data().and_then(|data| data.paint_bounds)
+    }
+
     #[inline]
     pub fn scrollable_overflow(&self) -> &KurboRect {
         &self.layout_data().scrollable_overflow

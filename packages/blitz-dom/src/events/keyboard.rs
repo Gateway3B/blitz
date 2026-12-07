@@ -84,6 +84,8 @@ pub(crate) fn handle_key_or_input_event(
             return;
         }
 
+        // A key in a text field can move the caret or the selection without an input event.
+        doc.damage_node(node_id);
         let node = &mut doc.nodes[node_id];
         let Some(element_data) = node.element_data_mut() else {
             return;

@@ -144,6 +144,12 @@ pub struct BlitzDomPainter<'dom, 'a> {
 
     // Pre-computed `Scene`s for each CustomWidget
     resources: &'a PaintResources,
+
+    /// Only this part of the window, in screen coordinates, is painted (see
+    /// [`paint_scene_damaged`](crate::paint_scene_damaged)). `None` paints everything.
+    pub(crate) damage: Option<Rect>,
+    /// Where each box visited was painted, for the document's paint damage.
+    pub(crate) painted: RefCell<Vec<(NodeId, Option<Rect>)>>,
 }
 
 impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
@@ -200,7 +206,20 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
             draw_text_context: RefCell::new(DrawTextContext::default()),
             selection_ranges,
             resources,
+            damage: None,
+            painted: RefCell::new(Vec::new()),
         }
+    }
+
+    /// Paint only `damage` (screen coordinates), or everything with `None`.
+    pub(crate) fn with_damage(mut self, damage: Option<Rect>) -> Self {
+        self.damage = damage;
+        self
+    }
+
+    /// Where each box visited was painted.
+    pub(crate) fn into_painted(self) -> Vec<(NodeId, Option<Rect>)> {
+        self.painted.into_inner()
     }
 
     /// Draw the current tree to current render surface
@@ -223,6 +242,11 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
             return;
         };
         let root_id = root_element.id;
+        // Only the damage is painted: everything else is left as the last frame drew it.
+        let initial = Vec2::new(self.initial_x, self.initial_y);
+        if let Some(damage) = self.damage {
+            scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &(damage + initial));
+        }
         let bg_width = (self.width as f32).max(root_element.final_layout().size.width);
         let bg_height = (self.height as f32).max(root_element.final_layout().size.height);
 
@@ -300,6 +324,9 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
             }
         }
         self.paint_select_overlay(scene);
+        if self.damage.is_some() {
+            scene.pop_layer();
+        }
     }
 
     fn paint_select_overlay(&self, scene: &mut impl PaintScene) {
@@ -478,6 +505,8 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
         clip_rect: Rect,
     ) {
         let node = &self.dom.as_ref().tree()[node_id];
+        // Drawn nothing until found otherwise below.
+        self.painted.borrow_mut().push((node_id, None));
 
         // Only draw elements with a style
         let Some(styles) = node.primary_styles() else {
@@ -542,14 +571,16 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
             height: (size.height as f64 - scaled_pb.top - scaled_pb.bottom) * self.scale,
         };
 
-        // Don't render things that are out of view
-        let overflow = *node.scrollable_overflow();
+        // Don't render things that are out of view. The ink overflow is what this box and its
+        // descendants paint: its border box, shadows and the like, and what overflows it
+        // (inside it if it clips).
+        let ink = node.ink_overflow();
         let transform = self.node_transform(node, parent_style_transform);
         let screen_transform = Affine::translate(Vec2 {
             x: -self.initial_x,
             y: -self.initial_y,
         }) * transform;
-        let screen_bbox = screen_transform.transform_rect_bbox(overflow.union(border_box));
+        let screen_bbox = screen_transform.transform_rect_bbox(ink.union(border_box));
 
         // Cull elements that fall entirely outside the current clip rectangle. In addition to
         // the viewport, `clip_rect` is narrowed by any ancestor scrollport (see below), so this
@@ -575,6 +606,19 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
             ]
             .iter()
             .any(|c| c.abs() > f32_max)
+        {
+            return;
+        }
+
+        // Where it is painted, for the paint damage of later frames. A frame that paints
+        // only some damage leaves a box away from it as the last frame drew it.
+        let visible = screen_bbox.intersect(clip_rect);
+        self.painted.borrow_mut().push((node_id, Some(visible)));
+        if let Some(damage) = self.damage
+            && (visible.x1 <= damage.x0
+                || visible.x0 >= damage.x1
+                || visible.y1 <= damage.y0
+                || visible.y0 >= damage.y1)
         {
             return;
         }

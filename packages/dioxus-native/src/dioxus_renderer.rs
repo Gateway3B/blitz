@@ -123,6 +123,12 @@ impl DioxusNativeWindowRenderer {
                 {
                     inner_options = inner_options.desired_maximum_frame_latency(2);
                 }
+                // Keep each frame, so that the next paints only what changed (Blitz's paint
+                // damage): a picker wheel turning repaints the wheel, not the window.
+                #[cfg(not(any(feature = "vello", feature = "full-redraw")))]
+                {
+                    inner_options = inner_options.keep_frames(true);
+                }
                 let inner_renderer = InnerRenderer::with_options(inner_options);
             } else {
                 let inner_renderer = InnerRenderer::with_options(config);

@@ -7,8 +7,8 @@ use crate::convert_events::{
 use crate::dnd::IncomingDrag;
 use crate::event::{BlitzShellEvent, BlitzShellProxy, create_waker};
 use anyrender::WindowRenderer;
-use blitz_dom::Document;
-use blitz_paint::paint_scene;
+use blitz_dom::{Document, PaintDamage};
+use blitz_paint::{paint_scene, paint_scene_damaged};
 use blitz_traits::events::{
     BlitzPointerEvent, BlitzPointerId, BlitzWheelDelta, BlitzWheelEvent, BlitzWheelPhase,
     BlitzWheelSource, MouseEventButton, MouseEventButtons, PointerCoords, PointerDetails, UiEvent,
@@ -156,6 +156,11 @@ pub struct View<Rend: WindowRenderer> {
     /// brought above the keyboard.
     #[cfg(target_os = "android")]
     keyboard_reveal: (u32, Option<blitz_traits::node_id::NodeId>),
+    /// Paint the whole next frame, whatever the document's damage: after a resize, or when
+    /// the window shows again, the renderer may not have the last frame to draw over.
+    repaint_all: bool,
+    /// `BLITZ_FULL_REDRAW` is set: always paint everything (to rule out paint damage).
+    full_redraw_only: bool,
 
     #[cfg(target_arch = "wasm32")]
     pending_resize: Option<winit::dpi::PhysicalSize<u32>>,
@@ -277,6 +282,8 @@ impl<Rend: WindowRenderer> View<Rend> {
             safe_area_insets,
             #[cfg(target_os = "android")]
             keyboard_reveal: (0, None),
+            repaint_all: true,
+            full_redraw_only: std::env::var_os("BLITZ_FULL_REDRAW").is_some(),
             #[cfg(target_arch = "wasm32")]
             pending_resize: None,
             #[cfg(target_arch = "wasm32")]
@@ -414,6 +421,8 @@ impl<Rend: WindowRenderer> View<Rend> {
             height + insets.top + insets.bottom,
         );
 
+        // Everything is painted: what changed before does not matter.
+        let _ = inner.take_paint_damage();
         self.renderer.render(|scene| {
             paint_scene(
                 scene,
@@ -425,6 +434,7 @@ impl<Rend: WindowRenderer> View<Rend> {
                 insets.top,
             )
         });
+        self.repaint_all = false;
 
         true
     }
@@ -504,17 +514,38 @@ impl<Rend: WindowRenderer> View<Rend> {
         }
 
         if !is_blocked && is_visible {
-            self.renderer.render(|scene| {
-                paint_scene(
-                    scene,
-                    &mut inner,
-                    scale,
-                    width,
-                    height,
-                    insets.left,
-                    insets.top,
-                )
-            });
+            // Paint only what changed (see `blitz_dom::PaintDamage`), over the last frame
+            // where the renderer kept it, or nothing at all if nothing changed.
+            let damage = inner.take_paint_damage();
+            let damage = if std::mem::take(&mut self.repaint_all) || self.full_redraw_only {
+                PaintDamage::Full
+            } else {
+                damage
+            };
+            #[cfg(feature = "log-damage")]
+            log_damage(damage, width, height);
+            // The document's damage is from the viewport's corner; the window's surface also
+            // covers the safe area.
+            let offset = kurbo::Vec2::new(insets.left as f64, insets.top as f64);
+            let damage = match damage {
+                PaintDamage::None => None,
+                PaintDamage::Rect(rect) => Some(Some(rect + offset)),
+                PaintDamage::Full => Some(None),
+            };
+            if let Some(damage) = damage {
+                self.renderer.render_damaged(damage, |scene, kept| {
+                    paint_scene_damaged(
+                        scene,
+                        &mut inner,
+                        scale,
+                        width,
+                        height,
+                        insets.left,
+                        insets.top,
+                        kept.map(|rect| rect - offset),
+                    )
+                });
+            }
         }
 
         drop(inner);
@@ -599,6 +630,7 @@ impl<Rend: WindowRenderer> View<Rend> {
                 width + insets.left + insets.right,
                 height + insets.top + insets.bottom,
             );
+            self.repaint_all = true;
             self.request_redraw();
         }
     }
@@ -783,6 +815,7 @@ impl<Rend: WindowRenderer> View<Rend> {
             WindowEvent::Occluded(is_occluded) => {
                 self.is_visible = !is_occluded;
                 if self.is_visible {
+                    self.repaint_all = true;
                     self.request_redraw();
                 }
             },
@@ -1123,5 +1156,22 @@ mod tests {
         let size = PhysicalSize::new(100, 50);
         let insets = PhysicalInsets::new(40, 80, 40, 80);
         assert_eq!(content_size(size, insets), (0, 0));
+    }
+}
+
+/// Print how much of the window a frame paints (feature `log-damage`).
+#[cfg(feature = "log-damage")]
+fn log_damage(damage: PaintDamage, width: u32, height: u32) {
+    match damage {
+        PaintDamage::None => println!("damage: none"),
+        PaintDamage::Full => println!("damage: full"),
+        PaintDamage::Rect(rect) => println!(
+            "damage: {}x{} at {},{} ({:.0}% of the window)",
+            rect.width(),
+            rect.height(),
+            rect.x0,
+            rect.y0,
+            100.0 * rect.area() / (width as f64 * height as f64).max(1.0)
+        ),
     }
 }

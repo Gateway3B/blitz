@@ -71,6 +71,7 @@ impl BaseDocument {
         if self.get_node(select).is_none() {
             return false;
         }
+        self.damage_node(select);
         if option.is_some_and(|id| !self.select_options(select).contains(&id)) {
             return false;
         }

@@ -1,0 +1,483 @@
+//! Paint damage: a frame that paints only the damage the document reports, over the last
+//! frame, must be exactly the frame that paints everything. Each case renders a frame,
+//! changes the page, repaints only the damage on top of the old pixels, and compares every
+//! pixel with a full repaint. It also checks the damage is small where it should be.
+
+use anyrender::render_to_buffer;
+use anyrender_vello_cpu::VelloCpuImageRenderer;
+use blitz_dom::{BaseDocument, NodeId, PaintDamage, ScrollBehavior};
+use blitz_paint::{paint_scene, paint_scene_damaged};
+use blitz_test_harness::{Harness, HarnessOptions};
+use kurbo::Rect;
+
+const SIZE: u32 = 200;
+
+struct Frames {
+    harness: Harness,
+    scale: f64,
+    /// The last frame, as the renderer kept it.
+    pixels: Vec<u8>,
+}
+
+fn render(doc: &mut BaseDocument, scale: f64, damage: Option<Rect>) -> Vec<u8> {
+    let (width, height) = doc.viewport().window_size;
+    render_to_buffer::<VelloCpuImageRenderer, _>(
+        |scene| paint_scene_damaged(scene, doc, scale, width, height, 0, 0, damage),
+        width,
+        height,
+    )
+}
+
+impl Frames {
+    fn new(body: &str) -> Self {
+        Self::with_scale(body, 1.0)
+    }
+
+    fn with_scale(body: &str, scale: f32) -> Self {
+        let mut harness = Harness::from_html_with(
+            &format!(
+                r#"<html><body style="margin:0; background:white; font: 16px sans-serif">{body}</body></html>"#
+            ),
+            HarnessOptions {
+                width: SIZE,
+                height: SIZE,
+                scale,
+                ..Default::default()
+            },
+        );
+        harness.pump();
+        let pixels = {
+            let mut doc = harness.base_mut();
+            assert_eq!(
+                doc.take_paint_damage(),
+                PaintDamage::Full,
+                "the first frame"
+            );
+            render(&mut doc, scale as f64, None)
+        };
+        Self {
+            harness,
+            scale: scale as f64,
+            pixels,
+        }
+    }
+
+    fn node(&self, selector: &str) -> NodeId {
+        self.harness.node(selector)
+    }
+
+    fn style(&mut self, selector: &str, name: &str, value: &str) {
+        let id = self.node(selector);
+        self.harness
+            .base_mut()
+            .mutate()
+            .set_style_property(id, name, value);
+    }
+
+    /// Resolve and paint the next frame from its damage alone, check it against a full
+    /// repaint, and return the damage.
+    fn frame(&mut self) -> PaintDamage {
+        self.harness.pump();
+        let scale = self.scale;
+        let mut doc = self.harness.base_mut();
+        let damage = doc.take_paint_damage();
+        let partial = match damage {
+            PaintDamage::None => self.pixels.clone(),
+            PaintDamage::Full => render(&mut doc, scale, None),
+            PaintDamage::Rect(rect) => {
+                let painted = render(&mut doc, scale, Some(rect));
+                let (width, _) = doc.viewport().window_size;
+                let mut pixels = self.pixels.clone();
+                for y in rect.y0 as usize..rect.y1 as usize {
+                    for x in rect.x0 as usize..rect.x1 as usize {
+                        let i = (y * width as usize + x) * 4;
+                        pixels[i..i + 4].copy_from_slice(&painted[i..i + 4]);
+                    }
+                }
+                pixels
+            }
+        };
+        let full = render(&mut doc, scale, None);
+        let (width, _) = doc.viewport().window_size;
+        let wrong: Vec<(usize, usize)> = (0..full.len() / 4)
+            .filter(|i| full[i * 4..i * 4 + 4] != partial[i * 4..i * 4 + 4])
+            .map(|i| (i % width as usize, i / width as usize))
+            .collect();
+        if let Some(&(x, y)) = wrong.first() {
+            let (x0, x1) = (
+                wrong.iter().map(|p| p.0).min(),
+                wrong.iter().map(|p| p.0).max(),
+            );
+            let (y0, y1) = (
+                wrong.iter().map(|p| p.1).min(),
+                wrong.iter().map(|p| p.1).max(),
+            );
+            panic!(
+                "{} pixels differ from a full repaint, first at ({x}, {y}), within x {x0:?}..{x1:?} y {y0:?}..{y1:?}; damage {damage:?}",
+                wrong.len()
+            );
+        }
+        self.pixels = full;
+        damage
+    }
+}
+
+/// The damage's rectangle, failing on a full repaint or none.
+fn rect(damage: PaintDamage) -> Rect {
+    match damage {
+        PaintDamage::Rect(rect) => rect,
+        other => panic!("expected a damaged rectangle, got {other:?}"),
+    }
+}
+
+#[test]
+fn nothing_changed_paints_nothing() {
+    let mut frames = Frames::new(r#"<div style="width:50px; height:50px; background:red"></div>"#);
+    assert_eq!(frames.frame(), PaintDamage::None);
+}
+
+#[test]
+fn a_colour_change_paints_only_its_box() {
+    let mut frames = Frames::new(
+        r#"<div id="a" style="width:40px; height:30px; background:red"></div>
+           <div id="b" style="width:40px; height:30px; background:blue"></div>"#,
+    );
+    frames.style("#b", "background-color", "green");
+    let damage = rect(frames.frame());
+    assert!(
+        damage.width() <= 46.0 && damage.height() <= 36.0,
+        "{damage:?}"
+    );
+    assert!(damage.y0 >= 26.0, "{damage:?}");
+}
+
+#[test]
+fn a_moved_box_paints_where_it_was_and_where_it_is() {
+    let mut frames = Frames::new(
+        r#"<div id="a" style="width:30px; height:30px; margin-left:10px; background:red"></div>
+           <div style="width:30px; height:30px; background:blue"></div>"#,
+    );
+    frames.style("#a", "margin-left", "120px");
+    let damage = rect(frames.frame());
+    assert!(
+        damage.x0 <= 10.0 && damage.x1 >= 150.0 && damage.height() <= 36.0,
+        "{damage:?}"
+    );
+}
+
+#[test]
+fn a_box_that_grows_moves_what_follows() {
+    let mut frames = Frames::new(
+        r#"<div id="a" style="height:20px; background:red"></div>
+           <div style="height:20px; background:blue"></div>
+           <div style="height:20px; background:green"></div>"#,
+    );
+    frames.style("#a", "height", "50px");
+    frames.frame();
+}
+
+#[test]
+fn a_hidden_and_shown_box() {
+    let mut frames = Frames::new(
+        r#"<div style="position:relative; width:60px; height:60px">
+             <div id="a" style="position:absolute; left:100px; top:100px; width:40px; height:40px; background:red"></div>
+           </div>"#,
+    );
+    frames.style("#a", "display", "none");
+    frames.frame();
+    frames.style("#a", "display", "block");
+    frames.frame();
+}
+
+#[test]
+fn a_removed_box_outside_its_parent_is_painted_over() {
+    let mut frames = Frames::new(
+        r#"<div style="position:relative; width:20px; height:20px">
+             <div><div id="a" style="position:absolute; left:120px; top:120px; width:40px; height:40px; background:red"></div></div>
+           </div>"#,
+    );
+    let id = frames.node("#a");
+    frames.harness.base_mut().mutate().remove_node(id);
+    frames.frame();
+}
+
+#[test]
+fn a_transform_and_its_shadow() {
+    let mut frames = Frames::new(
+        r#"<div id="a" style="margin:40px; width:40px; height:40px; background:red; box-shadow: 0 6px 12px rgba(0,0,0,0.5)"></div>"#,
+    );
+    frames.style("#a", "transform", "translateX(60px) rotate(20deg)");
+    frames.frame();
+    frames.style("#a", "box-shadow", "0 0 30px 10px black");
+    frames.frame();
+    frames.style("#a", "box-shadow", "none");
+    frames.frame();
+}
+
+#[test]
+fn a_parent_moving_a_child_with_a_shadow() {
+    let mut frames = Frames::new(
+        r#"<div id="p" style="margin:20px; width:60px">
+             <div style="width:30px; height:30px; background:red; box-shadow: 20px 20px 10px blue"></div>
+           </div>"#,
+    );
+    frames.style("#p", "margin-left", "100px");
+    frames.frame();
+}
+
+#[test]
+fn an_outline_and_opacity() {
+    let mut frames = Frames::new(
+        r#"<div id="a" style="margin:50px; width:40px; height:40px; background:red"></div>"#,
+    );
+    frames.style("#a", "outline", "8px solid blue");
+    frames.frame();
+    frames.style("#a", "opacity", "0.5");
+    frames.frame();
+}
+
+#[test]
+fn text_that_changes() {
+    let mut frames = Frames::new(
+        r#"<p style="margin:10px">Strokes: <span id="n">4</span> and some words after it</p>
+           <p style="margin:10px">Another paragraph</p>"#,
+    );
+    let span = frames.node("#n");
+    let text = frames.harness.base().get_node(span).unwrap().children[0];
+    frames.harness.base_mut().mutate().set_node_text(text, "10");
+    let damage = rect(frames.frame());
+    // One line of text, and room for glyphs that reach past it.
+    assert!(damage.height() <= 60.0, "{damage:?}");
+}
+
+#[test]
+fn scrolling_a_box_paints_only_the_box() {
+    let rows: String = (0..30)
+        .map(|i| {
+            format!(
+                r#"<div style="height:20px; background:hsl({}, 70%, 60%)">{i}</div>"#,
+                i * 12
+            )
+        })
+        .collect();
+    let mut frames = Frames::new(&format!(
+        r#"<div style="height:20px">Above</div>
+           <div id="s" style="height:100px; width:120px; overflow:auto">{rows}</div>
+           <div style="height:20px">Below</div>"#
+    ));
+    let scroller = frames.node("#s");
+    for y in [30.0, 75.0, 0.0] {
+        frames
+            .harness
+            .base_mut()
+            .scroll_to(scroller, 0.0, y, ScrollBehavior::Instant);
+        let damage = rect(frames.frame());
+        assert!(damage.y0 >= 16.0 && damage.y1 <= 124.0, "{damage:?}");
+    }
+}
+
+#[test]
+fn scrolling_the_page_paints_everything() {
+    let mut frames =
+        Frames::new(r#"<div style="height:1000px; background:linear-gradient(red, blue)"></div>"#);
+    frames
+        .harness
+        .base_mut()
+        .set_viewport_scroll(blitz_dom::util::Point { x: 0.0, y: 40.0 });
+    assert_eq!(frames.frame(), PaintDamage::Full);
+}
+
+#[test]
+fn at_twice_the_scale() {
+    let mut frames = Frames::with_scale(
+        r#"<div id="a" style="width:30px; height:20px; background:red"></div>
+           <div id="b" style="width:30px; height:20px; margin-left:10px; background:blue; border-radius:6px"></div>"#,
+        2.0,
+    );
+    frames.style("#b", "margin-left", "40px");
+    frames.frame();
+    frames.style("#a", "background-color", "green");
+    let damage = rect(frames.frame());
+    assert!(
+        damage.width() <= 70.0 && damage.height() <= 50.0,
+        "{damage:?}"
+    );
+}
+
+#[test]
+fn full_frames_still_record() {
+    // A plain `paint_scene` (what every caller did before damage) records bounds too.
+    let mut harness = Harness::from_html_with(
+        r#"<div id="a" style="width:30px; height:30px; background:red"></div>"#,
+        HarnessOptions {
+            width: SIZE,
+            height: SIZE,
+            ..Default::default()
+        },
+    );
+    harness.pump();
+    let id = harness.node("#a");
+    let mut doc = harness.base_mut();
+    let _ = render_to_buffer::<VelloCpuImageRenderer, _>(
+        |scene| paint_scene(scene, &mut doc, 1.0, SIZE, SIZE, 0, 0),
+        SIZE,
+        SIZE,
+    );
+    let bounds = doc.get_node(id).unwrap().paint_bounds();
+    // The body's default 8px margin.
+    assert_eq!(bounds, Some(Rect::new(8.0, 8.0, 38.0, 38.0)));
+}
+
+#[test]
+fn z_index_fixed_and_sticky_boxes() {
+    let rows: String = (0..20)
+        .map(|i| {
+            format!(
+                r#"<div style="height:20px; background:hsl({}, 60%, 70%)">{i}</div>"#,
+                i * 17
+            )
+        })
+        .collect();
+    let mut frames = Frames::new(&format!(
+        r#"<div id="s" style="height:120px; overflow:auto; position:relative">
+             <div style="position:sticky; top:0; height:20px; background:black; color:white; z-index:2">Head</div>
+             {rows}
+           </div>
+           <div id="z" style="position:relative; z-index:5; margin-top:-40px; margin-left:60px; width:40px; height:40px; background:rgba(255,0,0,0.6)"></div>
+           <div id="f" style="position:fixed; right:10px; bottom:10px; width:30px; height:30px; background:orange"></div>"#
+    ));
+    let scroller = frames.node("#s");
+    for y in [25.0, 90.0] {
+        frames
+            .harness
+            .base_mut()
+            .scroll_to(scroller, 0.0, y, ScrollBehavior::Instant);
+        frames.frame();
+    }
+    frames.style("#z", "margin-left", "120px");
+    frames.frame();
+    frames.style("#f", "right", "100px");
+    frames.frame();
+}
+
+#[test]
+fn typing_in_a_field() {
+    let mut frames = Frames::new(
+        r#"<input id="i" style="margin:20px; width:120px; font-size:16px">
+           <div style="height:40px; background:blue"></div>"#,
+    );
+    frames.harness.click("#i");
+    frames.frame();
+    frames.harness.type_text("Birdie");
+    let damage = rect(frames.frame());
+    assert!(damage.height() <= 60.0, "{damage:?}");
+    frames.harness.press(keyboard_types::Key::Named(
+        keyboard_types::NamedKey::Backspace,
+    ));
+    frames.frame();
+    frames.harness.press(keyboard_types::Key::Named(
+        keyboard_types::NamedKey::ArrowLeft,
+    ));
+    frames.frame();
+}
+
+#[test]
+fn hover_and_a_running_transition() {
+    let mut frames = Frames::new(
+        r#"<style>
+             #b { width:60px; height:30px; margin:30px; background:rgb(200,0,0); transition: background-color 0.3s, transform 0.3s; }
+             #b:hover { background:rgb(0,0,200); transform: translateX(40px) scale(1.2); }
+           </style>
+           <div id="b"></div>
+           <div style="height:30px; background:green"></div>"#,
+    );
+    frames.harness.move_mouse_to(50.0, 40.0);
+    frames.frame();
+    for _ in 0..8 {
+        frames.harness.tick(0.05);
+        frames.frame();
+    }
+}
+
+#[test]
+fn a_wheel_whose_rows_tilt_as_it_scrolls() {
+    let rows: String = (0..12)
+        .map(|i| format!(r#"<div class="row">{i}: row</div>"#))
+        .collect();
+    let mut frames = Frames::new(&format!(
+        r#"<style>
+             #w {{ height:180px; width:150px; overflow-y:auto; scroll-snap-type: y mandatory; margin-left:20px }}
+             .row {{ height:36px; line-height:36px; text-align:center; scroll-snap-align:center;
+                     animation: tilt linear both; animation-timeline: view(); }}
+             @keyframes tilt {{
+               from {{ transform: perspective(300px) rotateX(60deg); opacity: 0.3 }}
+               50% {{ transform: none; opacity: 1 }}
+               to {{ transform: perspective(300px) rotateX(-60deg); opacity: 0.3 }}
+             }}
+           </style>
+           <div id="w"><div style="height:72px"></div>{rows}<div style="height:72px"></div></div>"#
+    ));
+    let wheel = frames.node("#w");
+    for y in [10.0, 36.0, 47.0, 108.0, 20.0] {
+        frames
+            .harness
+            .base_mut()
+            .scroll_to(wheel, 0.0, y, ScrollBehavior::Instant);
+        let damage = rect(frames.frame());
+        assert!(damage.x0 >= 5.0 && damage.x1 <= 185.0, "{damage:?}");
+    }
+}
+
+#[test]
+fn inline_backgrounds_markers_and_insertions() {
+    let mut frames = Frames::new(
+        r#"<ul id="l" style="margin:10px 0 0 40px; padding:0"><li>One</li><li id="two">Two</li></ul>
+           <p style="margin:10px">Some <span id="s" style="background:yellow">marked</span> text</p>"#,
+    );
+    frames.style("#s", "background-color", "pink");
+    frames.frame();
+    frames.style("#two", "list-style-type", "square");
+    frames.frame();
+    let list = frames.node("#l");
+    {
+        let mut doc = frames.harness.base_mut();
+        let mut mutator = doc.mutate();
+        let li = mutator.create_element(blitz_dom::qual_name!("li"), vec![]);
+        let text = mutator.create_text_node("Three");
+        mutator.append_children(li, &[text]);
+        mutator.append_children(list, &[li]);
+    }
+    frames.frame();
+}
+
+#[test]
+fn selecting_text_paints_everything() {
+    let mut frames = Frames::new(r#"<p id="p" style="margin:10px">Some words to select</p>"#);
+    {
+        let mut doc = frames.harness.base_mut();
+        let p = doc.query_selector("#p").unwrap().unwrap();
+        let text = doc.get_node(p).unwrap().children[0];
+        doc.set_text_selection(text, 0, text, 4);
+    }
+    assert_eq!(frames.frame(), PaintDamage::Full);
+}
+
+#[test]
+fn a_shadow_that_grows_then_moves_with_its_parent() {
+    let mut frames = Frames::new(
+        r#"<div id="p" style="margin:30px; width:60px">
+             <div id="c" style="width:30px; height:30px; background:red; outline: 2px solid green"></div>
+           </div>
+           <div style="height:30px; background:blue"></div>"#,
+    );
+    frames.style("#c", "box-shadow", "25px 25px 15px black");
+    frames.frame();
+    frames.style("#c", "outline-width", "10px");
+    frames.frame();
+    frames.style("#c", "filter", "blur(4px)");
+    frames.frame();
+    frames.style("#p", "margin-left", "110px");
+    frames.frame();
+    frames.style("#p", "margin-left", "10px");
+    frames.frame();
+}

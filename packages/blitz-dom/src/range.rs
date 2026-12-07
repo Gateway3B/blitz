@@ -243,6 +243,7 @@ impl BaseDocument {
 
     /// Sets a range input's value and queues its `input` event, if the value changed.
     fn set_range_value(&mut self, node_id: NodeId, value: f64) -> bool {
+        self.damage_node(node_id);
         let Some(range) = self.range_value(node_id) else {
             return false;
         };

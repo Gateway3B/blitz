@@ -65,9 +65,12 @@ mod query_selector;
 /// `<input type=range>`: its value, its parts, and changing it.
 mod range;
 pub use range::{RangeLayout, RangePart, RangeValue};
+/// What a frame has to paint again: the paint damage.
+mod paint_damage;
 mod resolve;
-/// Animations that follow scrolling (`animation-timeline: scroll()` and `view()`).
+/// Scroll snapping (`scroll-snap-type`) after a touch pan.
 mod scroll_snap;
+/// Animations that follow scrolling (`animation-timeline: scroll()` and `view()`).
 mod scroll_timeline;
 /// Computation of resolved CSS property values (`getComputedStyle()`)
 mod resolved_style;
@@ -128,6 +131,7 @@ pub use markup5ever::{
 };
 pub use mutator::DocumentMutator;
 pub use node::{Attribute, DocumentData, ElementData, Node, NodeData, TextNodeData};
+pub use paint_damage::PaintDamage;
 pub use parley::FontContext;
 pub use scrolling::{ScrollBehavior, ScrollLogicalPosition};
 pub use stylo::UserAgentStylesheet;
