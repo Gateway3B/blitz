@@ -53,6 +53,7 @@ mod has_selector_app_patterns;
 mod has_selector_invalidation;
 mod hidden_checkbox_input;
 mod hit_inline_embedded_box;
+mod hit_test_after_remove_node;
 mod hit_test_dropped_nodes;
 mod hit_test_translated;
 mod hoisted_child_removal;

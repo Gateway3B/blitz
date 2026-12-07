@@ -674,6 +674,7 @@ impl DocumentMutator<'_> {
         // interaction state referencing removed nodes can retarget to the
         // nearest surviving ancestor.
         self.process_removed_subtree(node_id);
+        self.remove_from_derived_paint_lists(node_id);
         self.doc.damage_painted_subtree(node_id);
 
         let node = &mut self.doc.nodes[node_id];
@@ -714,6 +715,7 @@ impl DocumentMutator<'_> {
             self.doc.invalidate_relative_selectors_for_removal(node_id);
         }
         self.process_removed_subtree(node_id);
+        self.remove_from_derived_paint_lists(node_id);
         self.doc.damage_painted_subtree(node_id);
 
         let node = self.doc.drop_node_ignoring_parent_with(node_id, on_drop);
@@ -764,6 +766,7 @@ impl DocumentMutator<'_> {
 
         for child_id in children {
             self.process_removed_subtree(child_id);
+            self.remove_from_derived_paint_lists(child_id);
             self.doc.damage_painted_subtree(child_id);
             let _ = self.doc.drop_node_ignoring_parent(child_id);
             if parent_is_in_doc {
@@ -1007,6 +1010,9 @@ impl DocumentMutator<'_> {
             }
             // Where it was painted, before it moves.
             self.doc.damage_painted_subtree(child_id);
+            if self.doc.nodes[child_id].parent.is_some() {
+                self.remove_from_derived_paint_lists(child_id);
+            }
             let child = &mut self.doc.nodes[child_id];
             self.mutations_occurred |= child_was_in_doc;
             let Some(old_parent_id) = child.parent.take() else {
@@ -1401,6 +1407,58 @@ impl<'doc> DocumentMutator<'doc> {
         });
 
         self.flush_eager_ops();
+    }
+
+    /// Take the subtree rooted at `node_id` out of the paint lists derived from the box
+    /// tree: the `paint_children` of layout parents outside it and the hoisted children of
+    /// the nearest stacking-context root. `resolve()` rebuilds them, but a hit test can run
+    /// between a mutation and the next resolve and must not reach a node that is gone.
+    ///
+    /// `display: contents` gives descendants layout parents outside the subtree too, so
+    /// every subtree node's layout parent is looked at. Call it while the parent links are
+    /// still intact.
+    fn remove_from_derived_paint_lists(&mut self, node_id: NodeId) {
+        let doc = &mut *self.doc;
+
+        let mut subtree = HashSet::new();
+        let mut stack = vec![node_id];
+        while let Some(id) = stack.pop() {
+            subtree.insert(id);
+            if let Some(node) = doc.nodes.get(id) {
+                stack.extend(node.children.iter().copied());
+            }
+        }
+
+        let mut cleaned_parents: Vec<NodeId> = Vec::new();
+        for &id in &subtree {
+            let Some(parent_id) = doc.nodes.get(id).and_then(|node| node.layout_parent.get())
+            else {
+                continue;
+            };
+            if subtree.contains(&parent_id) || cleaned_parents.contains(&parent_id) {
+                continue;
+            }
+            cleaned_parents.push(parent_id);
+            if let Some(paint_children) = doc.nodes[parent_id].paint_children.borrow_mut().as_mut()
+            {
+                paint_children.retain(|child_id| !subtree.contains(child_id));
+            }
+        }
+
+        // Hoisted entries live in the nearest stacking-context root above the subtree.
+        let mut current = doc.nodes[node_id].layout_parent.get();
+        while let Some(id) = current {
+            let Some(node) = doc.nodes.get_mut(id) else {
+                break;
+            };
+            if let Some(sc) = node.stacking_context.as_mut() {
+                sc.children
+                    .retain(|child| !subtree.contains(&child.node_id));
+                sc.sort();
+                break;
+            }
+            current = node.layout_parent.get();
+        }
     }
 
     fn process_removed_subtree(&mut self, node_id: NodeId) {
