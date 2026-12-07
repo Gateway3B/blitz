@@ -6,6 +6,7 @@ use accesskit::{
     TreeId, TreeInfo, TreeUpdate,
 };
 use style::properties::longhands::visibility;
+use style::values::specified::box_::DisplayOutside;
 use stylo_taffy::CopyStyleGetters;
 
 impl BaseDocument {
@@ -44,9 +45,18 @@ impl BaseDocument {
         let mut labelled_by_nodes = Vec::new();
         let mut described_by_nodes = Vec::new();
         let mut label_nodes = Vec::new();
+        // Nodes named by the text inside them: that text is not exposed again.
+        let mut named_from_content = std::collections::HashSet::new();
 
         self.visit(|node_id, node| {
+            let in_named = node
+                .parent
+                .is_some_and(|parent| named_from_content.contains(&parent));
+            // Whitespace between elements says nothing, and the text of a node named by
+            // its content is already its name.
             if node.is_hidden_from_accessibility_tree()
+                || (node.is_text_node()
+                    && (in_named || node.text_content().trim_ascii().is_empty()))
                 || node
                     .parent
                     .map(|p| hidden_nodes.contains(&p))
@@ -61,6 +71,9 @@ impl BaseDocument {
                 .map(|(_, parent)| parent)
                 .unwrap_or(&mut window);
             let (id, builder) = self.build_accessibility_node(node, parent);
+            if in_named || names_from_content(builder.role()) {
+                named_from_content.insert(node_id);
+            }
 
             if node.attr(local_name!("aria-labelledby")).is_some() {
                 labelled_by_nodes.push(node_id);
@@ -255,6 +268,13 @@ impl BaseDocument {
 
             if let Some(aria_label) = element_data.attr(local_name!("aria-label")) {
                 builder.set_label(aria_label);
+            } else if names_from_content(role) {
+                // https://www.w3.org/TR/accname-1.2/#comp_name_from_content
+                let mut text = FlatText::default();
+                node.write_flat_text_content(&mut text);
+                if !text.text.is_empty() {
+                    builder.set_label(text.text);
+                }
             } else if role == Role::Image
                 && let Some(alt) = element_data.attr(local_name!("alt"))
             {
@@ -280,9 +300,12 @@ impl BaseDocument {
 
             builder.set_html_tag(name);
         } else if node.is_text_node() {
-            builder.set_role(Role::TextRun);
-            builder.set_value(node.text_content());
-            parent.push_labelled_by(id)
+            // Static text: AccessKit reads a `Label`'s value as its name. A control's name
+            // from its content is set on the control (see `names_from_content`).
+            let mut text = FlatText::default();
+            text.push(&node.text_content());
+            builder.set_role(Role::Label);
+            builder.set_value(text.text);
         }
 
         parent.push_child(id);
@@ -395,7 +418,18 @@ impl BlitzDomNode {
             NodeData::Text(data) => out.push(&data.content),
             NodeData::Element(..) | NodeData::AnonymousBlock(..) => {
                 for &child_id in &self.children {
-                    self.with(child_id).write_flat_text_content(out);
+                    let child = self.with(child_id);
+                    // A block's text is a word apart from what is around it.
+                    let block = child.primary_styles().is_some_and(|style| {
+                        style.clone_display().outside() != DisplayOutside::Inline
+                    });
+                    if block {
+                        out.break_word();
+                    }
+                    child.write_flat_text_content(out);
+                    if block {
+                        out.break_word();
+                    }
                 }
             }
             _ => {}
@@ -533,6 +567,32 @@ fn set_states(builder: &mut AccessKitNode, node: &BlitzDomNode, element: &Elemen
     if attr(local_name!("aria-busy")) == Some("true") {
         builder.set_busy();
     }
+}
+
+/// Roles whose name comes from the text inside them when nothing else names them.
+/// <https://www.w3.org/TR/wai-aria-1.2/#namefromcontent>
+fn names_from_content(role: Role) -> bool {
+    matches!(
+        role,
+        Role::Button
+            | Role::CheckBox
+            | Role::Cell
+            | Role::ColumnHeader
+            | Role::DisclosureTriangle
+            | Role::GridCell
+            | Role::Heading
+            | Role::Link
+            | Role::ListBoxOption
+            | Role::MenuItem
+            | Role::MenuItemCheckBox
+            | Role::MenuItemRadio
+            | Role::RadioButton
+            | Role::RowHeader
+            | Role::Switch
+            | Role::Tab
+            | Role::Tooltip
+            | Role::TreeItem
+    )
 }
 
 fn role_from_name(name: &str) -> Option<Role> {

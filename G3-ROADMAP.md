@@ -51,7 +51,12 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   suite: 683 tests pass on `g3`) and the GPU renderer in a window (g3-ui's
   gallery, `g3-ui/native`).
 - ☑ Parity harness (see "Parity" below).
-- ☐ WPT checkout at `wpt/WPT_COMMIT` for engine work.
+- ☑ WPT checkout at `wpt/WPT_COMMIT` for engine work: `Projects/wpt`, shallow
+  at the pinned commit. Results per run are kept in `Projects/wpt-results`
+  (`compare.py old.json new.json lost.txt` lists what changed). On 2026-12-07,
+  css, svg and html/rendering at `705f393a6`: upstream `56fe76f18` passes
+  19,832 tests (130,987 subtests), `g3` 20,414 (134,456): 665 more pass and 83
+  fewer (see "WPT regressions" in W2).
 - ☑ Carry the still-relevant patches from the October `blitz-exp` experiment.
   Shift+wheel, Android night mode (and following a switch while running) and
   ending the process when Android starts a second Activity are carried; so is
@@ -395,6 +400,30 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
     fallback; the arm64 phone does not have the problem. Options: NEON for
     32-bit ARM upstream in fearless_simd, culling tiles outside the clip in
     vello_common, or a retained layer for content under an animation.
+- ◐ **Web view against native, same app, same screens** (2026-12-07). Swift
+  Circuits built twice from `native-blitz` for the emulator (release,
+  `SERVER_URL=https://swift-circuits.invalid`): `--features mobile` (the web
+  view) and `--features native --renderer native`. One script,
+  `swift-circuits/target/compare/measure.sh`, runs both through the same steps:
+  three cold starts timed to the first screen with content, 10 s of CPU on the
+  home screen and on a lesson (`/proc/<pid>/stat`), PSS, and `smoothness.mjs`
+  on each (3 × 4 s). Emulator (`G3_Native_TabA`), so the CPU and frame numbers
+  only compare the two with each other:
+
+  | | Web view | Native |
+  | --- | --- | --- |
+  | First content after launch | 3.7–4.6 s | 2.4–2.6 s |
+  | CPU, home idle (% of a core) | 58 app + 31 web renderer = 89 | 51 |
+  | CPU, lesson | 77 + 31 = 108 | 55 |
+  | Memory (PSS) | 111 MB app + 69 MB renderer = 180 MB | 103 MB |
+  | Home animation | 47–49 fps, 24–27% of refreshes missed | 52–54 fps, 16–19% missed |
+  | Lesson animation | 48–49 fps, 24–26% missed | 52–53 fps, 20–21% missed |
+  | APK | 20.0 MB | 31.0 MB |
+
+  Native starts faster, uses about half the CPU and 40% less memory, and drops
+  fewer frames; its APK is 11 MB larger (the engine, and the Vorbis copy of the
+  music). Both draw the same screens (`compare/side-by-side.png`). Next: the
+  same on the Tab A (needs it unlocked), where the GPU and CPU are the limit.
 - ☐ iOS build (Mac session).
 - ☐ Accessibility pass (TalkBack / VoiceOver) through AccessKit.
 

@@ -11,7 +11,9 @@ use std::sync::Arc;
 
 const HTML: &str = r#"<html><body style="margin:0">
     <div id="box" style="margin: 20px 0 0 10px; width: 300px; height: 100px">some text</div>
-    <button id="button">Go</button>
+    <button id="button"><span>Go</span> <b>now</b></button>
+    <p id="para">Some <em>static</em> text</p>
+    <button id="card"><div>DAILY</div><div>0 of 3 today</div></button>
     <button id="disabled" disabled>No</button>
     <div id="fake" role="button">Fake</div>
     <div id="plain">Plain</div>
@@ -141,4 +143,28 @@ fn live_regions_and_image_names() {
     let doc = doc();
     assert_eq!(node(&doc, "status").live(), Some(Live::Polite));
     assert_eq!(node(&doc, "img").label(), Some("A cat"));
+}
+
+#[test]
+fn controls_are_named_by_the_text_inside_and_text_is_read() {
+    let doc = doc();
+    assert_eq!(node(&doc, "button").label(), Some("Go now"));
+    // Blocks inside are words apart, and their text is not exposed a second time.
+    assert_eq!(node(&doc, "card").label(), Some("DAILY 0 of 3 today"));
+    let tree = doc.build_accessibility_tree();
+    let labels: Vec<_> = tree
+        .nodes
+        .iter()
+        .filter_map(|(_, node)| node.value())
+        .collect();
+    assert!(!labels.contains(&"DAILY"));
+    // A paragraph is not named by its text: its text nodes are read themselves, as labels.
+    assert_eq!(node(&doc, "para").label(), None);
+    let tree = doc.build_accessibility_tree();
+    let para = NodeId(id_of(&doc, "para").as_u64());
+    let (_, para_node) = tree.nodes.iter().find(|(id, _)| *id == para).unwrap();
+    let first = para_node.children()[0];
+    let (_, text) = tree.nodes.iter().find(|(id, _)| *id == first).unwrap();
+    assert_eq!(text.role(), accesskit::Role::Label);
+    assert_eq!(text.value(), Some("Some"));
 }
