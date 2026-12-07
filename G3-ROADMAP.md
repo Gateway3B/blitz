@@ -287,12 +287,25 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   from `SERVER_URL` as a phone does. Not yet run against a local server
   (the game's compose DB needs a port other than 8000, which another
   project holds).
-- ☐ Google and Apple on desktop native: g3-auth draws the web button there
-  (an empty container Google's script would fill), so nothing shows above
-  "Or use email". A desktop flow needs a browser hand-off (system browser,
-  loopback redirect, and a server route that takes an authorization code):
-  a design decision for the maintainer, not started. Purchases have no
-  desktop store, as before.
+- ◐ Google and Apple on desktop native (g3-auth `native-blitz`, 2026-12-07):
+  both buttons now sign in in the system browser and come back to a
+  one-request listener on `127.0.0.1` (RFC 8252).
+  - Google (`google-desktop`): a **Desktop app** OAuth client, PKCE and
+    `state`, and the code exchanged in the app. The ID token goes to the
+    phones' callback with the server's nonce, and the server accepts the
+    desktop client (`GOOGLE_DESKTOP_CLIENT_ID`).
+  - Apple (`apple-desktop`): Apple returns only to HTTPS, so this is
+    Android's handoff. The app names its listener's port
+    (`ApplePrepare::loopback_port`), the server redirects the browser there
+    with the one-time code, and the app redeems the code with its secret.
+  - Swift Circuits turns both on under `native`; its account screen on
+    Windows native (`render-native --click .sc-account-banner`) now shows
+    both buttons, enabled when built with the client ids.
+  - Tested by unit tests of the listener, PKCE (RFC 7636's vector),
+    `state` and code parsing, and the challenge's stored return. Not run
+    end to end: that needs a Google Desktop client and Apple's Services ID
+    on a reachable server, which the maintainer has to create.
+  - Purchases have no desktop store, as before.
 - Found on the way: a range input with no author styling drew nothing and
   laid out at 0×0 (the UA stylesheet lacked `appearance: auto` and a size);
   fixed, with paint tests in `range_input.rs`.
