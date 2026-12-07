@@ -32,15 +32,13 @@ use taffy::{Point, Rect};
 /// hoisted by Taffy, otherwise `layout_parent`, which is set for every layout
 /// child by `resolve_layout_children`, anonymous blocks included).
 ///
-/// A box in the top layer also paints the `position: fixed` boxes inside it, whose
-/// containing block is the viewport and not the top-layer box: for those the offset is
-/// the difference between where the two chains put them.
+/// A stacking context (or a box in the top layer) also paints the out-of-flow boxes
+/// inside it whose containing block is outside it (a `position: fixed` box, contained by
+/// the viewport, in a z-indexed overlay): for those the offset is the difference between
+/// where the two chains put them.
 pub fn hoisted_child_position(tree: &NodeTree, sc_root_id: NodeId, child_id: NodeId) -> Point<f32> {
     let (mut position, reached) = position_on_chain(tree, Some(sc_root_id), child_id);
-    if !reached
-        && let Some(sc_root) = tree.get(sc_root_id)
-        && sc_root.is_top_layer_box()
-    {
+    if !reached && let Some(sc_root) = tree.get(sc_root_id) {
         let (origin, _) = position_on_chain(tree, None, sc_root_id);
         let location = sc_root.visual_location();
         // The painter scrolls everything it paints with the box's own content.
@@ -350,9 +348,10 @@ impl BaseDocument {
                     self.nodes
                         .get(id)
                         .is_some_and(|n| n.layout_parent.get() != Some(node_id))
-                        // A fixed box inside a box in the top layer is painted by that box
-                        // (below), though this node contains it.
-                        && self.top_layer_painter(node_id, id).is_none()
+                        // A box inside a stacking context (or a box in the top layer) below
+                        // this node is painted by that box (below), though this node
+                        // contains it.
+                        && self.adopting_painter(node_id, id).is_none()
                 })
                 .map(|id| {
                     let anchor = self
@@ -428,19 +427,26 @@ impl BaseDocument {
                 self.attach_hoisted_past_parent(hoisted_id, is_flex_or_grid, &mut entries);
             }
 
-            // A box in the top layer is a stacking context for everything inside it,
-            // including the `position: fixed` boxes that the viewport contains: they are in
-            // the hoisted list of this box's containing block (the root element).
-            if self.nodes[node_id].is_top_layer_box()
-                && let Some(containing_block) = self.nodes[node_id].oof_containing_block.get()
-            {
-                let adopted: Vec<NodeId> = self.nodes[containing_block]
-                    .hoisted_children
-                    .borrow()
-                    .iter()
-                    .copied()
-                    .filter(|&id| self.top_layer_painter(containing_block, id) == Some(node_id))
-                    .collect();
+            // A stacking context (and a box in the top layer) paints everything inside
+            // it, including the out-of-flow boxes contained by a box outside it (a
+            // `position: fixed` box, whose containing block is the viewport, inside a
+            // z-indexed overlay): they are in the hoisted lists of those containing blocks.
+            if stacking_context.is_none() || self.nodes[node_id].is_top_layer_box() {
+                let mut adopted: Vec<NodeId> = Vec::new();
+                let mut ancestor = self.nodes[node_id].layout_parent.get();
+                while let Some(containing_block) = ancestor {
+                    adopted.extend(
+                        self.nodes[containing_block]
+                            .hoisted_children
+                            .borrow()
+                            .iter()
+                            .copied()
+                            .filter(|&id| {
+                                self.adopting_painter(containing_block, id) == Some(node_id)
+                            }),
+                    );
+                    ancestor = self.nodes[containing_block].layout_parent.get();
+                }
                 for id in adopted {
                     self.build_paint_tree_impl(
                         id,
@@ -546,11 +552,14 @@ impl BaseDocument {
         entries.push(HoistedPaintChild::new_top_layer(child_id, order));
     }
 
-    /// The box in the top layer that paints `id`, a box hoisted to `containing_block`, in
-    /// its place: the nearest one between the two on `id`'s layout-parent chain. `None` for
-    /// a box that is in the top layer itself, which the containing block paints.
-    fn top_layer_painter(&self, containing_block: NodeId, id: NodeId) -> Option<NodeId> {
-        if self.top_layer.is_empty() || self.nodes.get(id)?.is_top_layer_box() {
+    /// The box that paints `id`, a box hoisted to `containing_block`, in its place: the
+    /// nearest stacking-context root or box in the top layer between the two on `id`'s
+    /// layout-parent chain (CSS 2.1 Appendix E: a box belongs to the stacking context of
+    /// its nearest ancestor that forms one, wherever its containing block is). `None` when
+    /// there is none, or for a box that is in the top layer itself, which the containing
+    /// block paints.
+    fn adopting_painter(&self, containing_block: NodeId, id: NodeId) -> Option<NodeId> {
+        if self.nodes.get(id)?.is_top_layer_box() {
             return None;
         }
         let mut current = self.nodes[id].layout_parent.get();
@@ -559,7 +568,7 @@ impl BaseDocument {
                 break;
             }
             let ancestor = self.nodes.get(ancestor_id)?;
-            if ancestor.is_top_layer_box() {
+            if ancestor.is_top_layer_box() || ancestor.is_stacking_context_root(false) {
                 return Some(ancestor_id);
             }
             current = ancestor.layout_parent.get();

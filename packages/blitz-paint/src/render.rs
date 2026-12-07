@@ -47,7 +47,7 @@ use style::{
     },
 };
 
-use kurbo::{self, Affine, Insets, Point, Rect, Shape, Size, Stroke, Vec2};
+use kurbo::{self, Affine, Insets, Point, Rect, Shape, Stroke, Vec2};
 use peniko::{self, BlendMode, Fill, ImageData, ImageSampler};
 use style::computed_values::isolation::T as Isolation;
 use style::computed_values::position::T as Position;
@@ -556,11 +556,6 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
             padding,
             ..
         } = *node.final_layout();
-        let box_size = Size::new(
-            size.width as f64 * self.scale,
-            size.height as f64 * self.scale,
-        );
-        let border_box = Rect::from_origin_size(Point::ORIGIN, box_size);
         let scaled_pb = (padding + border).map(f64::from);
         let content_position = kurbo::Point {
             x: scaled_pb.left,
@@ -574,13 +569,13 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
         // Don't render things that are out of view. The ink overflow is what this box and its
         // descendants paint: its border box, shadows and the like, and what overflows it
         // (inside it if it clips).
-        let ink = node.ink_overflow();
+        let painted_extent = node.painted_extent(self.scale);
         let transform = self.node_transform(node, parent_style_transform);
         let screen_transform = Affine::translate(Vec2 {
             x: -self.initial_x,
             y: -self.initial_y,
         }) * transform;
-        let screen_bbox = screen_transform.transform_rect_bbox(ink.union(border_box));
+        let screen_bbox = screen_transform.transform_rect_bbox(painted_extent);
 
         // Cull elements that fall entirely outside the current clip rectangle. In addition to
         // the viewport, `clip_rect` is narrowed by any ancestor scrollport (see below), so this
@@ -748,7 +743,10 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
                     .map(|f| f.expansion_rect())
                     .unwrap_or(Rect::ZERO);
 
-                let mut effect_layer_clip = border_box;
+                // Everything the box paints: what overflows it, and the boxes its
+                // stacking context paints (an absolutely positioned child whose
+                // containing block is outside it fades with it).
+                let mut effect_layer_clip = border_box.union(painted_extent);
                 effect_layer_clip.x0 += filter_expansion_area.x0;
                 effect_layer_clip.y0 += filter_expansion_area.y0;
                 effect_layer_clip.x1 += filter_expansion_area.x1;

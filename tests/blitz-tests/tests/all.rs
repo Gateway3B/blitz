@@ -54,6 +54,7 @@ mod has_selector_invalidation;
 mod hidden_checkbox_input;
 mod hit_inline_embedded_box;
 mod hit_test_dropped_nodes;
+mod hit_test_translated;
 mod hoisted_child_removal;
 mod hover_dom_ancestors;
 mod hover_follows_layout;
