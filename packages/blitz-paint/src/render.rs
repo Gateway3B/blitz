@@ -8,7 +8,6 @@ mod mask;
 mod svg;
 
 use blitz_dom::CopyStyleGetters;
-use blitz_dom::ViewTransitionPhase;
 use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -289,16 +288,13 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
 
         // A view transition shows the old state's images while the DOM
         // changes, and then only its own pseudo-element tree.
-        let phase = self.dom.view_transition_phase();
-        let tree = self.dom.view_transition_tree();
-        if phase == Some(ViewTransitionPhase::Capturing)
-            && self.dom.view_transition_ready_for_update()
-        {
-            self.paint_view_transition_old_state(scene);
-        } else if let (Some(ViewTransitionPhase::Animating), Some(tree)) = (phase, tree) {
+        if let Some(tree) = self.dom.view_transition_tree_ready() {
             self.paint_view_transition_tree(scene, tree);
+        } else if self.dom.view_transition_ready_for_update() {
+            // Held until the tree over the new state can be painted.
+            self.paint_view_transition_old_state(scene);
         } else {
-            if phase == Some(ViewTransitionPhase::Capturing) {
+            if self.dom.view_transition_needs_old_images() {
                 self.record_view_transition_old_images();
             }
             self.render_element(

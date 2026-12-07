@@ -136,6 +136,8 @@ fn move_card(harness: &mut Harness) {
 fn a_transition_animates_a_named_element_from_its_old_box_to_its_new_one() {
     let mut harness = card_page();
     assert!(harness.base_mut().start_view_transition());
+    // The next style and layout pass captures the old state.
+    harness.pump();
     let old: Vec<_> = harness.base().view_transition_old_elements();
     assert_eq!(old.len(), 2, "the root and the card");
     // What the painter does at the next frame.
@@ -144,6 +146,8 @@ fn a_transition_animates_a_named_element_from_its_old_box_to_its_new_one() {
 
     move_card(&mut harness);
     harness.base_mut().view_transition_update_done();
+    // One pass captures the new state and builds the tree; the next styles it.
+    harness.tick(0.0);
     harness.tick(0.0);
     let card = group(&harness, "card").expect("a group for the card");
     let width = |harness: &Harness| {
@@ -175,7 +179,9 @@ fn two_elements_with_one_name_skip_the_transition() {
          <div style='view-transition-name: x'></div></body></html>",
         HarnessOptions::default(),
     );
-    assert!(!harness.base_mut().start_view_transition());
+    harness.base_mut().start_view_transition();
+    // Found when the old state is captured, at the next pass.
+    harness.pump();
     assert_eq!(harness.base().view_transition_phase(), None);
 }
 

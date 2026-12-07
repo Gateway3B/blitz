@@ -135,8 +135,8 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
      Transitions page runs it on the Android emulator (a recording shows the
      Material back motion fade through, frame by frame); the transition runs
      in a task of its own, since navigating drops the handler's task.
-  Follow-up: capture the old and new states at the next style pass, as the
-  spec does, instead of at the calls, so a caller need not resolve first.
+  The old and new states are captured at the next style and layout pass
+  after the calls, as the spec does, so a caller need not resolve first.
   The stylesheet needs no view-transition classes, `@view-transition` or
   `:active-view-transition`.
 - ☐ `paint-order`, `transform-box` (Swift Circuits labels and part animations).
