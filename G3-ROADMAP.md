@@ -462,6 +462,26 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   explore-by-touch depends on hover events reaching the decor view (unverified),
   scroll actions, iOS (VoiceOver), and a pass over g3-ui's components.
 
+### W7 — The other g3 apps
+Ten more apps use g3-ui (ad-sentinel, big-dill, donation-engine,
+greenside-partee, keyscribe, media-mancer, skicut, tally, tawny and g3-stack;
+Wealth Wedges is kept apart). Most style with Tailwind v4 on top of g3-ui.
+- ☑ Tailwind v4 needs: `@property` (its `--tw-*` initial values; without it
+  shadows, rings and transforms computed to nothing), `system-ui`, and
+  `color-mix()`; enabled in Blitz 2026-12-07 (W2). Its reset's selector list
+  (`::backdrop`, `::file-selector-button`) parses in Servo mode.
+- ◐ **g3-stack**, the template the apps are made from (branch
+  `native-blitz`, 2026-12-07): a `native` feature as in Swift Circuits (Blitz
+  launch, Android `android_main`, the stylesheet inlined, the updater polled
+  with `dioxus-timers` instead of a page interval). It builds for the
+  emulator and starts styled, at its "Can't reach the server" screen (built
+  with an unreachable `SERVER_URL`). Not yet: the server build on this
+  machine (rustc crashes on `surrealdb-core` while the emulator holds the
+  memory), so sign-in and the notes feature are unchecked natively.
+- ☐ Each app: carry the template's `native` feature over, replace its
+  scripts (tawny 17 files, keyscribe 29 JS files are the most), check its
+  screens against the web view.
+
 ## Parity: how we find engine bugs
 
 ```sh
