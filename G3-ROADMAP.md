@@ -129,7 +129,12 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
      page underneath during a transition; an element's own transform is
      drawn in its image rather than moved to its group; `mix-blend-mode:
      plus-lighter` between old and new images.
-  5. ☐ g3-route-transitions calls it under `native`.
+  5. ◐ g3-route-transitions calls it under `native` (its branch
+     `native-blitz`; g3-ui's `native` turns it on with `transitions`), through
+     dioxus-native-dom's new `DocumentHandle`. Not yet run on a device: the
+     native gallery needs a routed demo.
+  Follow-up: capture the old and new states at the next style pass, as the
+  spec does, instead of at the calls, so a caller need not resolve first.
   The stylesheet needs no view-transition classes, `@view-transition` or
   `:active-view-transition`.
 - ☐ `paint-order`, `transform-box` (Swift Circuits labels and part animations).
