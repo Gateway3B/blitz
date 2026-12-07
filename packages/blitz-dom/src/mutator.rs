@@ -1488,6 +1488,7 @@ impl<'doc> DocumentMutator<'doc> {
                 SpecialElementData::TextInput(_) => {}
                 SpecialElementData::CheckboxInput(_) => {}
                 SpecialElementData::Select(_) => {}
+                SpecialElementData::ViewTransition(_) => {}
                 #[cfg(feature = "file-input")]
                 SpecialElementData::FileInput(_) => {}
                 SpecialElementData::None => {}

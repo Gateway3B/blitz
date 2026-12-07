@@ -6,6 +6,7 @@ use std::sync::atomic::Ordering;
 use crate::layout::damage::compute_layout_damage;
 use crate::node::Node;
 use crate::node::NodeData;
+use crate::node::SpecialElementData;
 use markup5ever::{LocalName, LocalNameStaticSet, Namespace, NamespaceStaticSet, local_name};
 use selectors::bloom::BLOOM_HASH_MASK;
 use selectors::{
@@ -203,7 +204,20 @@ impl selectors::Element for BlitzNode<'_> {
     }
 
     fn is_pseudo_element(&self) -> bool {
-        matches!(self.data, NodeData::AnonymousBlock(_))
+        matches!(self.data, NodeData::AnonymousBlock(_)) || self.view_transition_pseudo().is_some()
+    }
+
+    fn pseudo_element_originating_element(&self) -> Option<Self> {
+        // Every view transition pseudo-element hangs off the root element,
+        // however deep in their own tree it is.
+        if self.view_transition_pseudo().is_some() {
+            let mut root = selectors::Element::parent_element(self)?;
+            while let Some(parent) = selectors::Element::parent_element(&root) {
+                root = parent;
+            }
+            return Some(root);
+        }
+        selectors::Element::parent_element(self)
     }
 
     // These methods are implemented naively since we only threaded real nodes and not fake nodes
@@ -335,6 +349,9 @@ impl selectors::Element for BlitzNode<'_> {
         pe: &PseudoElement,
         _context: &mut MatchingContext<Self::Impl>,
     ) -> bool {
+        if let Some(pseudo) = self.view_transition_pseudo() {
+            return pseudo.matches(pe);
+        }
         let pseudo = match self.try_stylo_element_data().and_then(|s| s.get()) {
             Some(el) => el
                 .styles
@@ -436,7 +453,22 @@ impl selectors::Element for BlitzNode<'_> {
     }
 }
 
+impl<'a> BlitzNode<'a> {
+    /// The `::view-transition*` pseudo-element this node is, if it is part of
+    /// a running view transition's pseudo-element tree.
+    pub(crate) fn view_transition_pseudo(&self) -> Option<&'a PseudoElement> {
+        match &self.0.element_data()?.special_data {
+            SpecialElementData::ViewTransition(pseudo) => Some(pseudo),
+            _ => None,
+        }
+    }
+}
+
 impl<'a> TElement for BlitzNode<'a> {
+    fn implemented_pseudo_element(&self) -> Option<PseudoElement> {
+        self.view_transition_pseudo().cloned()
+    }
+
     type ConcreteNode = BlitzNode<'a>;
 
     type TraversalChildrenIterator = Traverser<'a>;

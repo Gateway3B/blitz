@@ -237,6 +237,8 @@ impl BaseDocument {
         self.subdoc_is_animating = subdoc_is_animating;
         timer.record_time("subdocs");
 
+        self.update_view_transition_after_resolve();
+
         timer.print_times(&format!("Resolve({}): ", self.id()));
     }
 
