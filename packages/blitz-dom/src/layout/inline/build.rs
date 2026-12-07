@@ -14,6 +14,7 @@ use stylo_taffy::CopyStyleGetters;
 
 use crate::{
     NodeData,
+    layout::inline_span::InlineSpanBox,
     layout::list::BULLET_FONT_FAMILY,
     layout::replaced::is_inline_box_element,
     node::{
@@ -312,9 +313,10 @@ pub(crate) fn build_inline_layout_into(
                         } else if node.before().is_some()
                             || !node.children.is_empty()
                             || node.after().is_some()
+                            || InlineSpanBox::has_inline_edges(node)
                         {
                             // node.remove_damage(CONSTRUCT_DESCENDENT | CONSTRUCT_FC | CONSTRUCT_BOX);
-                            let style = node
+                            let mut style = node
                                 .primary_styles()
                                 .map(|s| stylo_to_parley::style(node.id, &s))
                                 .unwrap_or_else(|| parley::TextStyle {
@@ -322,11 +324,21 @@ pub(crate) fn build_inline_layout_into(
                                     ..Default::default()
                                 });
 
-                            let style_index = builder.push_style(style, Some(parent_span.index));
+                            // The actual size of the edges is set at layout time (they may be
+                            // percentages). All that matters here is whether they are non-zero,
+                            // which tells Parley that the span has edges at all.
+                            if InlineSpanBox::has_inline_edges(node) {
+                                style.inline_start = 1.0;
+                                style.inline_end = 1.0;
+                            }
+
+                            let style_index =
+                                builder.push_span_style(style, Some(parent_span.index));
                             let child_span = StyleSpan {
                                 index: style_index,
                                 parent: Some(parent_span.index),
                             };
+                            let text_start = collapser.text().len();
 
                             if let Some(before_id) = node.before() {
                                 build_inline_layout_recursive(
@@ -367,6 +379,14 @@ pub(crate) fn build_inline_layout_into(
                                     &text_transform,
                                     white_space,
                                 );
+                            }
+
+                            // An element whose content is empty, or collapses away entirely,
+                            // still has a box (painted, with client rects, taking up the space
+                            // of its edges): Parley places it at an empty run of its style.
+                            let text_end = collapser.text().len();
+                            if text_end == text_start {
+                                builder.push_style_run(style_index, text_end..text_end);
                             }
                         }
                     }

@@ -24,6 +24,7 @@ use stylo_taffy::StyleFlags;
 
 use crate::BaseDocument;
 use crate::layout::LayoutPassState;
+use crate::layout::inline_span::InlineSpanBox;
 use crate::layout::resolve_calc_value;
 use crate::layout::text_overflow::{self, Marker, TextOverflowLayout};
 use crate::node::InlineLayoutBoxKind;
@@ -205,6 +206,21 @@ impl LayoutPassState<'_> {
             output.oof_candidates.translate(location);
             oof_candidates.append(&mut output.oof_candidates);
         }
+    }
+
+    /// Whether any non-atomic inline element in the layout has a margin, border or padding
+    /// in the inline axis, which makes the line it is on non-empty even if it has no content.
+    fn has_span_with_inline_edges(&self, layout: &mut parley::Layout<TextBrush>) -> bool {
+        // The current size of the edges can't be used: a percentage may have been resolved
+        // to zero when computing an intrinsic size.
+        let style_indices: Vec<u16> = layout
+            .span_edges_mut()
+            .map(|edges| edges.style_index)
+            .collect();
+        style_indices.into_iter().any(|style_index| {
+            let span_node_id = layout.styles()[style_index as usize].brush.id;
+            InlineSpanBox::has_inline_edges(&self.nodes[span_node_id])
+        })
     }
 
     pub(crate) fn compute_inline_layout(
@@ -457,13 +473,18 @@ impl LayoutPassState<'_> {
             overflow.x.is_scroll_container() || overflow.y.is_scroll_container();
         drop(style);
 
+        // An inline context containing no text or inline boxes generates no line boxes,
+        // unless it contains an (empty) inline element that takes up space (CSS2 §9.4.2).
+        let has_inline_content = !inline_layout.text.is_empty()
+            || !inline_layout.boxes.is_empty()
+            || self.has_span_with_inline_edges(&mut inline_layout.layout);
+
         // Empty content still contributes the box's preferred and minimum sizes.
         if !has_styles_preventing_being_collapsed_through
             && node_size == Size::NONE
             && node_min_size == Size::NONE
             && aspect_ratio.is_none()
-            && inline_layout.text.is_empty()
-            && inline_layout.boxes.is_empty()
+            && !has_inline_content
         {
             // Put layout back
             self.nodes[node_id]
@@ -617,6 +638,25 @@ impl LayoutPassState<'_> {
                     (margin_box_height.max(0.0) * scale).min(f32::MAX)
                 };
             });
+        }
+
+        // Update the edges (margin + border + padding) of non-atomic inline elements
+        let root_is_rtl = inline_layout.layout.is_rtl();
+        let span_nodes: Vec<NodeId> = inline_layout
+            .layout
+            .span_edges_mut()
+            .map(|edges| edges.style_index)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .map(|style_index| inline_layout.layout.styles()[style_index as usize].brush.id)
+            .collect();
+        for (edges, span_node_id) in inline_layout.layout.span_edges_mut().zip(span_nodes) {
+            let (inline_start, inline_end) =
+                InlineSpanBox::resolve(&self.nodes[span_node_id], child_inputs.parent_size.width)
+                    .map(|span_box| span_box.inline_edges(root_is_rtl))
+                    .unwrap_or_default();
+            *edges.inline_start = inline_start * scale;
+            *edges.inline_end = inline_end * scale;
         }
 
         let text_indent = self.nodes[node_id]
@@ -1022,9 +1062,6 @@ impl LayoutPassState<'_> {
         // Parley lays out empty text as a single strut-height line (text-editor semantics),
         // but a line box containing no text, inline boxes or other in-flow content is a
         // zero-height line box in CSS (CSS2 §9.4.2).
-        let has_inline_content =
-            !inline_layout.text.is_empty() || inline_layout.layout.inline_boxes().len() > 0;
-
         let mut height = if has_inline_content {
             inline_layout.layout.height()
         } else {
