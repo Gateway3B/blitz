@@ -36,6 +36,18 @@ pub(crate) fn init_stylo_prefs() {
         style_config::set_pref!("layout.css.properties-and-values.enabled", true);
         // `@scope`
         style_config::set_pref!("layout.css.at-scope.enabled", true);
+        // `font-family: system-ui`, first in Tailwind's font stack.
+        style_config::set_pref!("layout.css.system-ui.enabled", true);
+        // Values computed by Stylo alone.
+        style_config::set_pref!("layout.css.alpha-color-function.enabled", true);
+        style_config::set_pref!("layout.css.color-mix-multi-color.enabled", true);
+        style_config::set_pref!("layout.css.custom-media.enabled", true);
+        style_config::set_pref!("layout.css.revert-rule.enabled", true);
+        // Parsed so that they cascade as in browsers; laid out as their initial value.
+        style_config::set_pref!("layout.css.hyphens.enabled", true);
+        style_config::set_pref!("layout.css.font-synthesis.enabled", true);
+        style_config::set_pref!("layout.css.text-wrap-style.balance.enabled", true);
+        style_config::set_pref!("layout.css.text-wrap-style.pretty.enabled", true);
         #[cfg(feature = "writing-mode")]
         {
             style_config::set_pref!("layout.css.writing-mode.enabled", true);
