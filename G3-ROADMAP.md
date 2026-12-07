@@ -97,13 +97,18 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
 - ☐ Default width of a text input (`size` attribute; 300px today, about 20
   characters in browsers) and of a textarea's rows with `line-height: normal`.
 - ☐ `overflow: auto` (scrollbars only when content overflows).
-- ☐ Scroll snap (`scroll-snap-type`/`-align`/`-stop`; carousels).
+- ◐ Scroll snap (`scroll-snap-type`/`-align`/`-stop`): a touch pan glides onto
+  a snap position, starting at the fling's speed. Left: after wheel, keyboard
+  and programmatic scrolls, `scroll-padding`/`scroll-margin`, the viewport.
+- ☑ Scroll-driven animations (`scroll()`, `view()`) and 3D transforms,
+  flattened with the parent's `perspective` (the picker wheel's tilt). Left:
+  named timelines, `animation-range`.
 - ☐ Input types `email`/`url`/`tel`/`number`/`search` as text inputs with the
   right soft keyboard.
 - ☐ `<audio>`/`<video>`: at least audio playback through a native backend.
 - ☐ View Transitions, or an equivalent the engine can do (see W4).
 - ☐ `paint-order`, `transform-box` (Swift Circuits labels and part animations).
-- ☐ `env(safe-area-inset-*)` values on mobile.
+- ☑ `env(safe-area-inset-*)` values on mobile (Android: edge to edge).
 - ☐ `backdrop-filter` and full `filter` on the default (non-Skia) renderer.
 
 - ☑ Popovers and the top layer, opened from Rust (`BaseDocument::show_popover`):
@@ -142,9 +147,12 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   Still to do:
   - ☐ measure the other pages and animations (sheets, selects, the
     spinner) again, and the iOS-mode gallery;
-  - ☐ do not redraw what did not change (a compositor with layers or
-    tiles): every frame is still the whole screen, 8.5ms on the CPU and
-    14ms on the GPU for the list, which leaves little headroom;
+  - ◐ do not redraw what did not change: Blitz's paint damage and
+    vello_gpu's kept frames paint only the changed rectangle (a wheel flick
+    7% of the window, a toggle 1%) and skip frames with no change. Checked
+    pixel for pixel headlessly and on the emulator; not yet measured on the
+    tablet. A scrolled list still repaints the list (layers or tiles would
+    move it instead);
   - ☐ glyphs: 880 a frame cost 2.7ms even from the atlas;
   - ☐ a renderer that suits old mobile GPUs better: classic Vello loses the
     device there, Skia does not build for armv7 Android here.
@@ -164,8 +172,8 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   match, 24 close, 2 off, mean 0.4%, and 87 match, 11 close, 2 off, mean 0.3%
   once layout was rounded to device pixels. It started at mean 2.2% with 30
   matching.
-  Left: the picker wheel's 3D transform, the table width item in W2, and
-  states after interaction.
+  The picker wheel's tilt now matches (diff 2.85% to 0.99%). Left: the table
+  width item in W2, and states after interaction.
 - ☐ Replace each `document::eval` (23 call sites) with a renderer-neutral Rust
   implementation, keeping JS only where the browser needs it.
 
