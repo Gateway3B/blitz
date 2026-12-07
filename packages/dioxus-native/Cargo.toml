@@ -142,6 +142,8 @@ tokio = { workspace = true, features = ["rt-multi-thread", "time"], optional = t
 
 [target.'cfg(target_os = "android")'.dependencies]
 android-activity = { version = "0.6", default-features = false }
+# The Activity is handed to manganis, through which Android plugins reach it.
+manganis = { workspace = true }
 
 [target.'cfg(all(target_os = "ios", target_abi = "sim"))'.dependencies]
 anyrender_vello_cpu = { workspace = true, features = ["pixels_window_renderer"]}

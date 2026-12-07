@@ -42,7 +42,29 @@ pub use peniko::Color;
 #[cfg_attr(docsrs, doc(cfg(target_os = "android")))]
 /// Set the current [`AndroidApp`](android_activity::AndroidApp).
 pub fn set_android_app(app: android_activity::AndroidApp) {
+    register_android_activity(&app);
     blitz_shell::set_android_app(app);
+}
+
+/// Hand the app's Activity to manganis, so Android plugins that act on it
+/// (`manganis::android::with_activity`) get this NativeActivity. Without it
+/// they get the Application, which `ndk_context` holds, and a plugin built
+/// for an `Activity` aborts the app.
+#[cfg(target_os = "android")]
+fn register_android_activity(app: &android_activity::AndroidApp) {
+    use manganis::jni::{JavaVM, objects::JObject};
+    // SAFETY: android-activity's pointers are the process's JavaVM and the
+    // Activity it holds a global reference to for as long as it lives.
+    let Ok(vm) = (unsafe { JavaVM::from_raw(app.vm_as_ptr().cast()) }) else {
+        return;
+    };
+    let Ok(env) = vm.attach_current_thread() else {
+        return;
+    };
+    let activity = unsafe { JObject::from_raw(app.activity_as_ptr().cast()) };
+    if let Ok(activity) = env.new_global_ref(&activity) {
+        manganis::android::set_activity(activity);
+    }
 }
 
 #[cfg(target_os = "android")]
