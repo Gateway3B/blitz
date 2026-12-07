@@ -34,6 +34,9 @@ bitflags! {
         const IS_BUTTON = 1 << 3;
         /// Whether the node is a button-type input whose label always uses block layout
         const IS_BUTTON_INPUT = 1 << 4;
+        /// Whether the node's `width` is taken as `auto` (a table cell whose column carries
+        /// its width in the automatic table layout)
+        const AUTO_WIDTH = 1 << 5;
     }
 }
 
@@ -251,7 +254,11 @@ impl<T: Deref<Target = ComputedValues>> taffy::CoreStyle for TaffyStyloStyle<T> 
     fn size(&self) -> taffy::Size<taffy::Dimension> {
         let position_styles = self.style.get_position();
         self.size(taffy::Size {
-            width: convert::dimension(&position_styles.width),
+            width: if self.flags.contains(StyleFlags::AUTO_WIDTH) {
+                taffy::Dimension::auto()
+            } else {
+                convert::dimension(&position_styles.width)
+            },
             height: convert::dimension(&position_styles.height),
         })
     }

@@ -66,6 +66,9 @@ bitflags! {
         const IS_STICKY = 0b00010000;
         /// Whether the node is in the document's list of blending elements (`blending.rs`)
         const IS_BLENDING = 0b00100000;
+        /// Whether the node is a table cell whose `width` its column carries (the automatic
+        /// table layout), so that it lays out as if its width were `auto`
+        const WIDTH_IN_TABLE_COLUMN = 0b01000000;
     }
 }
 
@@ -1395,6 +1398,9 @@ impl Node {
             if let Some(inline_layout) = el.inline_layout_data.as_deref() {
                 flags |= inline_layout.span_cb_flags;
             }
+        }
+        if self.flags.contains(NodeFlags::WIDTH_IN_TABLE_COLUMN) {
+            flags |= stylo_taffy::StyleFlags::AUTO_WIDTH;
         }
 
         #[cfg(feature = "writing-mode")]

@@ -89,10 +89,14 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
 - ☑ Client rects for table rows, and for the content of a native `<svg>`
   (its bounding box through the transforms above it), which the test
   harness now uses to click a shape by selector.
-- ☐ Table widths, two cases measured against Chrome: a `width: 100%` table
-  whose columns need more keeps its container's width (its cells overflow
-  it) where a browser grows the table to its columns; and a cell `width` is
-  treated as rigid where a browser shrinks such columns to fit the table.
+- ☑ Table widths, matched to Chrome (headless, the cases in
+  `table_widths.rs`): in the automatic layout a table with a width grows to
+  what its columns need (its used width is the larger of that width and its
+  minimum, measured with its width set aside), and a first-row cell's
+  `width` is its column's preferred width, `minmax(min-content, width)`,
+  which a narrower table shrinks; the cell itself lays out as `width: auto`
+  (`NodeFlags::WIDTH_IN_TABLE_COLUMN`). Widths on later rows' cells and on
+  `<col>` are still rigid.
 - ☐ An inline-block whose only content is an `overflow: hidden` block sits on
   its bottom edge in browsers (CSS 2 §10.8.1); here it takes the inner text's
   baseline.

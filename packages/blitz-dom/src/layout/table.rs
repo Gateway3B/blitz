@@ -28,6 +28,7 @@ use taffy::{
 
 use crate::BaseDocument;
 use crate::layout::LayoutPassState;
+use crate::node::NodeFlags;
 
 use super::damage::{CONSTRUCT_BOX, CONSTRUCT_DESCENDENT, CONSTRUCT_FC};
 use super::resolve_calc_value;
@@ -35,12 +36,18 @@ use super::resolve_calc_value;
 pub struct TableTreeWrapper<'a, 'doc> {
     pub(crate) doc: &'a mut LayoutPassState<'doc>,
     pub(crate) ctx: Arc<TableContext>,
+    /// The table's style for this pass, when it is not `ctx.style` (the
+    /// measure of its minimum width ignores its own width).
+    pub(crate) style: Option<taffy::Style<Atom>>,
 }
 
 // Deliberately not `Clone`: `style` may hold raw pointers into `calc_values`.
 #[derive(Debug)]
 pub struct TableContext {
     pub style: taffy::Style<Atom>,
+    /// Whether the fixed table layout algorithm applies (`table-layout:
+    /// fixed` with a width); otherwise the automatic one does.
+    pub fixed_layout: bool,
     pub cells: Vec<TableCell>,
     /// Absolutely positioned descendants of the table's row groups and rows (and of the
     /// table itself). They take no part in the table grid.
@@ -71,6 +78,8 @@ pub struct TableCell {
     /// Index of the column the cell originates in
     pub column: u16,
     style: taffy::Style<Atom>,
+    /// Whether its column carries its `width` (see `NodeFlags::WIDTH_IN_TABLE_COLUMN`).
+    width_in_column: bool,
 }
 
 /// Tracks the current column position while walking the table's cells, so that
@@ -294,6 +303,11 @@ pub(crate) fn build_table_context(
             );
         }
     }
+    for cell in &cells {
+        doc.nodes[cell.node_id]
+            .flags
+            .set(NodeFlags::WIDTH_IN_TABLE_COLUMN, cell.width_in_column);
+    }
     let remaining_column = if is_fixed {
         style_helpers::minmax(style_helpers::length(0.0), style_helpers::fr(1.0))
     } else {
@@ -425,6 +439,7 @@ pub(crate) fn build_table_context(
     (
         TableContext {
             style,
+            fixed_layout: is_fixed,
             cells,
             oof_children,
             rows,
@@ -656,6 +671,7 @@ fn collect_table_cells(
                 style.min_size.width = style_helpers::length(0.0);
             }
 
+            let mut moved_width = false;
             // Column widths from `<col>` elements take precedence over cell widths
             let col_needs_width =
                 (col as usize) >= columns.len() || columns[col as usize].max.is_auto();
@@ -665,11 +681,22 @@ fn collect_table_cells(
                         let len = style.size.width.value();
                         let padding = style.padding.resolve_or_zero(None, resolve_calc_value);
                         let border = style.border.resolve_or_zero(None, resolve_calc_value);
-                        match style.box_sizing {
-                            taffy::BoxSizing::ContentBox => style_helpers::length(
-                                len + padding.left + padding.right + border.left + border.right,
-                            ),
-                            taffy::BoxSizing::BorderBox => style_helpers::length(len),
+                        let width = match style.box_sizing {
+                            taffy::BoxSizing::ContentBox => {
+                                len + padding.left + padding.right + border.left + border.right
+                            }
+                            taffy::BoxSizing::BorderBox => len,
+                        };
+                        // The automatic layout takes a cell's width as what its column
+                        // would like, not a rule: a table narrower than its columns'
+                        // widths shrinks them, as far as their content allows.
+                        if is_fixed {
+                            style_helpers::length(width)
+                        } else {
+                            style_helpers::minmax(
+                                style_helpers::min_content(),
+                                style_helpers::length(width),
+                            )
                         }
                     }
                     taffy::CompactLength::PERCENT_TAG => {
@@ -705,6 +732,11 @@ fn collect_table_cells(
                     columns.resize(col as usize, style_helpers::auto());
                     columns.push(column);
                 }
+                // Its column now carries its width, which the automatic layout may
+                // shrink or grow: the cell fills its column, and its content alone
+                // gives its minimum.
+                moved_width =
+                    !is_fixed && style.size.width.tag() == taffy::CompactLength::LENGTH_TAG;
             }
 
             // The margin properties do not apply to table-internal elements
@@ -735,6 +767,7 @@ fn collect_table_cells(
                 row: row.saturating_sub(1),
                 column: col,
                 style,
+                width_in_column: moved_width,
             });
 
             cursor.place(colspan, rowspan);
@@ -810,7 +843,7 @@ impl taffy::LayoutPartialTree for TableTreeWrapper<'_, '_> {
     type CustomIdent = Atom;
 
     fn get_core_container_style(&self, _node_id: taffy::NodeId) -> &taffy::Style<Atom> {
-        &self.ctx.style
+        self.style.as_ref().unwrap_or(&self.ctx.style)
     }
 
     fn resolve_calc_value(&self, calc: CalcHandle, parent_size: f32) -> f32 {

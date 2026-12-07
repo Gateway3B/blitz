@@ -767,9 +767,58 @@ impl LayoutPassState<'_> {
                     };
                     let context = Arc::clone(context);
 
+                    // The automatic table layout never makes a table narrower than its
+                    // columns need: its used width is the greater of the width it
+                    // resolves to and its minimum width (css-tables-3, "used width of
+                    // a table"), measured with its own width and max-width set aside.
+                    if !context.fixed_layout
+                        && !context.style.size.width.is_auto()
+                        && inputs.known_dimensions.width.is_none()
+                    {
+                        let measure_input = |width: AvailableSpace| taffy::tree::LayoutInput {
+                            run_mode: RunMode::ComputeSize,
+                            axis: taffy::RequestedAxis::Horizontal,
+                            known_dimensions: taffy::Size::NONE,
+                            available_space: taffy::Size {
+                                width,
+                                height: inputs.available_space.height,
+                            },
+                            ..inputs
+                        };
+                        let resolved = compute_grid_layout(
+                            &mut TableTreeWrapper {
+                                doc: self,
+                                ctx: Arc::clone(&context),
+                                style: None,
+                            },
+                            node_id,
+                            measure_input(inputs.available_space.width),
+                        )
+                        .size
+                        .width;
+                        let mut widthless = context.style.clone();
+                        widthless.size.width = taffy::Dimension::auto();
+                        widthless.max_size.width = taffy::LengthPercentageAuto::auto();
+                        let minimum = compute_grid_layout(
+                            &mut TableTreeWrapper {
+                                doc: self,
+                                ctx: Arc::clone(&context),
+                                style: Some(widthless),
+                            },
+                            node_id,
+                            measure_input(AvailableSpace::MinContent),
+                        )
+                        .size
+                        .width;
+                        if minimum > resolved {
+                            inputs.known_dimensions.width = Some(minimum);
+                        }
+                    }
+
                     let mut table_wrapper = TableTreeWrapper {
                         doc: self,
                         ctx: context,
+                        style: None,
                     };
                     let mut output = compute_grid_layout(&mut table_wrapper, node_id, inputs);
 
