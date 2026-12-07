@@ -3075,6 +3075,12 @@ impl BaseDocument {
         Some(CursorIcon::Default)
     }
 
+    /// The animation time of the last style pass, for a caller that needs to
+    /// resolve again in the same frame.
+    pub fn last_animation_time(&self) -> f64 {
+        self.last_animation_time
+    }
+
     pub fn viewport_scroll(&self) -> crate::Point<f64> {
         self.nodes.viewport_scroll()
     }
