@@ -3,12 +3,13 @@
 //! tree styled and animated by the page's own rules.
 //!
 //! There is no script, so the embedder drives the steps the API's promise
-//! callbacks would: [`BaseDocument::start_view_transition`] captures the old
-//! state, the next paint records each captured element's image
-//! ([`BaseDocument::view_transition_ready_for_update`] then says so), the
-//! embedder updates the DOM, and [`BaseDocument::view_transition_update_done`]
-//! builds the pseudo-element tree over the new state. The tree is torn down
-//! once its animations have finished.
+//! callbacks would: [`BaseDocument::start_view_transition`] asks for the old
+//! state, which the next style and layout pass captures and the next paint
+//! records as images ([`BaseDocument::view_transition_ready_for_update`] then
+//! says so); the embedder updates the DOM; and
+//! [`BaseDocument::view_transition_update_done`] asks for the new state, which
+//! the next pass captures, building the pseudo-element tree over it. The tree
+//! is torn down once its animations have finished.
 //!
 //! The pseudo-elements are anonymous element nodes appended to the root
 //! element, each knowing which pseudo-element it is
@@ -83,6 +84,10 @@ pub(crate) struct ViewTransition {
     /// Whether a style pass has run since the tree was built, so that its
     /// animations exist to be waited on.
     pub(crate) styled: bool,
+    /// The old state is captured after the next style and layout pass.
+    pub(crate) old_pending: bool,
+    /// The new state is captured, and the tree built, after the next pass.
+    pub(crate) new_pending: bool,
 }
 
 /// The `view-transition-name` of a styled element, unless it is `none`.
@@ -169,38 +174,83 @@ impl BaseDocument {
         Some(found)
     }
 
-    /// Start a view transition: capture the old state. The next paint records
-    /// the captured elements' images; then the DOM can change, and
+    /// Start a view transition. The next style and layout pass captures the
+    /// old state (two elements with one name skip it then), and the next
+    /// paint records the captured elements' images; then the DOM can change
+    /// ([`Self::view_transition_ready_for_update`]), and
     /// [`Self::view_transition_update_done`] animates to the new state. A
-    /// transition already running is skipped first. Returns false, and starts
-    /// nothing, when two elements share a `view-transition-name`.
+    /// transition already running is skipped first. Returns false, starting
+    /// nothing, in a document without a root element.
     pub fn start_view_transition(&mut self) -> bool {
         self.skip_view_transition();
-        let Some(named) = self.named_elements() else {
+        if self.try_root_element().is_none() {
             return false;
+        }
+        self.view_transition = Some(ViewTransition {
+            phase: ViewTransitionPhase::Capturing,
+            captures: Vec::new(),
+            old_images: Mutex::new(Vec::new()),
+            captured: AtomicBool::new(false),
+            root_pseudo: None,
+            pseudo_nodes: Vec::new(),
+            sheet: None,
+            styled: false,
+            old_pending: true,
+            new_pending: false,
+        });
+        self.damage_all();
+        self.shell_provider.request_redraw();
+        true
+    }
+
+    /// Capture the old state: the named elements as the last pass laid them
+    /// out. Two with one name skip the transition.
+    fn capture_old_state(&mut self) {
+        let Some(named) = self.named_elements() else {
+            self.skip_view_transition();
+            return;
         };
-        let captures = named
+        let Some(transition) = &mut self.view_transition else {
+            return;
+        };
+        transition.captures = named
             .into_iter()
             .map(|(name, id, bounds)| Capture {
                 name,
                 old: Some((id, bounds)),
                 new: None,
             })
-            .collect::<Vec<_>>();
-        let images = captures.iter().map(|_| None).collect();
-        self.view_transition = Some(ViewTransition {
-            phase: ViewTransitionPhase::Capturing,
-            captures,
-            old_images: Mutex::new(images),
-            captured: AtomicBool::new(false),
-            root_pseudo: None,
-            pseudo_nodes: Vec::new(),
-            sheet: None,
-            styled: false,
-        });
-        self.damage_all();
+            .collect();
+        *transition.old_images.lock().unwrap() = transition.captures.iter().map(|_| None).collect();
+        transition.old_pending = false;
         self.shell_provider.request_redraw();
-        true
+    }
+
+    /// After a style and layout pass: capture what a transition waits for,
+    /// and note that a built tree now has its styles and animations.
+    pub(crate) fn view_transition_after_layout(&mut self) {
+        let Some(transition) = &mut self.view_transition else {
+            return;
+        };
+        if transition.phase == ViewTransitionPhase::Animating {
+            transition.styled = true;
+            self.damage_all();
+        }
+        if self.view_transition.as_ref().is_some_and(|t| t.old_pending) {
+            self.capture_old_state();
+        }
+        if self.view_transition.as_ref().is_some_and(|t| t.new_pending) {
+            self.capture_new_state();
+        }
+    }
+
+    /// Whether the painter should record the old images at this frame.
+    pub fn view_transition_needs_old_images(&self) -> bool {
+        self.view_transition.as_ref().is_some_and(|transition| {
+            transition.phase == ViewTransitionPhase::Capturing
+                && !transition.old_pending
+                && !transition.captured.load(Ordering::Acquire)
+        })
     }
 
     /// The phase of the running view transition, if there is one.
@@ -312,16 +362,23 @@ fn generated_css(captures: &[Capture]) -> String {
 }
 
 impl BaseDocument {
-    /// The DOM now shows the new state: capture it and start animating.
-    /// Styles and layout must be up to date (resolve first).
+    /// The DOM now shows the new state: it is captured after the next style
+    /// and layout pass, and the transition animates to it.
     pub fn view_transition_update_done(&mut self) {
+        if let Some(transition) = &mut self.view_transition
+            && transition.phase == ViewTransitionPhase::Capturing
+        {
+            transition.new_pending = true;
+            self.shell_provider.request_redraw();
+        }
+    }
+
+    /// Capture the new state and build the pseudo-element tree over it.
+    fn capture_new_state(&mut self) {
         let Some(mut transition) = self.view_transition.take() else {
             return;
         };
-        if transition.phase != ViewTransitionPhase::Capturing {
-            self.view_transition = Some(transition);
-            return;
-        }
+        transition.new_pending = false;
         let Some(named) = self.named_elements() else {
             // Two new elements share a name: skip, showing the new state.
             self.view_transition = Some(transition);
@@ -416,18 +473,6 @@ impl BaseDocument {
         self.shell_provider.request_redraw();
     }
 
-    /// After a style pass: the tree's animations now exist, and everything
-    /// over the page may move each frame.
-    pub(crate) fn view_transition_styled(&mut self) {
-        let Some(transition) = &mut self.view_transition else {
-            return;
-        };
-        if transition.phase == ViewTransitionPhase::Animating {
-            transition.styled = true;
-            self.damage_all();
-        }
-    }
-
     /// Before a style pass: end an animating transition once none of its
     /// pseudo-elements' animations is still running.
     pub(crate) fn end_finished_view_transition(&mut self) {
@@ -460,6 +505,16 @@ impl BaseDocument {
     /// The `::view-transition` node of an animating transition.
     pub fn view_transition_tree(&self) -> Option<NodeId> {
         self.view_transition.as_ref()?.root_pseudo
+    }
+
+    /// The `::view-transition` node, once a pass has styled and laid it out
+    /// so that it can be painted.
+    pub fn view_transition_tree_ready(&self) -> Option<NodeId> {
+        let transition = self.view_transition.as_ref()?;
+        transition
+            .styled
+            .then_some(transition.root_pseudo)
+            .flatten()
     }
 
     /// Whether `node` is a captured element of the running transition: an

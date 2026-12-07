@@ -49,6 +49,7 @@ const BLUE: [u8; 3] = [0, 0, 255];
 fn a_named_element_moves_and_cross_fades_between_its_states() {
     let mut harness = page();
     assert!(harness.base_mut().start_view_transition());
+    harness.pump();
     // The next frame records the old images and still shows the old page.
     let frame = render(&mut harness.base_mut());
     assert!(harness.base().view_transition_ready_for_update());
@@ -70,6 +71,7 @@ fn a_named_element_moves_and_cross_fades_between_its_states() {
     );
 
     harness.base_mut().view_transition_update_done();
+    harness.tick(0.0);
     harness.tick(0.0);
     let frame = render(&mut harness.base_mut());
     assert_eq!(pixel(&frame, 25, 25), RED, "it starts from the old box");
