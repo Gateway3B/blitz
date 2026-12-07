@@ -87,6 +87,25 @@ pub struct DioxusDocument {
 type HeadRequest = (String, Vec<(String, String)>, Option<String>);
 type HeadRequests = Rc<RefCell<Vec<HeadRequest>>>;
 
+/// The app's document, which a [`DioxusDocument`] provides in its root scope:
+/// for components and tasks that need the DOM itself (`consume_context`),
+/// such as libraries doing in Rust what a script does in a web view.
+#[derive(Clone)]
+pub struct DocumentHandle(Rc<RefCell<BaseDocument>>);
+
+impl DocumentHandle {
+    /// The document, unless it is mutably borrowed (by the renderer, say).
+    pub fn try_doc(&self) -> Option<std::cell::Ref<'_, BaseDocument>> {
+        self.0.try_borrow().ok()
+    }
+
+    /// The document, unless it is borrowed. Use this from effects and tasks,
+    /// which can run while the renderer is using the document.
+    pub fn try_doc_mut(&self) -> Option<std::cell::RefMut<'_, BaseDocument>> {
+        self.0.try_borrow_mut().ok()
+    }
+}
+
 /// The `dioxus_document::Document` a [`DioxusDocument`] gives its app unless the embedder
 /// provides its own: `document::Title`, `Style`, `Link` and `Meta` put their element in the
 /// document's `<head>`, so an app styled by `document::Style` renders the same headlessly as
@@ -194,11 +213,14 @@ impl DioxusDocument {
         let provider: Rc<dyn dioxus_document::Document> =
             Rc::new(HeadProvider(Rc::clone(&head_requests)));
         vdom.in_scope(ScopeId::ROOT, || provide_context(provider));
+        let inner = Rc::new(RefCell::new(doc));
+        let handle = DocumentHandle(Rc::clone(&inner));
+        vdom.in_scope(ScopeId::ROOT, || provide_context(handle));
         Self {
             head_requests,
             vdom,
             vdom_state,
-            inner: Rc::new(RefCell::new(doc)),
+            inner,
             html_element_id,
             head_element_id,
             body_element_id,

@@ -16,7 +16,7 @@ mod mutation_writer;
 mod write_once_attr;
 pub use blitz_dom::DocumentConfig;
 pub use blitz_traits::events::{BlitzWheelPhase, BlitzWheelSource};
-pub use dioxus_document::DioxusDocument;
+pub use dioxus_document::{DioxusDocument, DocumentHandle};
 pub use events::{
     NativeFocusData, NativeImageData, NativeScrollData, NativeTouchData, NativeVisibleData,
     NativeWheelData, NodeHandle, synthetic_click_event, synthetic_form_event,
