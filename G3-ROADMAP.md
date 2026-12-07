@@ -254,9 +254,14 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   wgpu canvas (`swift-circuits/spikes/native-board`) waits on the same
   numbers from the Tab A's CPU and its GPU present times (W6); move to it
   only if SVG misses the budget there.
-- ☐ Without `eval` still: background music (no `<audio>` in Blitz yet),
-  account download, deletion receipts, live session, brand links, sign-in
-  and purchases. Each needs a Rust path under `native`.
+- ☑ Music through rodio under `native` (the settings drive a looping
+  player; the shipped track is Opus, which rodio cannot decode, so native
+  bundles a Vorbis copy), and the live session's minute refresh as a
+  timer. Account download, deletion receipts and brand storage take the
+  game's existing desktop paths, which use no script.
+- ☐ Still to do on native: pause the music while the window is hidden or
+  minimized; sign-in end to end on Windows (g3-auth's browser hand-off);
+  purchases have no desktop store, as before.
 - Found on the way: a range input with no author styling drew nothing and
   laid out at 0×0 (the UA stylesheet lacked `appearance: auto` and a size);
   fixed, with paint tests in `range_input.rs`.
