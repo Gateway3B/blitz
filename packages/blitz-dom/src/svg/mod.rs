@@ -493,7 +493,9 @@ impl BaseDocument {
         // The `<clipPath>` and `<mask>` elements inside a `display: none` element
         // are laid out again when it or any of its descendants is damaged (an
         // `<image>` inside one has loaded, ...).
-        let undisplayed = style.is_some_and(|style| style.clone_display().is_none());
+        let undisplayed = style
+            .as_ref()
+            .is_some_and(|style| style.clone_display().is_none());
 
         // Children are laid out again from scratch when this element's
         // viewport may have changed, or when it was not rendered before (its
@@ -547,6 +549,13 @@ impl BaseDocument {
                 }
                 layout.bbox = bbox;
             }
+        }
+        // A group's or text's bounding box is only known now, and a `fill-box`
+        // transform turns about it.
+        if let Some(style) = &style
+            && !matches!(layout.kind, SvgLayoutKind::NotRendered)
+        {
+            layout.transform = svg_transform(style, viewport, layout.bbox);
         }
         layout.ink = match &layout.kind {
             SvgLayoutKind::NotRendered | SvgLayoutKind::Resource => None,
@@ -665,6 +674,30 @@ impl BaseDocument {
     }
 }
 
+/// An SVG element's `transform`, about its `transform-origin` in the box its
+/// `transform-box` names: the object bounding box for `fill-box` (in the
+/// element's own user space, before the transform), and otherwise the
+/// nearest viewport (`view-box`, the initial value; `border-box` is taken as
+/// `view-box`, as an SVG element has no CSS box). The UA stylesheet's
+/// `transform-origin: 0 0` makes the default turn about the user-space
+/// origin.
+fn svg_transform(style: &ComputedValues, viewport: SvgViewport, bbox: Option<Rect>) -> Affine {
+    use style::values::computed::TransformBox;
+    let viewport = viewport.for_element(style);
+    let reference = match style.get_box().transform_box {
+        TransformBox::FillBox | TransformBox::ContentBox => bbox.unwrap_or_default(),
+        TransformBox::ViewBox | TransformBox::BorderBox | TransformBox::StrokeBox => {
+            Rect::new(0.0, 0.0, viewport.width, viewport.height)
+        }
+    };
+    let px = |value: f64| style::values::computed::CSSPixelLength::new(value as f32);
+    let reference = euclid::default::Rect::new(
+        euclid::default::Point2D::new(px(reference.x0), px(reference.y0)),
+        euclid::default::Size2D::new(px(reference.width()), px(reference.height())),
+    );
+    resolve_2d_transform(style.get_box(), reference).unwrap_or_default()
+}
+
 /// Lay out an element itself (not its children).
 fn layout_own(
     element: &ElementData,
@@ -678,10 +711,6 @@ fn layout_own(
         return SvgLayout::not_rendered();
     }
     let resource = is_resource_container(tag) || !conditions_pass(element);
-    // SVG content transforms about the user-space origin (the UA stylesheet
-    // sets `transform-origin: 0 0`), so the reference box is empty.
-    let transform =
-        resolve_2d_transform(style.get_box(), euclid::default::Rect::zero()).unwrap_or_default();
 
     let kind = if resource {
         SvgLayoutKind::Resource
@@ -710,7 +739,8 @@ fn layout_own(
         _ => None,
     };
     SvgLayout {
-        transform,
+        // Resolved once the bounding box is known (`svg_transform`).
+        transform: Affine::IDENTITY,
         bbox,
         ink: None,
         kind,

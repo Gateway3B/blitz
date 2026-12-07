@@ -2093,3 +2093,57 @@ fn group_layers_are_bounded_by_their_content() {
         );
     }
 }
+
+/// `transform-box: fill-box` turns a shape about a point of its own bounding
+/// box: `scale(2)` about the center of a 20px square at (10, 10) covers
+/// 0..40, where about the user-space origin it would cover 20..60.
+#[test]
+fn transform_box_fill_box_turns_a_shape_about_its_bounding_box() {
+    let mut doc = load(
+        r#"<svg width="100" height="100"><rect x="10" y="10" width="20" height="20" fill="lime" style="transform-box: fill-box; transform-origin: center; transform: scale(2)"/></svg>"#,
+        true,
+    );
+    let buffer = render(&mut doc);
+    assert_eq!(pixel(&buffer, 3, 3), LIME);
+    assert_eq!(pixel(&buffer, 50, 50), BLUE);
+}
+
+/// A group's fill box is its children's bounding box, known only after they
+/// are laid out (the game's turning gears are groups).
+#[test]
+fn transform_box_fill_box_turns_a_group_about_its_childrens_bounds() {
+    let mut doc = load(
+        r#"<svg width="100" height="100"><g style="transform-box: fill-box; transform-origin: 50% 50%; transform: scale(2)"><rect x="10" y="10" width="20" height="20" fill="lime"/></g></svg>"#,
+        true,
+    );
+    let buffer = render(&mut doc);
+    assert_eq!(pixel(&buffer, 3, 3), LIME);
+    assert_eq!(pixel(&buffer, 50, 50), BLUE);
+}
+
+/// The initial `view-box` resolves percentages against the viewport: a
+/// full-size square halved about 50% 50% covers 25..75.
+#[test]
+fn transform_box_view_box_resolves_percentages_against_the_viewport() {
+    let mut doc = load(
+        r#"<svg width="100" height="100" viewBox="0 0 100 100"><rect width="100" height="100" fill="lime" style="transform-origin: 50% 50%; transform: scale(0.5)"/></svg>"#,
+        true,
+    );
+    let buffer = render(&mut doc);
+    assert_eq!(pixel(&buffer, 50, 50), LIME);
+    assert_eq!(pixel(&buffer, 10, 10), BLUE);
+}
+
+/// On a CSS box, `fill-box` is the content box: `scale(2)` about the content
+/// box's corner (10, 10) of a 40px box with 10px padding covers -10..70,
+/// where about the border box's corner it would cover 0..80.
+#[test]
+fn transform_box_fill_box_on_a_css_box_is_its_content_box() {
+    let mut doc = load(
+        r#"<div style="width: 20px; height: 20px; padding: 10px; background: lime; transform-box: fill-box; transform-origin: 0 0; transform: scale(2)"></div>"#,
+        true,
+    );
+    let buffer = render(&mut doc);
+    assert_eq!(pixel(&buffer, 65, 65), LIME);
+    assert_eq!(pixel(&buffer, 75, 75), BLUE);
+}

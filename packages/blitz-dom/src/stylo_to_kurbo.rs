@@ -58,9 +58,12 @@ pub fn resolve_transform_3d(
         .to_transform_3d_matrix_f64(Some(&reference_box))
         .ok()?;
 
+    // `transform-origin` is a point in the reference box, which need not
+    // start at the element's origin (an SVG shape's fill box).
     let origin = &box_styles.transform_origin;
-    let ox = origin.horizontal.resolve(reference_box.width()).px() as f64;
-    let oy = origin.vertical.resolve(reference_box.height()).px() as f64;
+    let ox =
+        (reference_box.origin.x + origin.horizontal.resolve(reference_box.width())).px() as f64;
+    let oy = (reference_box.origin.y + origin.vertical.resolve(reference_box.height())).px() as f64;
     let oz = origin.depth.px() as f64;
     let resolved = Transform3D::translation(-ox, -oy, -oz)
         .then(&matrix)
@@ -103,8 +106,8 @@ pub fn resolve_2d_transform(
 ) -> Option<Affine> {
     let matrix = resolve_transform_3d(box_styles, reference_box)?;
     let center = (
-        reference_box.width().px() as f64 / 2.0,
-        reference_box.height().px() as f64 / 2.0,
+        (reference_box.origin.x.px() + reference_box.width().px() / 2.0) as f64,
+        (reference_box.origin.y.px() + reference_box.height().px() / 2.0) as f64,
     );
     let affine = flatten_transform(&matrix, center);
     (affine != Affine::IDENTITY).then_some(affine)

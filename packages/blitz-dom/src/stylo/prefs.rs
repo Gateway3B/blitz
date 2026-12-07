@@ -19,6 +19,9 @@ pub(crate) fn init_stylo_prefs() {
         style_config::set_pref!("layout.css.text-indent-keywords.enabled", true);
         style_config::set_pref!("layout.css.word-break.break-word.enabled", true);
         style_config::set_pref!("layout.css.svg-properties.enabled", true);
+        // `fill-box`, `view-box` and `border-box` (Servo builds of Stylo do
+        // not parse `content-box` or `stroke-box`).
+        style_config::set_pref!("layout.css.transform-box.enabled", true);
         // `view-transition-name` and the `::view-transition*` pseudo-elements.
         style_config::set_pref!("layout.css.view-transitions.enabled", true);
         // `display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: N`
