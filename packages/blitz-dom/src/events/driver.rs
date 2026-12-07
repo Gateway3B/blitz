@@ -227,6 +227,14 @@ impl<'doc, Handler: EventHandler> EventDriver<'doc, Handler> {
         // Events queued on the document since a driver last ran come before the new event
         self.flush_pending_events();
 
+        // Whether a pointer or a key came last decides whether focus moved by a script
+        // shows a ring.
+        match &event {
+            UiEvent::PointerDown(_) => self.doc.inner_mut().note_input(true),
+            UiEvent::KeyDown(_) => self.doc.inner_mut().note_input(false),
+            _ => {}
+        }
+
         // The list of an open `<select>` is not part of the page: events over it, and the
         // press that opens or dismisses it, go to the select and are not dispatched.
         if self.doc.inner_mut().handle_select_ui_event(&event) {

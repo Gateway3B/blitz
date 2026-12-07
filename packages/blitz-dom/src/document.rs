@@ -364,6 +364,11 @@ pub struct BaseDocument {
     /// (`:focus-visible`) only on a text field, as browsers do. See
     /// [`Self::set_focus_from_pointer`].
     focus_from_pointer: bool,
+    /// Whether the latest input was a pointer press (`Some(true)`) or a key
+    /// (`Some(false)`), if there has been any. Focus a script moves shows a
+    /// ring after a key or before any input, and after a pointer press only if
+    /// the element it leaves had one.
+    last_input_was_pointer: Option<bool>,
     /// The node which is currently active (if any)
     pub(crate) active_node_id: Option<NodeId>,
     /// The node which recieved a mousedown event (if any)
@@ -645,6 +650,7 @@ impl BaseDocument {
             hover_follows_layout: true,
             focus_node_id: None,
             focus_from_pointer: false,
+            last_input_was_pointer: None,
             active_node_id: None,
             mousedown_node_id: None,
             has_active_animations: false,
@@ -2236,18 +2242,29 @@ impl BaseDocument {
 
         // Remove focus from the old node
         let old_focus_node_id = self.focus_node_id;
+        let old_had_ring = old_focus_node_id.is_some_and(|id| {
+            self.nodes[id]
+                .element_data()
+                .is_some_and(|element| element.element_state.contains(ElementState::FOCUSRING))
+        });
         if let Some(id) = old_focus_node_id {
             self.snapshot_node_and(id, ElementState::FOCUS | ElementState::FOCUSRING, |node| {
                 node.blur(shell_provider.clone())
             });
         }
 
-        // Focus the new node. Focus from the keyboard or a script shows a ring; from a
-        // pointer only on a field that takes typed text, where the caret is the point.
-        let ring = !self.focus_from_pointer
-            || self.nodes[focus_node_id]
+        // Focus the new node. Focus from a pointer shows a ring only on a field that
+        // takes typed text, where the caret is the point. Focus from the keyboard shows
+        // one, and so does focus a script moves, unless a pointer press came last: then
+        // it shows one only if the element it leaves had one (Selectors 4's
+        // `:focus-visible` heuristics, as browsers apply them).
+        let ring = if self.focus_from_pointer {
+            self.nodes[focus_node_id]
                 .element_data()
-                .is_some_and(|element| element.text_input_data().is_some());
+                .is_some_and(|element| element.text_input_data().is_some())
+        } else {
+            self.last_input_was_pointer != Some(true) || old_had_ring
+        };
         self.snapshot_node_and(
             focus_node_id,
             ElementState::FOCUS | ElementState::FOCUSRING,
@@ -2296,6 +2313,12 @@ impl BaseDocument {
     /// ends the search without changing focus.
     /// Runs `focus` (a call that focuses a node) as a pointer press does, which shows no
     /// focus ring except on a text field.
+    /// Note the kind of the latest input, which decides whether focus a script moves
+    /// shows a ring.
+    pub(crate) fn note_input(&mut self, pointer: bool) {
+        self.last_input_was_pointer = Some(pointer);
+    }
+
     pub(crate) fn set_focus_from_pointer<R>(&mut self, focus: impl FnOnce(&mut Self) -> R) -> R {
         self.focus_from_pointer = true;
         let result = focus(self);
