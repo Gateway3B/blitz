@@ -416,22 +416,25 @@ impl BaseDocument {
         self.shell_provider.request_redraw();
     }
 
-    /// After a style pass: end an animating transition once none of its
-    /// pseudo-elements' animations is still running.
-    pub(crate) fn update_view_transition_after_resolve(&mut self) {
+    /// After a style pass: the tree's animations now exist, and everything
+    /// over the page may move each frame.
+    pub(crate) fn view_transition_styled(&mut self) {
         let Some(transition) = &mut self.view_transition else {
             return;
         };
-        if transition.phase != ViewTransitionPhase::Animating {
-            return;
-        }
-        // Everything over the page may move each frame.
-        self.damage_all();
-        let Some(transition) = &mut self.view_transition else {
-            return;
-        };
-        if !transition.styled {
+        if transition.phase == ViewTransitionPhase::Animating {
             transition.styled = true;
+            self.damage_all();
+        }
+    }
+
+    /// Before a style pass: end an animating transition once none of its
+    /// pseudo-elements' animations is still running.
+    pub(crate) fn end_finished_view_transition(&mut self) {
+        let Some(transition) = &self.view_transition else {
+            return;
+        };
+        if transition.phase != ViewTransitionPhase::Animating || !transition.styled {
             return;
         }
         let running = {
@@ -459,15 +462,18 @@ impl BaseDocument {
         self.view_transition.as_ref()?.root_pseudo
     }
 
-    /// Whether `node` is shown only through a view transition's new image
-    /// while one animates, and is not painted in its own place.
-    pub fn is_captured_by_view_transition(&self, node: NodeId) -> bool {
+    /// Whether `node` is a captured element of the running transition: an
+    /// old element while capturing, a new one while animating. A captured
+    /// element is painted only as its own image, not inside another's.
+    pub fn is_view_transition_capture(&self, node: NodeId) -> bool {
         self.view_transition.as_ref().is_some_and(|transition| {
-            transition.phase == ViewTransitionPhase::Animating
-                && transition
-                    .captures
-                    .iter()
-                    .any(|capture| capture.new.is_some_and(|(id, _)| id == node))
+            transition.captures.iter().any(|capture| {
+                let element = match transition.phase {
+                    ViewTransitionPhase::Capturing => capture.old,
+                    ViewTransitionPhase::Animating => capture.new,
+                };
+                element.is_some_and(|(id, _)| id == node)
+            })
         })
     }
 

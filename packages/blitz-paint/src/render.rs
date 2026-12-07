@@ -8,6 +8,7 @@ mod mask;
 mod svg;
 
 use blitz_dom::CopyStyleGetters;
+use blitz_dom::ViewTransitionPhase;
 use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -150,6 +151,9 @@ pub struct BlitzDomPainter<'dom, 'a> {
     pub(crate) damage: Option<Rect>,
     /// Where each box visited was painted, for the document's paint damage.
     pub(crate) painted: RefCell<Vec<(NodeId, Option<Rect>)>>,
+    /// The captured element whose view transition image is being painted,
+    /// if one is (see `view_transition.rs`).
+    pub(crate) painting_image_of: std::cell::Cell<Option<NodeId>>,
 }
 
 impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
@@ -208,6 +212,7 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
             resources,
             damage: None,
             painted: RefCell::new(Vec::new()),
+            painting_image_of: std::cell::Cell::new(None),
         }
     }
 
@@ -282,15 +287,30 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
         // scrollports narrow this rectangle further for their descendants.
         let viewport_clip_rect = Rect::new(0.0, 0.0, self.width as f64, self.height as f64);
 
-        self.render_element(
-            scene,
-            root_id,
-            Affine::translate(Vec2 {
-                x: self.initial_x - snap_scroll(viewport_scroll.x * self.scale),
-                y: self.initial_y - snap_scroll(viewport_scroll.y * self.scale),
-            }),
-            viewport_clip_rect,
-        );
+        // A view transition shows the old state's images while the DOM
+        // changes, and then only its own pseudo-element tree.
+        let phase = self.dom.view_transition_phase();
+        let tree = self.dom.view_transition_tree();
+        if phase == Some(ViewTransitionPhase::Capturing)
+            && self.dom.view_transition_ready_for_update()
+        {
+            self.paint_view_transition_old_state(scene);
+        } else if let (Some(ViewTransitionPhase::Animating), Some(tree)) = (phase, tree) {
+            self.paint_view_transition_tree(scene, tree);
+        } else {
+            if phase == Some(ViewTransitionPhase::Capturing) {
+                self.record_view_transition_old_images();
+            }
+            self.render_element(
+                scene,
+                root_id,
+                Affine::translate(Vec2 {
+                    x: self.initial_x - snap_scroll(viewport_scroll.x * self.scale),
+                    y: self.initial_y - snap_scroll(viewport_scroll.y * self.scale),
+                }),
+                viewport_clip_rect,
+            );
+        }
 
         // Render debug overlay
         if self.dom.devtools().highlight_hover {
@@ -497,7 +517,7 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
     ///
     /// Approaching rendering this way guarantees we have all the styles we need when rendering text with not having
     /// to traverse back to the parent for its styles, or needing to pass down styles
-    fn render_element(
+    pub(crate) fn render_element(
         &self,
         scene: &mut impl PaintScene,
         node_id: NodeId,
@@ -507,6 +527,10 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
         let node = &self.dom.as_ref().tree()[node_id];
         // Drawn nothing until found otherwise below.
         self.painted.borrow_mut().push((node_id, None));
+
+        if self.skipped_by_view_transition(node_id) {
+            return;
+        }
 
         // Only draw elements with a style
         let Some(styles) = node.primary_styles() else {
@@ -813,6 +837,7 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
                                 // `cx.transform`, so it must not be offset as well.
                                 cx.transform = self.scrolled_transform(node, cx.transform);
                                 cx.draw_image(scene);
+                                self.draw_view_transition_image(scene, node_id, cx.transform);
                                 #[cfg(feature = "svg-usvg")]
                                 cx.draw_svg(scene);
                                 #[cfg(feature = "svg-native")]

@@ -51,6 +51,8 @@ impl BaseDocument {
     /// Restyle the tree and then relayout it
     pub fn resolve(&mut self, current_time_for_animations: f64) {
         self.last_animation_time = current_time_for_animations;
+        // Before this pass lays out: a finished view transition's tree goes.
+        self.end_finished_view_transition();
         if self.root_node().first_element_child().is_none() {
             #[cfg(feature = "tracing")]
             tracing::warn!("No DOM - not resolving");
@@ -237,7 +239,7 @@ impl BaseDocument {
         self.subdoc_is_animating = subdoc_is_animating;
         timer.record_time("subdocs");
 
-        self.update_view_transition_after_resolve();
+        self.view_transition_styled();
 
         timer.print_times(&format!("Resolve({}): ", self.id()));
     }
