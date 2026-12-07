@@ -259,9 +259,12 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   bundles a Vorbis copy), and the live session's minute refresh as a
   timer. Account download, deletion receipts and brand storage take the
   game's existing desktop paths, which use no script.
-- ☐ Still to do on native: pause the music while the window is hidden or
-  minimized; sign-in end to end on Windows (g3-auth's browser hand-off);
-  purchases have no desktop store, as before.
+- ☑ Music pauses while the window is hidden: dioxus-native's new
+  `use_page_visible()` (minimized, as Windows reports a zero-sized surface;
+  occluded where winit reports it; suspended or without surfaces), the
+  counterpart of `document.visibilityState`.
+- ☐ Still to do on native: sign-in end to end on Windows (g3-auth's
+  browser hand-off); purchases have no desktop store, as before.
 - Found on the way: a range input with no author styling drew nothing and
   laid out at 0×0 (the UA stylesheet lacked `appearance: auto` and a size);
   fixed, with paint tests in `range_input.rs`.
