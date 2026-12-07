@@ -114,3 +114,62 @@ fn parts_take_their_size_from_webkit_and_gecko_pseudo_elements() {
     assert_eq!(layout.thumb.x, 50.0);
     assert_eq!(layout.fill.x + layout.fill.width, 60.0);
 }
+
+/// The pixels of a page `width` by 60 CSS pixels, at scale 1, on white.
+fn pixels(body: &str, width: u32) -> Vec<u8> {
+    let mut harness = Harness::from_html_with(
+        &format!("<html><body style=\"margin:0; background:white\">{body}</body></html>"),
+        HarnessOptions {
+            width,
+            height: 60,
+            ..Default::default()
+        },
+    );
+    harness.pump();
+    let mut doc = harness.base_mut();
+    anyrender::render_to_buffer::<anyrender_vello_cpu::VelloCpuImageRenderer, _>(
+        |scene| blitz_paint::paint_scene(scene, &mut doc, 1.0, width, 60, 0, 0),
+        width,
+        60,
+    )
+}
+
+/// How many pixels are not white.
+fn painted(pixels: &[u8]) -> usize {
+    pixels
+        .chunks(4)
+        .filter(|pixel| pixel[..3] != [255, 255, 255])
+        .count()
+}
+
+#[test]
+fn a_range_input_without_a_size_takes_the_browser_default() {
+    let harness = Harness::from_html_with(
+        "<html><body style=\"margin:0\"><input type=range></body></html>",
+        HarnessOptions::default(),
+    );
+    let rect = harness.layout_rect("input");
+    // Chrome: 129 by 16, inside a 2px margin.
+    assert!(rect.width >= 100.0 && rect.height >= 12.0, "{rect:?}");
+}
+
+#[test]
+fn a_native_range_input_paints_its_track_and_thumb() {
+    let pixels = pixels(
+        "<input type=range value=50 style=\"display:block; margin:10px; width:200px; height:20px\">",
+        220,
+    );
+    assert!(painted(&pixels) > 200, "{} pixels painted", painted(&pixels));
+}
+
+#[test]
+fn a_styled_range_input_paints_its_parts() {
+    let pixels = pixels(
+        "<style>input { appearance: none; display: block; margin: 10px; width: 200px; height: 20px } \
+         input::-webkit-slider-thumb { width: 20px; height: 20px; background: red } \
+         input::-webkit-slider-runnable-track { height: 6px; background: blue }</style>\
+         <input type=range value=50>",
+        220,
+    );
+    assert!(painted(&pixels) > 200, "{} pixels painted", painted(&pixels));
+}

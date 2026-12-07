@@ -133,8 +133,16 @@ button {
     box-sizing: border-box;
 }
 
-/* A range input is drawn whole: it has no text box to pad or frame. */
+/* A range input is drawn whole: it has no text box to pad or frame. Its
+   native appearance is the one browsers give it (`appearance` is `none`
+   until a stylesheet says otherwise), at Chrome's size: 129 by 16 inside a
+   2px margin. */
 input[type="range" i] {
+    appearance: auto;
+    box-sizing: border-box;
+    width: 129px;
+    height: 16px;
+    margin: 2px;
     border: none;
     padding: 0;
     background-color: transparent;
