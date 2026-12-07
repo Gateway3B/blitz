@@ -238,6 +238,30 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   frame headlessly (also on the device's own CPU over `adb shell`) and the
   frames that reach the screen from the compositor (`g3/tools/smoothness.mjs`).
   Numbers live in g3-ui's `docs/native-performance.md`.
+- The Galaxy Tab A (2019, 32-bit Android 11, Mali-G71) is a test device,
+  not a target (2026-12-07): few users run 32-bit Android, but a slow GPU and
+  a 32-bit build show bugs first. What it shows is fixed when the fix is
+  general (a black window on resume, a full repaint per frame); work that
+  would only make this tablet faster is not pursued. arm64 phones are what
+  ships.
+- ☑ **Black screen when the app comes back** (2026-12-07, the tablet): every
+  resume rebuilt vello_gpu's pipelines, about 1.2 s with the window black. The
+  renderer now keeps them across a suspend (AnyRender fork): the first frame
+  comes 150 ms into the resume, 380 ms after `am start` by SurfaceFlinger's
+  frame times. A cold start keeps the driver's compiled pipelines in
+  `files/gpu-pipelines` (Vulkan pipeline cache): first frame 2.2 s → 1.73 s
+  (3 runs each). A 22 s screen recording of use (navigation, a lesson,
+  scrolling, Home and back) has no black frame. Left: Android shows the window
+  before its first frame (NativeActivity reports it drawn at once), a gap of
+  about 140 ms here; holding the task snapshot until then needs
+  android-activity and winit to wait for the first present.
+- ☐ **Transitions onto a heavy page run at 3 to 5 frames a second** on the
+  tablet (home → Themes: 230 to 400 ms a frame, the new page's 1,491 glyphs and
+  82 layers painted again each frame), so the Material fade-through's empty
+  middle stays on screen for a whole frame and reads as a flicker. Browsers
+  draw view-transition images from textures captured once; do the same
+  (render the old and the new image to a texture, draw it with the group's
+  transform and opacity), which every device gains from. Measure on a phone.
 - ◐ **60 frames a second on a Galaxy Tab A (Mali-G71).** Scrolling the
   gallery's 300-row list runs at 59 to 60 frames a second (1 to 2% of
   refreshes missed), from 34. It started at "panics before the first frame",
@@ -475,10 +499,44 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   explore-by-touch depends on hover events reaching the decor view (unverified),
   scroll actions, iOS (VoiceOver), and a pass over g3-ui's components.
 
-### W7 — The other g3 apps
-Ten more apps use g3-ui (ad-sentinel, big-dill, donation-engine,
-greenside-partee, keyscribe, media-mancer, skicut, tally, tawny and g3-stack;
-Wealth Wedges is kept apart). Most style with Tailwind v4 on top of g3-ui.
+### W7 — Every g3 and Gateway3 app
+The goal is every app we ship running on Dioxus Native. Swift Circuits is the
+pilot (W1). The rest, by owner, with what each needs beyond the template's
+`native` feature (counts are source files with `rsx!` / with a script):
+
+| App | Org | UI files / scripts | Extra work | State |
+| --- | --- | --- | --- | --- |
+| Swift Circuits | g3techhq | pilot | — | ☑ runs, measured (W1) |
+| g3-stack (template) | g3techhq | — | the `native` feature itself | ◐ starts styled |
+| donation-engine | g3techhq | — / 1 | export saved to Downloads; g3-charts | ◐ starts styled |
+| big-dill | g3techhq | 16 / 1 | template copy | ☐ |
+| ad-sentinel | g3techhq | 17 / 0 | footage review: video (W2) | ☐ |
+| skicut | g3techhq | 15 / 0 | video editing preview (W2) | ☐ |
+| tally | g3techhq | 37 / 0 | none known | ☐ |
+| greenside-partee | g3techhq | 40 / 3 | map / location through native plugins | ☐ |
+| media-mancer | g3techhq | 77 / 5 | media playback (W2); an October experiment on `exp/native-blitz` predates this fork | ☐ |
+| keyscribe | g3techhq | 16 / 6 (+29 JS) | audio, the reader's text selection | ☐ |
+| **tawny** | Gateway3B | 22 / 17 | the video player (W2), mouse navigation, downloads, library sync | ☐ |
+| wealth-wedges | Gateway3B | 20 / 1 | sideload only, kept off g3tech infrastructure | ☐ |
+| rill | none yet | 1 / 0 | Dioxus 0.7 and eq_ui, not g3-ui: move to the g3 stack first | ☐ |
+
+Libraries the apps share, ported once: **g3-ui** ☑ (W3), **g3-charts** ◐
+(stylesheet inlined), **g3-route-transitions** and **g3-auth** ◐ (branches
+`native-blitz`), **g3-brand** ◐ (branch `native-blitz`: a `native` feature
+re-checks the catalog and the updater every minute, where the web view's
+script listens for the page coming back), **g3-cache** and
+**g3-native-plugins** ☐ (g3-cache's IndexedDB events script; on Android it
+already reads redb). g3-payments has no UI.
+
+Not Dioxus, so out of this initiative unless rewritten: accretis (Angular and
+Ionic), UltimateCharades (Angular 9), lol-draft (Leptos), the Bevy games
+(crab_game, heroes-of-azaria, marble-fight, wingsworn: they draw their own
+frames), bots (NestJS), Email (Go), gateway3-site and the g3tech site (Astro).
+
+Order: the apps with no scripts and no media first (tally, big-dill), then
+the ones whose media work W2 shares (tawny, media-mancer, skicut,
+ad-sentinel, keyscribe), tawny first among those as the largest Gateway3 app.
+
 - ☑ Tailwind v4 needs: `@property` (its `--tw-*` initial values; without it
   shadows, rings and transforms computed to nothing), `system-ui`, and
   `color-mix()`; enabled in Blitz 2026-12-07 (W2). Its reset's selector list
@@ -497,12 +555,11 @@ Wealth Wedges is kept apart). Most style with Tailwind v4 on top of g3-ui.
   through the native plugins, as before). Starts styled on the emulator, at
   "Can't reach the server". Needed **g3-charts** `native` (branch
   `native-blitz`): its stylesheet inlined, as native loads no asset links.
-- ☐ The other apps: carry the template's `native` feature over, replace their
-  scripts (tawny 17 files, keyscribe 29 JS files are the most; both also
-  play media, see W2), check their screens against the web view. All of them
-  need a reachable server to get past their first screen, which on this
-  machine means building the server while the emulator is not running
-  (rustc runs out of memory on `surrealdb-core` otherwise).
+- ☐ The rest: carry the template's `native` feature over, replace the
+  scripts, check the screens against the web view. All of them need a
+  reachable server to get past their first screen, which on this machine
+  means building the server while the emulator is not running (rustc runs
+  out of memory on `surrealdb-core` otherwise).
 
 ## Parity: how we find engine bugs
 
