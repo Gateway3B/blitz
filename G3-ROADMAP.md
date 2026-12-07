@@ -16,11 +16,12 @@ that Blitz lacked on 2026-12-05).
   `main` plus the commits listed in [G3-PATCHES.md](G3-PATCHES.md). Each
   upstream PR we carry is one squashed commit titled
   `g3: <what> (DioxusLabs/blitz#NNNN)`; our own work uses `g3: <what>`.
-- **Upstream first.** Before building a feature, search upstream PRs
-  (`gh pr list --repo DioxusLabs/blitz --state all --search <feature>`). In
-  December 2026 there were 418 open PRs, covering most of our gaps. Carry and
-  test those rather than rewriting them. Write original code only where nothing
-  exists, and shape it so it can go upstream as one PR per feature.
+- **Upstream is a source, never a target.** We do not open PRs to Blitz,
+  Stylo, Taffy, Parley or AnyRender. Changes flow one way: rebase `g3` onto
+  upstream `main` and carry upstream's open PRs. Before building a feature,
+  search them (`gh pr list --repo DioxusLabs/blitz --state all --search
+  <feature>`; in December 2026 there were 418 open PRs, covering most of our
+  gaps) and carry and test those rather than rewriting them.
 - **Fix the engine, not the app.** If our CSS is valid and a browser renders
   it, the fix belongs in Blitz. App and library code changes only where it
   relied on JavaScript or a browser-only API.
@@ -35,9 +36,10 @@ that Blitz lacked on 2026-12-05).
 - **Evidence.** Every engine change needs a WPT result or a
   `tests/blitz-tests` case; every app-level claim needs a screenshot or a
   measurement on a device. Record numbers in the docs, with the device.
-- **Respect upstream's AGENTS.md** (no AI co-author trailers in this repo, one
-  feature per commit, fixes for Taffy/Parley/Stylo/anyrender go to those repos
-  or are carried as explicit patches listed in G3-PATCHES.md).
+- **Respect upstream's AGENTS.md** where it is about the code (no AI
+  co-author trailers in this repo, one feature per commit). Fixes for
+  Taffy/Parley/Stylo/AnyRender go on our forks of them, listed in
+  G3-PATCHES.md.
 
 ## Workstreams
 
@@ -83,7 +85,7 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   `cq*` units; 82 rules, the g3-ui app shell depends on them). On `g3`;
   `container-queries` probe 32/32 as in Chrome. Needed a Stylo patch
   (`Gateway3B/stylo`). Left: size containment of the container's intrinsic
-  size (Taffy has no `contain: size`), WPT numbers, upstream PRs.
+  size (Taffy has no `contain: size`), WPT numbers.
 - ☑ Browser defaults for form controls (border-box buttons, 13.33px system
   font) and baselines for inputs, checkboxes and radios. Found by parity.
 - ☑ **`line-height: normal` at scale factors other than 1.** Parley rounded a
