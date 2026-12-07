@@ -236,10 +236,28 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   motion (both platforms, push, sheet, segment) with Chrome frame by frame.
 
 ### W5 — Swift Circuits on native
-- ☐ `native-blitz` branch; the app starts on Dioxus Native on Windows.
-- ☐ Board as a wgpu canvas inside the page, reusing
-  `swift-circuits/spikes/native-board` (WGSL renderer, already measured).
-- ☐ Storage, audio, sign-in and purchases without `eval`.
+- ☑ `native-blitz` branch; the app starts on Dioxus Native on Windows
+  (`--no-default-features --features native`; the window runs with no
+  errors). The stylesheets are inlined, the frame waits are frame-length
+  sleeps, and saved progress loads.
+- ☑ Headless check: `--features native-render` adds `swift-circuits
+  render-native <dir> [--click sel] [--drag x1,y1,x2,y2]`, the real App
+  painted on the CPU after each step. Home, the play screen and a drawn wire
+  render as in the web view.
+- ☑ Board gesture in Rust (pointer handlers on the board frame, through the
+  viewBox, pressing near a pin snaps to it, as `board_gesture.js` does),
+  with tests; web builds keep the script.
+- ☐ Board: it renders through Blitz's SVG, so the wgpu canvas
+  (`swift-circuits/spikes/native-board`) waits on a measurement: time
+  frames of the play screen with current flowing (the `frames` approach in
+  g3-ui/native) and on the emulator, and move to wgpu only if SVG misses
+  the frame budget.
+- ☐ Without `eval` still: background music (no `<audio>` in Blitz yet),
+  account download, deletion receipts, live session, brand links, sign-in
+  and purchases. Each needs a Rust path under `native`.
+- Found on the way: a range input with no author styling drew nothing and
+  laid out at 0×0 (the UA stylesheet lacked `appearance: auto` and a size);
+  fixed, with paint tests in `range_input.rs`.
 
 ### W6 — Devices
 - ☐ Android build on the Galaxy Tab A (SM-T510, 32-bit, Mali-G71); measure
