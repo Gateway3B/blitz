@@ -199,7 +199,7 @@ impl SvgLayout {
     }
 
     /// The bounding box in the parent's user space.
-    fn bbox_in_parent(&self) -> Option<Rect> {
+    pub(crate) fn bbox_in_parent(&self) -> Option<Rect> {
         if matches!(self.kind, SvgLayoutKind::Resource) {
             return None;
         }
@@ -310,6 +310,59 @@ fn union(a: Option<Rect>, b: Option<Rect>) -> Option<Rect> {
 }
 
 impl BaseDocument {
+    /// The client rect of an element inside a natively rendered `<svg>`, which
+    /// has no CSS box of its own: its object bounding box mapped through the
+    /// transforms above it to the viewport, as `getBoundingClientRect()` gives
+    /// it. `None` for anything else.
+    pub(crate) fn svg_content_client_rect(
+        &self,
+        node_id: NodeId,
+    ) -> Option<crate::document::BoundingRect> {
+        let node = self.get_node(node_id)?;
+        let element = node.element_data()?;
+        if element.name.ns != ns!(svg) || element.svg_root_data().is_some() {
+            return None;
+        }
+        let bbox = element.svg_layout()?.bbox_in_parent();
+        // Each ancestor up to the root maps its children's user space to its own
+        // parent's.
+        let mut transform = Affine::IDENTITY;
+        let mut current = node.parent;
+        let root = loop {
+            let ancestor = &self.nodes[current?];
+            let ancestor_element = ancestor.element_data()?;
+            if ancestor_element.svg_root_data().is_some() {
+                break ancestor;
+            }
+            transform = ancestor_element.svg_layout()?.children_transform() * transform;
+            current = ancestor.parent;
+        };
+        let root_layout = root.element_data()?.svg_root_data()?.layout.as_ref()?;
+        let l = root.final_layout();
+        let content_origin = kurbo::Vec2::new(
+            (l.border.left + l.padding.left) as f64,
+            (l.border.top + l.padding.top) as f64,
+        );
+        // The root's border box in page coordinates, as `client_box_rect` finds it.
+        let (mut position, _) = self.physical_unrounded_geometry(root.id);
+        position.x += root.scroll_offset().x as f32;
+        position.y += root.scroll_offset().y as f32;
+        let to_page = self.css_transform_to_page(root.id)
+            * Affine::translate((position.x as f64, position.y as f64))
+            * Affine::translate(content_origin)
+            * root_layout.children_transform()
+            * transform;
+        // An element with nothing in it is a point at its user-space origin.
+        let rect = to_page.transform_rect_bbox(bbox.unwrap_or_default());
+        let scroll = self.client_scroll_offset(root);
+        Some(crate::document::BoundingRect {
+            x: rect.x0 - scroll.x,
+            y: rect.y0 - scroll.y,
+            width: rect.width(),
+            height: rect.height(),
+        })
+    }
+
     /// Run SVG layout for every natively rendered `<svg>` root whose subtree
     /// is damaged or whose size changed. Runs after Taffy layout and before
     /// damage is cleared.

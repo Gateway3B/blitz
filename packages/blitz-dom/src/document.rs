@@ -3210,6 +3210,12 @@ impl BaseDocument {
             return Some(rect);
         }
 
+        // Nor does the content of a natively rendered `<svg>`: its bounding box.
+        #[cfg(feature = "svg-native")]
+        if let Some(rect) = self.svg_content_client_rect(node_id) {
+            return Some(rect);
+        }
+
         self.client_box_rect(node_id, false)
     }
 

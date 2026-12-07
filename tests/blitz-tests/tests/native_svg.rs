@@ -2169,3 +2169,29 @@ fn paint_order_stroke_paints_the_stroke_under_the_fill() {
         assert_eq!(pixel(&buffer, 15, 15), RED, "{order}");
     }
 }
+
+/// SVG content has no CSS box: its client rect is its bounding box through
+/// the transforms above it. A 10px square at (5, 5) in a group translated by
+/// (5, 5), in a `viewBox` that doubles it, in an `<svg>` 10px from the page's
+/// corner, covers (30, 30) to (50, 50).
+#[test]
+fn svg_content_client_rects_are_bounding_boxes_on_the_page() {
+    let doc = load(
+        r#"<svg width="100" height="100" viewBox="0 0 50 50" style="display: block; margin: 10px 0 0 10px"><g transform="translate(5 5)"><rect id="r" x="5" y="5" width="10" height="10"/></g></svg>"#,
+        true,
+    );
+    let rect = doc.query_selector("#r").unwrap().unwrap();
+    let rect = doc.get_client_bounding_rect(rect).unwrap();
+    assert_eq!(
+        (rect.x, rect.y, rect.width, rect.height),
+        (30.0, 30.0, 20.0, 20.0)
+    );
+
+    // The test harness finds a shape by its client rect, so it can click one.
+    let harness = blitz_test_harness::Harness::wrap(doc);
+    let rect = harness.layout_rect("#r");
+    assert_eq!(
+        (rect.x, rect.y, rect.width, rect.height),
+        (30.0, 30.0, 20.0, 20.0)
+    );
+}
