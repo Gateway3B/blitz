@@ -263,8 +263,19 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   `use_page_visible()` (minimized, as Windows reports a zero-sized surface;
   occluded where winit reports it; suspended or without surfaces), the
   counterpart of `document.visibilityState`.
-- ☐ Still to do on native: sign-in end to end on Windows (g3-auth's
-  browser hand-off); purchases have no desktop store, as before.
+- ◐ Sign-in on Windows: the account screen renders, the email and password
+  fields take typing (`render-native … --click 'input[type=email]' --type
+  …`), the session cookie goes to the OS keyring (g3-auth's `mobile` and
+  `desktop` both mean keyring), and a native window now takes its server
+  from `SERVER_URL` as a phone does. Not yet run against a local server
+  (the game's compose DB needs a port other than 8000, which another
+  project holds).
+- ☐ Google and Apple on desktop native: g3-auth draws the web button there
+  (an empty container Google's script would fill), so nothing shows above
+  "Or use email". A desktop flow needs a browser hand-off (system browser,
+  loopback redirect, and a server route that takes an authorization code):
+  a design decision for the maintainer, not started. Purchases have no
+  desktop store, as before.
 - Found on the way: a range input with no author styling drew nothing and
   laid out at 0×0 (the UA stylesheet lacked `appearance: auto` and a size);
   fixed, with paint tests in `range_input.rs`.
