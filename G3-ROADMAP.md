@@ -147,7 +147,11 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   after the calls, as the spec does, so a caller need not resolve first.
   The stylesheet needs no view-transition classes, `@view-transition` or
   `:active-view-transition`.
-- ☐ `paint-order`, `transform-box` (Swift Circuits labels and part animations).
+- ☑ `paint-order` (stroke under the fill, for label halos) and
+  `transform-box` (`fill-box` turns a shape or group about its own bounding
+  box; `view-box` percentages resolve against the viewport; on a CSS box
+  `fill-box` is the content box), with pixel tests in `native_svg.rs`.
+  Stylo's Servo build parses `fill-box`, `border-box` and `view-box` only.
 - ☑ `env(safe-area-inset-*)` values on mobile (Android: edge to edge).
 - ☐ `backdrop-filter` and full `filter` on the default (non-Skia) renderer.
 
