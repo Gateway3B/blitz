@@ -311,7 +311,12 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   hands manganis the Activity). The finished circuit's current animation:
   60 fps, 0–1% of refreshes missed, p95 about 20 ms (`smoothness.mjs`, three
   runs; emulator, so not a speed number). The store reports itself
-  unavailable there, as expected without Play billing.
+  unavailable there, as expected without Play billing. System Back: a level
+  returns home with the reverse animation and home leaves the app, through
+  `dioxus_native_dom::use_back_handler` (new: handlers see Android's Back,
+  from the callback or as the Back key, before the page) used by
+  g3-route-transitions' `native-back` under `native`. Left: g3-ui's sheets
+  and dialogs should take Back to close themselves the same way.
 - ☐ Android build on the Galaxy Tab A (SM-T510, 32-bit, Mali-G71); measure
   against the WebView numbers in the spike doc (idle ~2.0 s CPU/10 s;
   animating ~20–27 s/10 s).
