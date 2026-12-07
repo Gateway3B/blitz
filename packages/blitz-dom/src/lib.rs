@@ -68,22 +68,22 @@ pub use range::{RangeLayout, RangePart, RangeValue};
 /// What a frame has to paint again: the paint damage.
 mod paint_damage;
 mod resolve;
+/// Computation of resolved CSS property values (`getComputedStyle()`)
+mod resolved_style;
 /// Scroll snapping (`scroll-snap-type`) after a touch pan.
 mod scroll_snap;
 /// Animations that follow scrolling (`animation-timeline: scroll()` and `view()`).
 mod scroll_timeline;
-/// Computation of resolved CSS property values (`getComputedStyle()`)
-mod resolved_style;
 /// Scrolling of nodes and the viewport, and scroll animations.
 mod scrolling;
 mod select;
 mod select_overlay;
 pub use select_overlay::{SelectOverlay, SelectOverlayRow};
+/// Elements with a `mix-blend-mode`, which make `isolation: isolate` matter.
+mod blending;
 mod selection;
 /// `position: sticky` offsets, resolved after layout and on scroll.
 mod sticky;
-/// Elements with a `mix-blend-mode`, which make `isolation: isolate` matter.
-mod blending;
 /// Implementations that interact with servo's style engine
 mod stylo;
 mod stylo_to_cursor_icon;
@@ -117,6 +117,7 @@ pub mod util;
 mod accessibility;
 
 pub use crate::layout::LayoutPassState;
+pub use crate::layout::inline_span::InlineSpanFragment;
 pub use crate::layout::paint_tree::{HoistedPaintChild, StackingContext, hoisted_child_position};
 pub use crate::layout::replaced::IntrinsicSizes;
 #[cfg(feature = "custom-widget")]

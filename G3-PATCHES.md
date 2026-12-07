@@ -34,6 +34,7 @@ than the patch.
 | #756 | `-webkit-line-clamp` (legacy recipe), with the ellipsis on the last line | 14 uses | open | Reworked on our `text-overflow`. Needs the second Stylo commit below. |
 | #1458, #1676 | Input `type` parsed case-insensitively with unknown types as text; number inputs sized as text inputs | email, url, tel, number and search inputs (9 uses) | open | Clean. |
 | #1325 | Placeholders are painted | Every g3-ui text field | open | Reworked: painted beside the editor, so height and baseline do not depend on it. |
+| #1018 (with DioxusLabs/parley#83) | Margin, border and padding on non-atomic inlines (`<span style="padding: 0 8px; border: 1px solid">`): the inline sides take up space in the line and wrap as in browsers; each line's part of the box is painted with the normal background and border painters and is what `getClientRects` reports | Before, an inline element's margin, border and padding were ignored and only its background was drawn, the height of its glyph runs | open | Reworked onto the split inline module (`inline/build.rs`, `inline/layout.rs`) and `Node::inline_fragment_boxes` (#1060), so offsets and client rects use the same border boxes. Needs the Parley fork's span edges below. |
 | #1321 | Single-select `<select>`: closed box, popup list, keyboard, `change` events, form submission | 2 uses | open | Large (2,300 lines), ported with its tests. Not done: `multiple`, `size` > 1, optgroup labels. Adds `DomEventData::Change`, which upstream #1622 and #1623 also add. |
 
 ## Our own engine work
@@ -116,6 +117,9 @@ Stylo `v0.25.0` plus:
 | --- | --- | --- | --- |
 | `Round font metrics to unscaled pixels when quantizing` | A font's ascent, descent and line gap are rounded to whole unscaled (CSS) pixels rather than device pixels. Positions are still rounded to device pixels. | Blink and WebKit do this, so `line-height: normal` gives the same layout at every scale factor. At 2x, 37 of 100 g3-ui gallery pages matched Chrome before and 74 after. | PR to `linebender/parley`. |
 | `Use the published parlance crate` | The workspace's `parlance` dependency has no `path`. | As a git dependency the fork brought a second copy of `parlance`, whose types did not match the ones Stylo uses. | Fork only. |
+| DioxusLabs/parley#83, six commits from `Add LineMetrics::collapsible_hanging_advance` to `Use LineMetrics::collapsible_hanging_advance for span fragments` | Inline-axis edges on style spans: `TextStyle::inline_start`/`inline_end`, `Layout::span_edges_mut`, `Line::span_fragments`. | Blitz #1018 above. | Upstream PR is open; it was written against Parley before reshaping and bidi L1, so on 0.14 it is a rework: each edge is glued to its span's first or last character, and the breaker adds it to that cluster. |
+| `Support span edges in StyleRunBuilder` | A style pushed with a non-zero edge gets a span box, nested in its nearest ancestor's. | Blitz builds its layouts with `StyleRunBuilder`, which the PR did not cover. | With parley#83. |
+| `Fix formatting and doc_markdown lints from metric rounding change` | Formatting and a doc lint in the metric rounding commit. | CI hygiene. | Folds into that commit's PR. |
 
 ## AnyRender
 
