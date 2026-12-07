@@ -82,7 +82,13 @@ static ANDROID_APP: std::sync::OnceLock<android_activity::AndroidApp> = std::syn
 #[cfg_attr(docsrs, doc(cfg(target_os = "android")))]
 /// Set the current [`AndroidApp`](android_activity::AndroidApp).
 pub fn set_android_app(app: android_activity::AndroidApp) {
-    ANDROID_APP.set(app).unwrap()
+    // Android may start a second Activity in a process whose first one already ran,
+    // calling `android_main` again. winit builds one event loop per process, so that run
+    // cannot start: end the process, and Android starts a fresh one for the Activity,
+    // rather than crashing on every launch.
+    if ANDROID_APP.set(app).is_err() {
+        std::process::exit(0);
+    }
 }
 
 #[cfg(target_os = "android")]
