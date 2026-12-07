@@ -247,11 +247,13 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
 - ☑ Board gesture in Rust (pointer handlers on the board frame, through the
   viewBox, pressing near a pin snaps to it, as `board_gesture.js` does),
   with tests; web builds keep the script.
-- ☐ Board: it renders through Blitz's SVG, so the wgpu canvas
-  (`swift-circuits/spikes/native-board`) waits on a measurement: time
-  frames of the play screen with current flowing (the `frames` approach in
-  g3-ui/native) and on the emulator, and move to wgpu only if SVG misses
-  the frame budget.
+- ◐ Board: it renders through Blitz's SVG. Timed on the Windows box
+  (`render-native … --tap 56,658 --frames 180`, a powered wire with current
+  flowing, opt-level 1): every frame moved; update 0.45/0.62/1.12 ms and
+  scene build 0.51/0.72/0.78 ms (median/p95/worst), none over 16.7 ms. The
+  wgpu canvas (`swift-circuits/spikes/native-board`) waits on the same
+  numbers from the Tab A's CPU and its GPU present times (W6); move to it
+  only if SVG misses the budget there.
 - ☐ Without `eval` still: background music (no `<audio>` in Blitz yet),
   account download, deletion receipts, live session, brand links, sign-in
   and purchases. Each needs a Rust path under `native`.
