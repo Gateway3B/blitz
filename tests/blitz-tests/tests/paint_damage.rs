@@ -652,3 +652,31 @@ fn a_renderer_without_backdrop_filters_repaints_only_what_changed_behind_one() {
         "{damage:?}"
     );
 }
+
+#[test]
+fn strokes_cut_to_the_damage_paint_the_same_pixels() {
+    // Long strokes through the window, with sharp miter joins, square caps, round
+    // dashes and a closed outline, around a small box that changes: each frame paints
+    // only near the box, and only the pieces of each stroke that reach it.
+    let mut frames = Frames::native_svg(
+        r#"<svg width="200" height="200" style="display:block">
+             <polyline points="0,95 60,95 64,60 70,130 76,60 82,130 200,105" fill="none"
+                       stroke="black" stroke-width="5" stroke-linejoin="miter"
+                       stroke-miterlimit="10" stroke-linecap="square"/>
+             <path d="M0 120 H200 V20 H0" fill="none" stroke="green" stroke-width="6"
+                   stroke-dasharray="7 5" stroke-dashoffset="3" stroke-linecap="round"/>
+             <rect x="40" y="70" width="80" height="60" fill="none" stroke="purple"
+                   stroke-width="4" stroke-linejoin="round"/>
+           </svg>
+           <div id="spot" style="position:absolute; left:66px; top:96px; width:12px; height:12px; background:red"></div>"#,
+    );
+    for colour in ["blue", "orange", "teal"] {
+        frames.style("#spot", "background-color", colour);
+        let damage = rect(frames.frame());
+        assert!(damage.width() <= 24.0, "{damage:?}");
+    }
+    frames.style("#spot", "left", "150px");
+    frames.frame();
+    frames.style("#spot", "top", "14px");
+    frames.frame();
+}

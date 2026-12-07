@@ -867,6 +867,20 @@ impl ElementCx<'_, '_> {
             } else if let Some(stroke) = stroke
                 && let Some(paint) = self.svg_paint(target, &svg.stroke, &svg.stroke_opacity)
             {
+                // Only the pieces that can reach this frame's damage: the renderer expands
+                // and rasterizes a whole stroke on the CPU, and a long trace or wire is
+                // mostly away from the few places a frame repaints.
+                let trimmed = self.context.damage.as_deref().and_then(|damage| {
+                    let offset = kurbo::Vec2::new(self.context.initial_x, self.context.initial_y);
+                    trimmed_stroke(path, stroke, transform, damage, offset)
+                });
+                let (path, stroke) = match &trimmed {
+                    Some((path, stroke)) => (path, stroke),
+                    None => (path, stroke),
+                };
+                if path.elements().is_empty() {
+                    continue;
+                }
                 match &paint {
                     ShapePaint::Solid(color) => {
                         scene.stroke(stroke, transform, *color, None, path, AntiAliasing::Enabled)
@@ -883,6 +897,111 @@ impl ElementCx<'_, '_> {
             }
         }
     }
+}
+
+/// How far, in user space, a stroke's ink can reach from its path: half its width, more
+/// at a miter join, and a square cap's corner.
+fn stroke_reach(stroke: &Stroke) -> f64 {
+    let half = stroke.width / 2.0;
+    let miter = match stroke.join {
+        kurbo::Join::Miter => stroke.miter_limit.max(1.0),
+        _ => 1.0,
+    };
+    half * miter.max(std::f64::consts::SQRT_2)
+}
+
+/// The pieces of `path` that `stroke` draws within reach of `damage` (device rectangles
+/// from the viewport's corner; `transform` maps the path to device pixels and `offset` is
+/// the scene's offset from the viewport), with the stroke to draw them with. `None` when
+/// nothing would be left out. A dashed stroke is cut into its dashes first, so the pieces
+/// are drawn solid; a solid one keeps runs of segments, and closed subpaths whole. What is
+/// left out is wholly outside the damage, its joins and caps included, so nothing the
+/// damage repaints changes.
+fn trimmed_stroke(
+    path: &BezPath,
+    stroke: &Stroke,
+    transform: Affine,
+    damage: &[Rect],
+    offset: kurbo::Vec2,
+) -> Option<(BezPath, Stroke)> {
+    use kurbo::PathEl;
+
+    let [a, b, c, d, ..] = transform.as_coeffs();
+    let scale = (a.abs() + c.abs()).max(b.abs() + d.abs());
+    let reach = stroke_reach(stroke) * scale + 1.0;
+    let near = |bounds: Rect| {
+        let bounds = (transform.transform_rect_bbox(bounds) - offset).inflate(reach, reach);
+        damage.iter().any(|rect| rect.overlaps(bounds))
+    };
+    // A path that is near the damage only in small part is worth cutting up; one wholly
+    // inside it, or away from it, is not (the latter is not drawn at all).
+    let whole = kurbo::Shape::bounding_box(path);
+    if !near(whole) {
+        return Some((BezPath::new(), stroke.clone()));
+    }
+
+    let dashed = !stroke.dash_pattern.is_empty();
+    let elements: Vec<PathEl> = if dashed {
+        kurbo::dash(
+            path.elements().iter().copied(),
+            stroke.dash_offset,
+            &stroke.dash_pattern,
+        )
+        .collect()
+    } else {
+        path.elements().to_vec()
+    };
+
+    let mut kept = BezPath::new();
+    let mut dropped = false;
+    // Each subpath on its own: dashes, or the runs of a solid path.
+    let mut start = 0;
+    while start < elements.len() {
+        let mut end = start + 1;
+        while end < elements.len() && !matches!(elements[end], PathEl::MoveTo(_)) {
+            end += 1;
+        }
+        let subpath = &elements[start..end];
+        let closed = matches!(subpath.last(), Some(PathEl::ClosePath));
+        let bounds = kurbo::Shape::bounding_box(&BezPath::from_vec(subpath.to_vec()));
+        if !near(bounds) {
+            dropped = true;
+        } else if dashed || closed {
+            kept.extend(subpath.iter().copied());
+        } else {
+            // Runs of segments near the damage.
+            let mut current = match subpath.first() {
+                Some(PathEl::MoveTo(point)) => *point,
+                _ => kurbo::Point::ZERO,
+            };
+            let mut in_run = false;
+            for element in &subpath[1..] {
+                let end_point = element.end_point().unwrap_or(current);
+                let segment = BezPath::from_vec(vec![PathEl::MoveTo(current), *element]);
+                if near(kurbo::Shape::bounding_box(&segment)) {
+                    if !in_run {
+                        kept.move_to(current);
+                        in_run = true;
+                    }
+                    kept.push(*element);
+                } else {
+                    in_run = false;
+                    dropped = true;
+                }
+                current = end_point;
+            }
+        }
+        start = end;
+    }
+    if !dropped && !dashed {
+        return None;
+    }
+    let stroke = if dashed {
+        stroke.clone().with_dashes(0.0, [0.0_f64; 0])
+    } else {
+        stroke.clone()
+    };
+    Some((kept, stroke))
 }
 
 /// The fill and stroke passes in the order `paint-order` gives (`false` the

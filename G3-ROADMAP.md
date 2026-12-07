@@ -375,6 +375,19 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
     The OnePlus phone with the same build: home and a lesson still 60 fps
     with no missed refresh (2 runs each), now 4% of the window repainted and
     1.9 ms of GPU a frame.
+    Strokes are now cut to the pieces that reach the damage (dashes, or runs
+    of segments; `trimmed_stroke` in `render/svg.rs`): a lesson's strokes
+    5.0 → 2.9 ms. The solved board stayed at 25 fps: a `simpleperf` profile
+    (`--app`, cpu-clock) puts 37% of the app's CPU in
+    `vello_common::strip::render`, 6% in `clip::intersect` and 4% sorting
+    tiles; stroke expansion is under 1%. The board's damage really is the
+    animated wires (each drawn as several stacked strokes, all redrawn under
+    the moving current), and the hybrid renderer computes coverage for every
+    edge tile of them. fearless_simd (Vello's SIMD layer) has NEON for
+    `aarch64` only, so on the Tab A's 32-bit userspace this runs the scalar
+    fallback; the arm64 phone does not have the problem. Options: NEON for
+    32-bit ARM upstream in fearless_simd, culling tiles outside the clip in
+    vello_common, or a retained layer for content under an animation.
 - ☐ iOS build (Mac session).
 - ☐ Accessibility pass (TalkBack / VoiceOver) through AccessKit.
 
