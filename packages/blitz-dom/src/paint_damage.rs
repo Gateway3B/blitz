@@ -221,8 +221,9 @@ impl BaseDocument {
         let (mut pos, _) = self.physical_unrounded_geometry(node_id);
         pos.x += node.scroll_offset().x as f32;
         pos.y += node.scroll_offset().y as f32;
-        // Ink overflow is kept in device pixels from the border box's corner.
-        let local = layout.ink_overflow;
+        // Kept in device pixels from the border box's corner.
+        let _ = layout;
+        let local = node.painted_extent(scale);
         let local = Rect::new(
             pos.x as f64 + local.x0 / scale,
             pos.y as f64 + local.y0 / scale,

@@ -373,6 +373,32 @@ impl Node {
         self.layout_data().ink_overflow
     }
 
+    /// What this box paints, in device pixels from its border box's corner: its ink
+    /// overflow and, for a stacking context, the boxes hoisted into it (which include
+    /// out-of-flow boxes whose containing block is outside it).
+    pub fn painted_extent(&self, scale: f64) -> KurboRect {
+        let size = self.final_layout().size;
+        let border_box = KurboRect::new(
+            0.0,
+            0.0,
+            size.width as f64 * scale,
+            size.height as f64 * scale,
+        );
+        let mut extent = self.ink_overflow().union(border_box);
+        if let Some(sc) = &self.stacking_context
+            && !sc.children.is_empty()
+        {
+            let hoisted = sc.hoisted_content_bbox(self.tree(), self.id, scale);
+            extent = extent.union(KurboRect::new(
+                hoisted.left as f64 * scale,
+                hoisted.top as f64 * scale,
+                hoisted.right as f64 * scale,
+                hoisted.bottom as f64 * scale,
+            ));
+        }
+        extent
+    }
+
     /// Where this box was last painted (see [`crate::BaseDocument::take_paint_damage`]).
     pub fn paint_bounds(&self) -> Option<KurboRect> {
         self.try_layout_data().and_then(|data| data.paint_bounds)
