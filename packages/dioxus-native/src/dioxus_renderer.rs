@@ -204,4 +204,12 @@ impl WindowRenderer for DioxusNativeWindowRenderer {
     fn render<F: FnOnce(&mut Self::ScenePainter<'_>)>(&mut self, draw_fn: F) {
         self.inner.borrow_mut().render(draw_fn)
     }
+
+    fn render_damaged<F: FnOnce(&mut Self::ScenePainter<'_>, Option<kurbo::Rect>)>(
+        &mut self,
+        damage: Option<kurbo::Rect>,
+        draw_fn: F,
+    ) {
+        self.inner.borrow_mut().render_damaged(damage, draw_fn)
+    }
 }

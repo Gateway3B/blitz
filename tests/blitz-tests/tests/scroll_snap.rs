@@ -193,3 +193,24 @@ fn scrollend_follows_the_glide() {
     assert_eq!(ends, [&(scroller, "scrollend")]);
     assert_eq!(events.last(), Some(&(scroller, "scrollend")));
 }
+
+#[test]
+fn a_fling_into_the_end_stops_animating() {
+    // No snapping: a plain fling, aimed past the top of a scroller already at the top.
+    let mut harness = wheel("", "none");
+    let (x, y) = (100.0, 60.0);
+    harness.touch_down(0, x, y);
+    for step in 1..=6 {
+        std::thread::sleep(Duration::from_millis(8));
+        harness.touch_move(0, x, y + 10.0 * step as f32);
+    }
+    harness.touch_up(0, x, y + 60.0);
+    for _ in 0..5 {
+        std::thread::sleep(Duration::from_millis(8));
+        harness.tick(0.008);
+    }
+    assert!(
+        !harness.base().is_animating(),
+        "a fling that can move nothing keeps the document animating"
+    );
+}
