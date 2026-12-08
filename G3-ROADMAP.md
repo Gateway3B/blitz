@@ -538,10 +538,28 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   (`log-damage`): the release reaches the app in 1–15 ms, the redraw starts
   0.5–16 ms later, the render takes 8–32 ms and waiting for a swapchain image
   4–15 ms (the emulator's GPU), and the compositor shows it 21–31 ms after
-  submission; the handler itself is under a millisecond. Left: the same on
-  the tablet and a phone (real GPUs), whether redrawing at once on input
-  rather than at the next frame callback saves a frame, and the same
-  measurement on the apps' own screens (a sheet opening, a toggle, typing).
+  submission; the handler itself is under a millisecond.
+
+  **Galaxy Tab A** (armv7 release builds, same probe, medians of 10):
+
+  | | Web view | Native |
+  | --- | --- | --- |
+  | Counter | 98 ms | 49 ms |
+  | 300 rows re-rendered | 189 ms | 122 ms |
+
+  The 300 rows natively, from the shell's timestamps: the release reaches the
+  app in 2–3 ms; the handler, Dioxus's diff and the DOM edits take about 5;
+  the style pass 41 ms, of which 25 ms is deferred construction (building and
+  shaping the 300 rows' text, about 80 µs each on this CPU) and 9 ms layout;
+  the render 21–26 ms; and the GPU and the display 44–50 ms after submission.
+  Left:
+  - ☐ text construction: shape only what changed (a row whose text is the
+    same string as before keeps its layout), or cache shaped runs by text and
+    style; 300 rows of new text cost 25 ms here;
+  - ☐ whether redrawing at once on input, rather than at the next frame
+    callback (a 5–16 ms wait), saves a refresh;
+  - ☐ the same on a phone, and on the apps' own screens (a sheet opening, a
+    toggle, typing).
 - ☐ iOS build (Mac session).
 - ◐ Accessibility through AccessKit. **Android** (2026-12-07): the adapter runs on
   the NativeActivity, and with TalkBack on, the emulator's accessibility dump
