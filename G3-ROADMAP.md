@@ -294,9 +294,21 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   - ◐ do not redraw what did not change: Blitz's paint damage and
     vello_gpu's kept frames paint only the changed rectangle (a wheel flick
     7% of the window, a toggle 1%) and skip frames with no change. Checked
-    pixel for pixel headlessly and on the emulator; not yet measured on the
-    tablet. A scrolled list still repaints the list (layers or tiles would
-    move it instead);
+    pixel for pixel headlessly and on the emulator. On the tablet
+    (2026-12-08, latency probe, counter taps, kept frames against the
+    `full-redraw` build, two rounds of 15) a tap's frame takes 10–11 ms of
+    GPU against 12, and the tap reaches the screen no sooner (47/54 ms
+    against 54/49): a lone frame's GPU time there is mostly fixed. Drawing
+    nothing at all (`paint-skip` every kind) still takes 9–13 ms, and
+    vello_gpu's `bench_frame_after_a_rest` (AnyRender fork) shows why: on
+    the Mali-G71 a frame waited for alone comes back in 13–15 ms whatever it
+    draws, a plain clear pass too, at full or quarter size, while ten queued
+    take 3–4 ms a frame. An isolated job pays ~10 ms (the driver powering
+    the shader cores down between jobs, which no app setting changes;
+    warming the GPU with jobs before the frame did not help). Damage still
+    counts where frames follow each other (scrolling, animations). A
+    scrolled list still repaints the list (layers or tiles would move it
+    instead);
   - ☐ glyphs: 880 a frame cost 2.7ms even from the atlas;
   - ☐ a renderer that suits old mobile GPUs better: classic Vello loses the
     device there, Skia does not build for armv7 Android here.
