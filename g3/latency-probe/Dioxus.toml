@@ -1,0 +1,6 @@
+[application]
+name = "Latency Probe"
+
+[bundle]
+identifier = "net.g3tech.latencyprobe"
+publisher = "G3Tech"

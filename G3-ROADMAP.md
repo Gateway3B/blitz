@@ -514,6 +514,34 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   times are not comparable here: `screencap` takes about a second on this
   tablet (warm starts read 1.1 s for both); SurfaceFlinger puts native's first
   frame at 1.73 s cold.
+- ◐ **Response time: a tap to its answer on screen** (2026-12-07). In the web
+  view a click handler is a round trip (touch → WebView → JS → message to Rust
+  → handler → edits sent back → DOM → the browser's frame); on native it is
+  one process (event → handler → Blitz's frame). `g3/tools/latency.mjs`
+  measures it from outside: it injects the tap itself (`latency/Tap.java`,
+  run with `app_process`, printing the injection time on CLOCK_MONOTONIC) and
+  reads when SurfaceFlinger presented each frame after it, on a still screen.
+  It refuses to tap when the app is not in front. `g3/latency-probe` is the
+  screen: a counter button and a button that re-renders 300 rows, both Rust
+  `onclick`s, no pressed styles, built as a web view (`mobile`) and native.
+  Emulator, medians of 10 taps, from the release to the screen settling:
+
+  | | Web view | Native |
+  | --- | --- | --- |
+  | Counter | 169 ms (first frame 140) | 50 ms |
+  | 300 rows re-rendered | 166 ms (first frame 147) | 61 ms |
+
+  The first native run also showed a frame on every press, with nothing
+  changed: the selection anchor, focus and the caret clamp each damaged the
+  window or the button (fixed, W2 paint damage); the counter went from 71 to
+  50 ms. A native tap's time on the emulator, from the shell's own timestamps
+  (`log-damage`): the release reaches the app in 1–15 ms, the redraw starts
+  0.5–16 ms later, the render takes 8–32 ms and waiting for a swapchain image
+  4–15 ms (the emulator's GPU), and the compositor shows it 21–31 ms after
+  submission; the handler itself is under a millisecond. Left: the same on
+  the tablet and a phone (real GPUs), whether redrawing at once on input
+  rather than at the next frame callback saves a frame, and the same
+  measurement on the apps' own screens (a sheet opening, a toggle, typing).
 - ☐ iOS build (Mac session).
 - ◐ Accessibility through AccessKit. **Android** (2026-12-07): the adapter runs on
   the NativeActivity, and with TalkBack on, the emulator's accessibility dump

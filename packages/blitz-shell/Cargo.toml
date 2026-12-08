@@ -29,10 +29,13 @@ devtools = ["dep:blitz-vibey-cdp-server", "dep:webbrowser"]
 # `devtools://` URL to paste into Chrome.
 embedded-devtools-frontend = ["devtools", "blitz-vibey-cdp-server/embedded-frontend"]
 custom-widget = ["blitz-dom/custom-widget"]
-# Print how much of the window each frame paints.
-log-damage = []
+# Print how much of the window each frame paints, and (on Unix, Android included) when
+# each press and release arrived and each frame was submitted, in CLOCK_MONOTONIC
+# nanoseconds, to line up with injected input and the compositor (g3/tools/latency.mjs).
+log-damage = ["dep:libc"]
 
 [dependencies]
+libc = { version = "0.2", optional = true }
 kurbo = { workspace = true }
 # Blitz dependencies
 blitz-traits = { workspace = true }

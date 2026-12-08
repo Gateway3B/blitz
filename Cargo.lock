@@ -1100,6 +1100,7 @@ dependencies = [
  "jni 0.21.1",
  "keyboard-types",
  "kurbo",
+ "libc",
  "rfd",
  "tracing",
  "url",

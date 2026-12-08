@@ -860,7 +860,11 @@ impl<Rend: WindowRenderer> View<Rend> {
                 // Currently handled at the level above in application.rs
             }
             WindowEvent::RedrawRequested => {
+                #[cfg(all(feature = "log-damage", unix))]
+                println!("timing: redraw {}", monotonic_ns());
                 self.redraw();
+                #[cfg(all(feature = "log-damage", unix))]
+                println!("timing: submitted {}", monotonic_ns());
             }
             WindowEvent::Moved(_) => {}
             WindowEvent::Occluded(is_occluded) => {
@@ -1050,6 +1054,8 @@ impl<Rend: WindowRenderer> View<Rend> {
                 self.doc.handle_ui_event(UiEvent::PointerMove(event));
             }
             WindowEvent::PointerButton { button, state, primary, position, .. } => {
+                #[cfg(all(feature = "log-damage", unix))]
+                println!("timing: {state:?} {}", monotonic_ns());
                 let id = button_source_to_blitz(&button, &mut self.pointer_ids);
                 let coords = self.pointer_coords(position);
                 self.pointer_pos = position;
@@ -1227,6 +1233,18 @@ fn log_since_resume(started: Option<std::time::Instant>, step: &str) {
     if let Some(started) = started {
         println!("resume: {step} at {} ms", started.elapsed().as_millis());
     }
+}
+
+/// Now on CLOCK_MONOTONIC, the clock Android stamps input and frames with.
+#[cfg(all(feature = "log-damage", unix))]
+fn monotonic_ns() -> u64 {
+    let mut now = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    // SAFETY: `now` is a valid timespec to write to.
+    unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut now) };
+    now.tv_sec as u64 * 1_000_000_000 + now.tv_nsec as u64
 }
 
 /// Print how much of the window a frame paints (feature `log-damage`).
