@@ -706,13 +706,15 @@ pilot (W1). The rest, by owner, with what each needs beyond the template's
 | greenside-partee | g3techhq | 40 / 3 (+10 JS) | map / location through native plugins | ☐ |
 | media-mancer | g3techhq | 77 / 5 | media playback (W2); an October experiment on `exp/native-blitz` predates this fork | ☐ |
 | keyscribe | g3techhq | 16 / 6 (+29 JS) | audio, the reader's text selection | ☐ |
-| **tawny** | Gateway3B | 22 / 17 (+19 JS) | the video player (W2), mouse navigation, downloads, library sync; branch `native-blitz`: `native` joins the desktop and mobile builds' native paths; its first screen found an engine bug (a `display: contents` element kept its layout children, fixed); the on-device backend is a separately built library the APK does not carry yet | ◐ starts styled |
+| **tawny** | Gateway3B | 22 / 17 (+19 JS) | the video player (W2) and what rides on it (downloads, transport, the share timestamp), scroll memory and the video grid's script; branch `native-blitz`: `native` joins the desktop and mobile builds' native paths; its first screen found an engine bug (a `display: contents` element kept its layout children, fixed); the on-device backend is a separately built library the APK does not carry yet. Done 2026-12-08: mouse navigation (side buttons and the Back and Forward keys through the window, below), and `native_page.rs` for the small scripts: an `eval` answers nothing at once on native, so the connection's 20 s deadline fired before its request left; now tokio timers, a file per localStorage key (the remembered account, the cached library), the root's background and the content scroll through the document, the time zone from chrono, the export saved to Downloads (shared on Android); downloads hidden until the player can keep videos | ◐ starts styled |
 | wealth-wedges | Gateway3B | 20 / 1 | sideload only, kept off g3tech infrastructure; branch `native-blitz`: the template's `native` feature, the updater on dioxus-timers | ◐ starts styled |
 | rill | none yet | 1 / 0 | Dioxus 0.7 and eq_ui, not g3-ui: move to the g3 stack first | ☐ |
 
 Libraries the apps share, ported once: **g3-ui** ☑ (W3), **g3-charts** ◐
 (stylesheet inlined), **g3-route-transitions** and **g3-auth** ◐ (branches
-`native-blitz`), **g3-brand** ◐ (branch `native-blitz`: a `native` feature
+`native-blitz`; `use_mouse_history_buttons` takes the mouse's side buttons and
+the Back and Forward keys from Dioxus Native's new Back and Forward handlers,
+2026-12-08, where Blitz had turned the side buttons into the middle one), **g3-brand** ◐ (branch `native-blitz`: a `native` feature
 re-checks the catalog and the updater every minute, where the web view's
 script listens for the page coming back), **g3-cache** and
 **g3-native-plugins** ☐ (g3-cache's IndexedDB events script; on Android it
