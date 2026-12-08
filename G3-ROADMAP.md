@@ -592,8 +592,16 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
     buffer setup); 300 rows of new text cost 12 ms warm;
   - ☐ a real finger's tap timed on the tablet, to see the touch booster's
     effect (screen recording or the app's own `log-damage` timestamps);
-  - ☐ whether redrawing at once on input, rather than at the next frame
-    callback (a 5–16 ms wait), saves a refresh;
+  - ☑ whether the redraw waits for a frame callback after input: it does
+    not (2026-12-08, tablet, `log-times` probe, 10 taps each). winit's
+    Android loop handles the input, the shell's `Poll` and
+    `RedrawRequested` in one iteration; from the release to the redraw is a
+    steady 3.8 ms for the counter and 4.9 ms for the 300 rows (a frame
+    callback would scatter it over 0–16 ms). That time is the probe's own:
+    a tap re-renders its whole App, so Dioxus diffs all 300 rows. Of a
+    counter tap's ~50 ms, the style pass is 4–5 ms (2.3–3.3 ms of it laying
+    out the 300 cached rows again), the CPU render ~9 ms, and the rest is
+    the GPU and the display (`gpu:` 13 to 47 ms for a 1200×272 damage);
   - ☐ the same on a phone, and on the apps' own screens (a sheet opening, a
     toggle, typing).
 - ☐ iOS build (Mac session).
