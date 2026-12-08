@@ -46,6 +46,17 @@ impl TextLayout {
         Default::default()
     }
 
+    /// Readies a layout from an earlier construction to be built again: what layout set on it
+    /// goes back to its default, and the buffers (text, shaped glyphs, lines, boxes, offset map)
+    /// stay to be refilled by `build_inline_layout_into`.
+    pub(crate) fn reset_for_rebuild(&mut self) {
+        self.content_widths = None;
+        self.block_offset = 0.0;
+        self.span_cb_flags = Default::default();
+        self.content_box_subpixel_offset = Default::default();
+        self.overflow = None;
+    }
+
     pub fn content_widths(&mut self) -> ContentWidths {
         *self
             .content_widths

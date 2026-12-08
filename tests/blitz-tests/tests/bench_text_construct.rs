@@ -30,8 +30,22 @@ fn three_hundred_rows_of_new_text() {
             harness.base().get_node(row).unwrap().children[0]
         })
         .collect();
+    // `BENCH_IDLE_MS`: rest this long before each pass, as an app rests between taps (a
+    // CPU left idle slows its clock).
+    let idle = std::env::var("BENCH_IDLE_MS")
+        .ok()
+        .and_then(|ms| ms.parse().ok())
+        .map(std::time::Duration::from_millis);
+    // `BENCH_PASSES`: how many passes (30), more to profile the loop rather than the setup.
+    let passes = std::env::var("BENCH_PASSES")
+        .ok()
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(30);
     let mut times = Vec::new();
-    for version in 1..=30 {
+    for version in 1..=passes {
+        if let Some(idle) = idle {
+            std::thread::sleep(idle);
+        }
         {
             let mut doc = harness.base_mut();
             let mut mutator = doc.mutate();

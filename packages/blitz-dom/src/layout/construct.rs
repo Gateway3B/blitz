@@ -430,9 +430,16 @@ fn collect_layout_children_with_wrap(
     doc.nodes[container_node_id]
         .flags
         .reset_construction_flags();
-    if let Some(element_data) = doc.nodes[container_node_id].element_data_mut() {
-        element_data.take_inline_layout();
-    }
+    // The node stops being an inline root unless construction makes it one again, in which case
+    // it rebuilds this layout in place: its text, glyph and line buffers are reused rather than
+    // reallocated for every row of text that changes.
+    let recycled_layout = doc.nodes[container_node_id]
+        .element_data_mut()
+        .and_then(|el| el.take_inline_layout())
+        .map(|mut layout| {
+            layout.reset_for_rebuild();
+            layout
+        });
 
     flush_pseudo_elements(doc, container_node_id);
 
@@ -444,7 +451,7 @@ fn collect_layout_children_with_wrap(
     ) {
         doc.deferred_construction_nodes.push(ConstructionTask {
             node_id: container_node_id,
-            data: ConstructionTaskData::InlineLayout(Box::new(TextLayout::new())),
+            data: ConstructionTaskData::InlineLayout(recycled_layout.unwrap_or_default()),
         });
         doc.nodes[container_node_id]
             .flags
@@ -689,10 +696,7 @@ fn collect_layout_children_with_wrap(
 
             // TODO: fix display:contents
             if classification.all_inline {
-                let existing_layout = doc.nodes[container_node_id]
-                    .element_data_mut()
-                    .and_then(|el| el.inline_layout_data.take());
-                let layout = existing_layout.unwrap_or_else(|| Box::new(TextLayout::new()));
+                let layout = recycled_layout.unwrap_or_default();
 
                 // Queue node for inline layout construction. Deferring construction of inline layouts to a
                 // dedicated phase allows us to multithread the expensive text shaping step.
