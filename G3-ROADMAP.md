@@ -552,10 +552,30 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   the style pass 41 ms, of which 25 ms is deferred construction (building and
   shaping the 300 rows' text, about 80 µs each on this CPU) and 9 ms layout;
   the render 21–26 ms; and the GPU and the display 44–50 ms after submission.
+
+  **Text construction** (2026-12-08, `bench_text_construct`: a style pass in
+  which 300 rows of text all change). The app's 25 ms against the
+  benchmark's 12 ms is the CPU clock, not the app: the Tab A's big cores idle
+  at 936 MHz and the governor does not raise them to 1768 MHz within one
+  pass, so after a rest (`BENCH_IDLE_MS=500`) every phase takes twice as
+  long; a busy loop on another big core keeps the clock up and the pass back
+  at 18 ms. Taps injected through the input manager skip Samsung's kernel
+  touch booster (`/sys/class/input_booster`), which a real finger triggers,
+  so the probe's native numbers may be pessimistic for a person's tap
+  (unverified: needs a finger on the unlocked tablet). Fixed: box
+  construction dropped every inline root's text layout and built a new one,
+  so each changed row reallocated its buffers; it is rebuilt in place now,
+  2.10 → 1.37 ms on the Windows box, 18.3 → 14.8 ms on the tablet (32.5 →
+  27.2 ms after a rest). Tried and dropped: skipping parley's per-character
+  font query when the first font covers the character (exact, but no
+  measurable change on the tablet). What is left is spread out: harfrust
+  shaping, ICU segmentation and analysis, line breaking, allocation.
   Left:
   - ☐ text construction: shape only what changed (a row whose text is the
-    same string as before keeps its layout), or cache shaped runs by text and
-    style; 300 rows of new text cost 25 ms here;
+    same string as before keeps its layout), or cache shaped words by text
+    and style; 300 rows of new text now cost 15 ms warm, 27 ms after a rest;
+  - ☐ a real finger's tap timed on the tablet, to see the touch booster's
+    effect (screen recording or the app's own `log-damage` timestamps);
   - ☐ whether redrawing at once on input, rather than at the next frame
     callback (a 5–16 ms wait), saves a refresh;
   - ☐ the same on a phone, and on the apps' own screens (a sheet opening, a
