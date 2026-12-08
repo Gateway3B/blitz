@@ -582,11 +582,14 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   the tablet the remaining fixed cost is spread out: fontique's query set up
   again for each row (~9%), memcpy of large structs (~11%, partly parley's
   line breaker building a `Reshaper` and its state per call), harfrust,
-  analysis.
+  analysis. Fixed: fontique now keeps a query's family lookups, matched fonts
+  and fallback list for the next query while nothing in the collection
+  changes (Parley fork), 13.8 → 11.9 ms on the tablet (text building 9.3 →
+  7.5 ms); the WPT text slice and css-fonts (579 tests) are unchanged.
   Left:
-  - ☐ text construction's fixed cost per row (fontique query state kept
-    between rows, no per-call `Reshaper`); 300 rows of new text cost 15 ms
-    warm, 27 ms after a rest;
+  - ☐ text construction's remaining fixed cost per row (parley's line
+    breaker builds a `Reshaper` and its state per call; harfrust plan and
+    buffer setup); 300 rows of new text cost 12 ms warm;
   - ☐ a real finger's tap timed on the tablet, to see the touch booster's
     effect (screen recording or the app's own `log-damage` timestamps);
   - ☐ whether redrawing at once on input, rather than at the next frame
