@@ -627,8 +627,19 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
     counter tap's ~50 ms, the style pass is 4–5 ms (2.3–3.3 ms of it laying
     out the 300 cached rows again), the CPU render ~9 ms, and the rest is
     the GPU and the display (`gpu:` 13 to 47 ms for a 1200×272 damage);
-  - ☐ the same on a phone, and on the apps' own screens (a sheet opening, a
-    toggle, typing).
+  - ◐ the apps' own screens, natively on the tablet (2026-12-08, g3-ui
+    gallery, md mode, `latency.mjs`): a toggle shows its pressed state 33
+    ms after the touch and its switch moves at 60 frames a second (20
+    frames over the 320 ms animation). Opening a bottom sheet showed its
+    pressed state in 48 ms and its first frame 16 ms after the release, but
+    drew the 1.1 s of the opening in 34 frames: the GPU took 24 ms a frame
+    (37 at the 90th percentile) while the backdrop faded over 63% of the
+    window. Painting only the damage clipped the scene to a path even for
+    one rectangle, and vello_gpu turns every fill under a path clip into
+    alpha strips; a rectangle now clips as a rectangle: 15 ms of GPU a frame
+    (18 at the 90th percentile), scene painting 10 → 6.2 ms, 59 frames for
+    the opening. Left: typing, the web view's numbers for the same screens,
+    and a phone;
 - ☐ iOS build (Mac session).
 - ◐ Accessibility through AccessKit. **Android** (2026-12-07): the adapter runs on
   the NativeActivity, and with TalkBack on, the emulator's accessibility dump
