@@ -513,6 +513,12 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
     fallback; the arm64 phone does not have the problem. Options: NEON for
     32-bit ARM upstream in fearless_simd, culling tiles outside the clip in
     vello_common, or a retained layer for content under an animation.
+    2026-12-08: the damage clip is now a rectangle when the damage is one
+    (and rectangles close together are one), the fast path in vello_gpu.
+    Swift Circuits still has several rectangles apart (the pulses): painting
+    each on its own under a rectangle clip was tried and dropped, a lesson
+    fell from 46–55 to 42–45 fps (GPU 17 → 19 ms, painting 10 → 13 ms) as
+    what spans rectangles was painted in each.
 - ◐ **Web view against native, same app, same screens** (2026-12-07). Swift
   Circuits built twice from `native-blitz` for the emulator (release,
   `SERVER_URL=https://swift-circuits.invalid`): `--features mobile` (the web
