@@ -381,6 +381,8 @@ pub struct BaseDocument {
     last_input_was_pointer: Option<bool>,
     /// The node which is currently active (if any)
     pub(crate) active_node_id: Option<NodeId>,
+    /// A touch's press, not yet shown as `:active` (see `defer_touch_active`).
+    pub(crate) touch_active: TouchActive,
     /// The node which recieved a mousedown event (if any)
     pub(crate) mousedown_node_id: Option<NodeId>,
     /// The last time a mousedown was made (for double-click detection)
@@ -676,6 +678,7 @@ impl BaseDocument {
             released_textures: std::sync::Mutex::new(Vec::new()),
             last_input_was_pointer: None,
             active_node_id: None,
+            touch_active: TouchActive::None,
             mousedown_node_id: None,
             has_active_animations: false,
             subdoc_is_animating: false,
@@ -2441,6 +2444,55 @@ impl BaseDocument {
         self.active_node_id = active_node_id;
 
         true
+    }
+
+    /// A finger pressed what it hovers: shown `:active` after [`TOUCH_ACTIVE_DELAY`] if it
+    /// is still down and not scrolling, as Chrome on Android does. A touch that becomes a
+    /// scroll then never restyles what it pressed (twice: pressed, then released as the
+    /// scroll began), which made the first frames of every swipe slow.
+    pub fn defer_touch_active(&mut self) {
+        self.unactive_node();
+        self.touch_active = TouchActive::Pending(Instant::now() + TOUCH_ACTIVE_DELAY);
+        self.shell_provider.request_redraw_after(TOUCH_ACTIVE_DELAY);
+    }
+
+    /// The finger was lifted: a press not shown yet is shown now, for
+    /// [`TOUCH_ACTIVE_HOLD`], so that a tap still flashes; one shown is released.
+    pub fn release_touch_active(&mut self) -> bool {
+        match self.touch_active {
+            TouchActive::Pending(_) => {
+                let changed = self.active_node();
+                self.touch_active = TouchActive::Holding(Instant::now() + TOUCH_ACTIVE_HOLD);
+                self.shell_provider.request_redraw_after(TOUCH_ACTIVE_HOLD);
+                changed
+            }
+            _ => {
+                self.touch_active = TouchActive::None;
+                self.unactive_node()
+            }
+        }
+    }
+
+    /// The touch became a scroll, or was cancelled: what it pressed is not `:active`.
+    pub(crate) fn cancel_touch_active(&mut self) -> bool {
+        self.touch_active = TouchActive::None;
+        self.unactive_node()
+    }
+
+    /// Show or release a touch's press whose time has come (each frame).
+    pub(crate) fn update_touch_active(&mut self) {
+        let now = Instant::now();
+        match self.touch_active {
+            TouchActive::Pending(at) if now >= at => {
+                self.touch_active = TouchActive::None;
+                self.active_node();
+            }
+            TouchActive::Holding(until) if now >= until => {
+                self.touch_active = TouchActive::None;
+                self.unactive_node();
+            }
+            _ => {}
+        }
     }
 
     pub fn unactive_node(&mut self) -> bool {
@@ -4771,4 +4823,21 @@ mod change_tracking_tests {
         doc.clear_focus();
         assert!(doc.has_changes());
     }
+}
+
+/// How long a finger rests before what it pressed shows `:active`: Android's tap timeout,
+/// which Chrome waits for too.
+pub const TOUCH_ACTIVE_DELAY: std::time::Duration = std::time::Duration::from_millis(100);
+
+/// How long a tap that lifted before [`TOUCH_ACTIVE_DELAY`] shows `:active`.
+pub const TOUCH_ACTIVE_HOLD: std::time::Duration = std::time::Duration::from_millis(100);
+
+/// A touch's `:active` state that waits on time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TouchActive {
+    None,
+    /// Pressed: shown `:active` at this time.
+    Pending(Instant),
+    /// Tapped before it was shown: shown `:active` until this time.
+    Holding(Instant),
 }

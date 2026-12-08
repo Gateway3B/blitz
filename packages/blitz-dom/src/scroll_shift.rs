@@ -197,6 +197,20 @@ impl BaseDocument {
         true
     }
 
+    /// `node_id` or its nearest ancestor with a box of its own (an inline element or a text
+    /// node is painted by it).
+    fn layout_ancestor(&self, node_id: NodeId) -> Option<NodeId> {
+        let mut current = Some(node_id);
+        while let Some(id) = current {
+            let node = self.get_node(id)?;
+            if node.try_layout_data().is_some() {
+                return Some(id);
+            }
+            current = node.parent;
+        }
+        None
+    }
+
     /// Whether `node_id` is inside `scroller` and moves with its content: not stuck
     /// (`position: sticky`) or fixed to the viewport on the way. `None` if it is not
     /// inside it at all.
@@ -233,11 +247,8 @@ impl BaseDocument {
         if self.paint_damage.shift.is_some() || !self.scroll_shift_allowed(scroller) {
             return false;
         }
-        // Something inside it changed too: its old place has moved with the pixels
-        if damaged
-            .iter()
-            .any(|&id| id == scroller || self.scrolls_with(id, scroller).is_some())
-        {
+        // The scroller itself changed: its background or border may be under all of it
+        if damaged.contains(&scroller) {
             return false;
         }
         let Some((port, own_port)) = self.scrollport_on_screen_unclipped(scroller) else {
@@ -291,6 +302,25 @@ impl BaseDocument {
             }
         }
         rects.extend(self.moved_scrollbar_thumbs(scroller, old, (dx, dy), own_port, inner));
+        // Something inside it changed too (a row released from `:active` as the scroll
+        // began): the caller damages where it was painted and where it is, and its old
+        // pixels have moved with the rest, there too
+        for &id in damaged {
+            if self.scrolls_with(id, scroller) != Some(true) {
+                continue;
+            }
+            let painted = self
+                .layout_ancestor(id)
+                .and_then(|id| self.get_node(id))
+                .and_then(|node| node.try_layout_data())
+                .and_then(|data| data.paint_bounds);
+            if let Some(painted) = painted {
+                let moved = (painted + kurbo::Vec2::new(dxf, dyf)).intersect(inner);
+                if moved.area() > 0.0 {
+                    rects.push(moved);
+                }
+            }
+        }
         // What lies over the port without moving with its content
         let ancestors: Vec<NodeId> = {
             let mut ids = Vec::new();

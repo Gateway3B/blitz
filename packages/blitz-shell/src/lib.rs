@@ -156,6 +156,14 @@ impl ShellProvider for BlitzShellProvider {
             doc_id: self.doc_id,
         });
     }
+    fn request_redraw_after(&self, delay: std::time::Duration) {
+        let proxy = self.proxy.clone();
+        let doc_id = self.doc_id;
+        std::thread::spawn(move || {
+            std::thread::sleep(delay);
+            proxy.send_event(BlitzShellEvent::RequestRedraw { doc_id });
+        });
+    }
     fn set_cursor(&self, icon: Option<CursorIcon>) {
         match icon {
             Some(icon) => {

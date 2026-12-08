@@ -75,6 +75,13 @@ impl TextInputKind {
 /// to access that functionality without depending on a specific shell environment.
 pub trait ShellProvider: Send + Sync + 'static {
     fn request_redraw(&self) {}
+    /// Request a redraw once `delay` has passed: for a document that waits on time with
+    /// nothing to draw meanwhile (a touch's press shown after the tap timeout), so that it
+    /// does not draw empty frames until then. The default redraws at once.
+    fn request_redraw_after(&self, delay: std::time::Duration) {
+        let _ = delay;
+        self.request_redraw();
+    }
     fn set_cursor(&self, icon: Option<CursorIcon>) {
         let _ = icon;
     }

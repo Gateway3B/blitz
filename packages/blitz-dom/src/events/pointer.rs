@@ -203,7 +203,7 @@ pub(crate) fn handle_pointermove(
                         // The touch is a scroll now, not a press: what it pressed is no longer
                         // `:active`, as in a browser. Left pressed, a row that styles its
                         // pressed state (a slight scale, say) was drawn so for the whole scroll.
-                        changed |= doc.unactive_node();
+                        changed |= doc.cancel_touch_active();
                         doc.drag_mode = DragMode::Panning(PanState {
                             target,
                             last_x: event.screen_x(),

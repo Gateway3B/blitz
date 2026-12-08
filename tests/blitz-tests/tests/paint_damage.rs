@@ -925,5 +925,26 @@ fn a_scroll_and_a_change_inside_it_in_one_frame() {
         .scroll_to(scroller, 0.0, 10.0, ScrollBehavior::Instant);
     frames.style("#first", "background-color", "green");
     frames.frame();
-    assert!(frames.last_shift.is_none());
+    // The move goes ahead: the row is painted again where it was, where the move took its
+    // old pixels and where it is (`Frames::frame` compares every pixel with a full repaint)
+    assert!(frames.last_shift.is_some());
+}
+
+#[test]
+fn a_scroll_and_a_row_growing_inside_it_in_one_frame() {
+    let mut frames = Frames::new(&format!(
+        r#"<div id="s" style="height:120px; width:150px; overflow:auto">
+             <div id="first" style="height:20px; background:red">First</div>{}
+           </div>"#,
+        scroll_rows(40)
+    ));
+    let scroller = frames.node("#s");
+    for (y, height) in [(10.0, "35px"), (4.0, "12px"), (30.0, "20px")] {
+        frames
+            .harness
+            .base_mut()
+            .scroll_to(scroller, 0.0, y, ScrollBehavior::Instant);
+        frames.style("#first", "height", height);
+        frames.frame();
+    }
 }

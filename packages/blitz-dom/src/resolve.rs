@@ -78,6 +78,7 @@ impl BaseDocument {
 
         self.settle_wheel_snap();
         self.resolve_scroll_animation();
+        self.update_touch_active();
 
         // Drop scrollbar-activity entries whose fade-out has finished (also
         // sheds entries for removed nodes).

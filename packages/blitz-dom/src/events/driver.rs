@@ -265,13 +265,21 @@ impl<'doc, Handler: EventHandler> EventDriver<'doc, Handler> {
             UiEvent::PointerDown(event) => {
                 hover_node_id = self.handle_pointer_move(event);
                 let mut doc = self.doc.inner_mut();
-                doc.active_node();
+                if event.is_finger() {
+                    doc.defer_touch_active();
+                } else {
+                    doc.active_node();
+                }
                 doc.set_mousedown_node_id(hover_node_id);
             }
             UiEvent::PointerUp(event) => {
                 hover_node_id = self.handle_pointer_move(event);
                 let mut doc = self.doc.inner_mut();
-                doc.unactive_node();
+                if event.is_finger() {
+                    doc.release_touch_active();
+                } else {
+                    doc.unactive_node();
+                }
                 capture_end_event = Some(event.clone());
 
                 if event.is_primary && event.is_finger() {
@@ -281,7 +289,7 @@ impl<'doc, Handler: EventHandler> EventDriver<'doc, Handler> {
             UiEvent::PointerCancel(event) => {
                 hover_node_id = self.handle_pointer_move(event);
                 let mut doc = self.doc.inner_mut();
-                doc.unactive_node();
+                doc.cancel_touch_active();
                 capture_end_event = Some(event.clone());
 
                 if event.is_primary && event.is_finger() {

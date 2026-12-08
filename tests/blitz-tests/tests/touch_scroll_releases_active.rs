@@ -1,7 +1,9 @@
-//! A touch that becomes a scroll is no longer a press: what it pressed stops matching
-//! `:active` once the page starts scrolling, as in a browser. A tap keeps it pressed until
-//! the finger lifts.
+//! A touch shows what it pressed as `:active` only once the finger has rested for the tap
+//! timeout, as Chrome on Android does: a touch that becomes a scroll before then never
+//! presses anything, and one that becomes a scroll after releases it. A tap that lifts
+//! sooner still shows its press, briefly.
 
+use blitz_dom::{TOUCH_ACTIVE_DELAY, TOUCH_ACTIVE_HOLD};
 use blitz_test_harness::{Harness, HarnessOptions};
 
 fn harness() -> Harness {
@@ -31,15 +33,13 @@ fn is_active(harness: &Harness, selector: &str) -> bool {
         .is_some_and(|node| node.is_active())
 }
 
-#[test]
-fn a_finger_that_scrolls_releases_what_it_pressed() {
-    let mut harness = harness();
-    harness.touch_down(0, 100.0, 150.0);
-    assert!(
-        is_active(&harness, "#row3"),
-        "the pressed row is not :active"
-    );
+/// Wait out `duration` and let a frame pass.
+fn wait(harness: &mut Harness, duration: std::time::Duration) {
+    std::thread::sleep(duration + std::time::Duration::from_millis(20));
+    harness.pump();
+}
 
+fn scroll(harness: &mut Harness) {
     for step in 1..=5 {
         harness.touch_move(0, 100.0, 150.0 - 10.0 * step as f32);
     }
@@ -48,6 +48,46 @@ fn a_finger_that_scrolls_releases_what_it_pressed() {
         harness.base().get_node(list).unwrap().scroll_offset().y > 0.0,
         "the list did not scroll"
     );
+}
+
+#[test]
+fn a_finger_that_scrolls_at_once_presses_nothing() {
+    let mut harness = harness();
+    harness.touch_down(0, 100.0, 150.0);
+    assert!(
+        !is_active(&harness, "#row3"),
+        "pressed before the tap timeout"
+    );
+    scroll(&mut harness);
+    wait(&mut harness, TOUCH_ACTIVE_DELAY);
+    assert!(
+        !is_active(&harness, "#row3"),
+        "the row was pressed by a scroll"
+    );
+    harness.touch_up(0, 100.0, 100.0);
+}
+
+#[test]
+fn a_resting_finger_presses_after_the_tap_timeout() {
+    let mut harness = harness();
+    harness.touch_down(0, 100.0, 150.0);
+    harness.touch_move(0, 101.0, 151.0);
+    wait(&mut harness, TOUCH_ACTIVE_DELAY);
+    assert!(
+        is_active(&harness, "#row3"),
+        "the rested row is not :active"
+    );
+    harness.touch_up(0, 101.0, 151.0);
+    assert!(!is_active(&harness, "#row3"));
+}
+
+#[test]
+fn a_finger_that_scrolls_after_pressing_releases_what_it_pressed() {
+    let mut harness = harness();
+    harness.touch_down(0, 100.0, 150.0);
+    wait(&mut harness, TOUCH_ACTIVE_DELAY);
+    assert!(is_active(&harness, "#row3"));
+    scroll(&mut harness);
     assert!(
         !is_active(&harness, "#row3"),
         "the row stayed :active while the list scrolled"
@@ -56,14 +96,11 @@ fn a_finger_that_scrolls_releases_what_it_pressed() {
 }
 
 #[test]
-fn a_tap_stays_pressed_until_the_finger_lifts() {
+fn a_quick_tap_shows_its_press_briefly() {
     let mut harness = harness();
     harness.touch_down(0, 100.0, 150.0);
-    harness.touch_move(0, 101.0, 151.0);
-    assert!(
-        is_active(&harness, "#row3"),
-        "a finger that barely moved released the row"
-    );
-    harness.touch_up(0, 101.0, 151.0);
-    assert!(!is_active(&harness, "#row3"));
+    harness.touch_up(0, 100.0, 150.0);
+    assert!(is_active(&harness, "#row3"), "a tap shows no press");
+    wait(&mut harness, TOUCH_ACTIVE_HOLD);
+    assert!(!is_active(&harness, "#row3"), "a tap's press stayed");
 }

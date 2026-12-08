@@ -42,6 +42,14 @@ pub(crate) const CONSTRUCT_FC: RestyleDamage =
 pub(crate) const CONSTRUCT_DESCENDENT: RestyleDamage =
     RestyleDamage::from_bits_retain(0b_0000_0000_1000_0000);
 
+/// The only layout effect of the change may be on which element is the containing block of
+/// absolutely and fixed positioned descendants (a transform, perspective or filter appeared or
+/// went, which stylo counts as a box rebuild). Consumed by `propagate_damage_flags`, which drops
+/// the relayout when there are no such descendants: pressing a list row that scales slightly
+/// on `:active` relaid out the whole list (12 ms on a Galaxy Tab A). Not part of `ALL_DAMAGE`.
+pub(crate) const CONTAINING_BLOCK_ONLY: RestyleDamage =
+    RestyleDamage::from_bits_retain(0b_0000_0001_0000_0000);
+
 pub(crate) const ALL_DAMAGE: RestyleDamage =
     RestyleDamage::from_bits_retain(0b_0000_0000_1110_1111);
 
@@ -56,7 +64,7 @@ impl BaseDocument {
     /// without revisiting their DOM children. Damage inside an anonymous box
     /// also invalidates its cache by walking `layout_parent` upward.
     pub(crate) fn propagate_damage_flags(&mut self, node_id: NodeId) -> RestyleDamage {
-        let own_damage = if let Some(data) = self.nodes[node_id]
+        let mut own_damage = if let Some(data) = self.nodes[node_id]
             .try_stylo_element_data_mut()
             .and_then(|s| s.get_mut())
         {
@@ -64,6 +72,12 @@ impl BaseDocument {
         } else {
             return RestyleDamage::empty();
         };
+        if own_damage.contains(CONTAINING_BLOCK_ONLY) {
+            own_damage.remove(CONTAINING_BLOCK_ONLY);
+            if !self.has_out_of_flow_descendant(node_id) {
+                own_damage.remove(ONLY_RELAYOUT);
+            }
+        }
         let mut damage = own_damage;
 
         // Skip subtrees which contain no damage. Anonymous nodes are never
@@ -250,6 +264,25 @@ impl BaseDocument {
         damage_for_parent
     }
 
+    /// Whether an absolutely or fixed positioned element is inside `node_id` (in the DOM,
+    /// pseudo-elements included).
+    fn has_out_of_flow_descendant(&self, node_id: NodeId) -> bool {
+        let node = &self.nodes[node_id];
+        node.children
+            .iter()
+            .copied()
+            .chain(node.before())
+            .chain(node.after())
+            .any(|child| {
+                self.nodes[child].primary_styles().is_some_and(|style| {
+                    matches!(
+                        style.get_box().position,
+                        Position::Absolute | Position::Fixed
+                    )
+                }) || self.has_out_of_flow_descendant(child)
+            })
+    }
+
     /// Refresh owned anonymous boxes without revisiting their DOM children.
     fn refresh_anonymous_block_styles(&mut self, node_id: NodeId) -> RestyleDamage {
         // Skip owners with no anonymous boxes to refresh.
@@ -415,6 +448,14 @@ impl BaseDocument {
 // }
 
 pub(crate) fn compute_layout_damage(old: &ComputedValues, new: &ComputedValues) -> RestyleDamage {
+    // Stylo asks for layout when a transform, perspective or filter appears or goes, as the
+    // element then becomes (or stops being) a containing block for out-of-flow descendants.
+    // When nothing else that affects the box changed, only those descendants can move.
+    let only_containing_block = || {
+        !style::properties::restyle_damage_rebuild_box(old, new)
+            && old.get_box().original_display == new.get_box().original_display
+    };
+
     let box_tree_needs_rebuild = || {
         let old_box = old.get_box();
         let new_box = new.get_box();
@@ -524,6 +565,8 @@ pub(crate) fn compute_layout_damage(old: &ComputedValues, new: &ComputedValues) 
         )
     {
         RestyleDamage::RELAYOUT | REORDER_CHILDREN
+    } else if only_containing_block() {
+        RestyleDamage::RELAYOUT | CONTAINING_BLOCK_ONLY
     } else {
         // This element needs to be laid out again, but does not have any damage to
         // its box. In the future, we will distinguish between types of damage to the
@@ -815,5 +858,80 @@ mod tests {
             m.set_attribute(circle, qual_name!("cx"), "20")
         });
         assert!(doc.nodes[svg].damage().unwrap().contains(CONSTRUCT_BOX));
+    }
+
+    /// `<body>` holding three rows; the second holds `child` (an element with `child_style`).
+    /// Resolved once. Returns the document and the ids of `body` and the second row.
+    fn rows_document(child_style: &str) -> (BaseDocument, NodeId, NodeId) {
+        let mut doc = BaseDocument::new(DocumentConfig {
+            viewport: Some(Viewport::new(100, 100, 1.0, ColorScheme::Light)),
+            ..Default::default()
+        });
+        let root = doc.root_node().id;
+        let mut m = doc.mutate();
+        let html = m.create_element(qual_name!("html"), vec![]);
+        let body = m.create_element(
+            qual_name!("body"),
+            vec![attr(qual_name!("style"), "display: block")],
+        );
+        let rows: Vec<NodeId> = (0..3)
+            .map(|_| {
+                m.create_element(
+                    qual_name!("div"),
+                    vec![attr(qual_name!("style"), "display: block; height: 10px")],
+                )
+            })
+            .collect();
+        let child = m.create_element(
+            qual_name!("div"),
+            vec![attr(qual_name!("style"), child_style)],
+        );
+        m.append_children(rows[1], &[child]);
+        m.append_children(body, &rows);
+        m.append_children(html, &[body]);
+        m.append_children(root, &[html]);
+        drop(m);
+        doc.resolve(0.0);
+        assert!(!doc.nodes[body].cache().is_empty());
+        (doc, body, rows[1])
+    }
+
+    const ROW_LAYOUT: RestyleDamage = RestyleDamage::from_bits_retain(
+        ONLY_RELAYOUT.bits() | CONSTRUCT_BOX.bits() | CONSTRUCT_FC.bits(),
+    );
+
+    #[test]
+    fn a_transform_appearing_on_a_row_does_not_relayout_the_page() {
+        let (mut doc, body, row) = rows_document("display: block; height: 5px");
+        propagate(&mut doc, |m| {
+            m.set_attribute(
+                row,
+                qual_name!("style"),
+                "display: block; height: 10px; transform: scale(0.995)",
+            )
+        });
+        for id in [row, body] {
+            let node = &doc.nodes[id];
+            let damage = node.damage().unwrap();
+            assert!(damage.contains(RestyleDamage::REPAINT), "{damage:?}");
+            assert!(!damage.intersects(ROW_LAYOUT), "{damage:?}");
+            assert!(!node.cache().is_empty(), "layout cache was invalidated");
+        }
+    }
+
+    #[test]
+    fn a_transform_appearing_over_a_fixed_box_relayouts() {
+        let (mut doc, body, row) =
+            rows_document("position: fixed; top: 0; width: 5px; height: 5px");
+        propagate(&mut doc, |m| {
+            m.set_attribute(
+                row,
+                qual_name!("style"),
+                "display: block; height: 10px; transform: scale(0.995)",
+            )
+        });
+        // (The relayout shows as cleared layout caches: the stored damage drops it then.)
+        assert!(doc.nodes[row].cache().is_empty());
+        assert!(doc.nodes[body].cache().is_empty());
     }
 }
