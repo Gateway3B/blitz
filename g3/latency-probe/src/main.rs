@@ -35,7 +35,9 @@ fn App() -> Element {
     let mut flips = use_signal(|| 0);
     let rows = use_memo(move || {
         let flips = flips();
-        let mut rows: Vec<String> = (0..300).map(|i| format!("Row {i}, version {flips}")).collect();
+        let mut rows: Vec<String> = (0..300)
+            .map(|i| format!("Row {i}, version {flips}"))
+            .collect();
         if flips % 2 == 1 {
             rows.reverse();
         }
@@ -44,10 +46,98 @@ fn App() -> Element {
 
     rsx! {
         document::Style { {STYLE} }
+        AudioCheck {}
         button { class: "count", onclick: move |_| count += 1, "Tapped {count}" }
         button { class: "rows", onclick: move |_| flips += 1, "Rows, version {flips}" }
         for row in rows.read().iter() {
             div { class: "row", "{row}" }
         }
     }
+}
+
+/// With `media`: a second of tone that plays by itself, and the events it fired.
+#[cfg(feature = "media")]
+#[component]
+fn AudioCheck() -> Element {
+    let mut seen = use_signal(Vec::<String>::new);
+    let src = use_hook(tone_data_url);
+    let mut record = move |name: &str| {
+        println!("media-probe: {name}");
+        seen.write().push(name.to_string());
+    };
+    rsx! {
+        audio {
+            src,
+            autoplay: true,
+            // Plays through the output at volume 0: the events and the output's path,
+            // without a sound in the room
+            muted: true,
+            onloadedmetadata: move |_| record("loadedmetadata"),
+            onplay: move |_| record("play"),
+            onplaying: move |_| record("playing"),
+            ontimeupdate: move |_| record("timeupdate"),
+            onended: move |_| record("ended"),
+            onerror: move |_| record("error"),
+        }
+        div { class: "row", "audio: {seen.read().join(\" \")}" }
+    }
+}
+
+#[cfg(not(feature = "media"))]
+#[component]
+fn AudioCheck() -> Element {
+    rsx! {}
+}
+
+/// A second of a quiet 440 Hz tone as a WAV `data:` URL
+#[cfg(feature = "media")]
+fn tone_data_url() -> String {
+    let rate = 8000u32;
+    let mut wav = Vec::new();
+    let samples = rate;
+    let data_len = samples * 2;
+    wav.extend_from_slice(b"RIFF");
+    wav.extend_from_slice(&(36 + data_len).to_le_bytes());
+    wav.extend_from_slice(b"WAVEfmt ");
+    for value in [16u32] {
+        wav.extend_from_slice(&value.to_le_bytes());
+    }
+    for value in [1u16, 1] {
+        wav.extend_from_slice(&value.to_le_bytes());
+    }
+    wav.extend_from_slice(&rate.to_le_bytes());
+    wav.extend_from_slice(&(rate * 2).to_le_bytes());
+    for value in [2u16, 16] {
+        wav.extend_from_slice(&value.to_le_bytes());
+    }
+    wav.extend_from_slice(b"data");
+    wav.extend_from_slice(&data_len.to_le_bytes());
+    for i in 0..samples {
+        let t = f64::from(i) / f64::from(rate);
+        let sample = ((t * 440.0 * std::f64::consts::TAU).sin() * 2000.0) as i16;
+        wav.extend_from_slice(&sample.to_le_bytes());
+    }
+    format!("data:audio/wav;base64,{}", base64(&wav))
+}
+
+#[cfg(feature = "media")]
+fn base64(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let b = [
+            chunk[0],
+            *chunk.get(1).unwrap_or(&0),
+            *chunk.get(2).unwrap_or(&0),
+        ];
+        let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
+        for (i, shift) in [18, 12, 6, 0].into_iter().enumerate() {
+            if i <= chunk.len() {
+                out.push(TABLE[(n >> shift) as usize & 63] as char);
+            } else {
+                out.push('=');
+            }
+        }
+    }
+    out
 }

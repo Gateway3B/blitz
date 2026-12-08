@@ -63,6 +63,10 @@ webbrowser = { workspace = true, optional = true }
 # WASM
 web-time = { workspace = true }
 
+# Android and the desktops (a page on the web plays through the browser)
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+rodio = { version = "0.23", optional = true, default-features = false, features = ["playback", "mp3", "mp4", "vorbis", "wav", "flac"] }
+
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 web-sys = { workspace = true, features = ["HtmlCanvasElement", "Window"] }
 wasm-bindgen = { workspace = true }
@@ -75,7 +79,6 @@ accesskit_xplat = { workspace = true, optional = true, features = ["accesskit_an
 
 [target.'cfg(any(target_os = "windows",target_os = "macos",target_os = "linux",target_os = "freebsd", target_os = "dragonfly", target_os = "netbsd", target_os = "openbsd"))'.dependencies]
 rfd = { workspace = true, optional = true, features = ["xdg-portal"] }
-rodio = { version = "0.23", optional = true, default-features = false, features = ["playback", "mp3", "mp4", "vorbis", "wav", "flac"] }
 
 [package.metadata.docs.rs]
 all-features = true

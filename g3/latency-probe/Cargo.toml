@@ -32,6 +32,9 @@ log-times = ["native", "dioxus-native/log-times"]
 # With `native`: draw every frame whole rather than only what changed over the kept last
 # frame, to measure what paint damage saves.
 full-redraw = ["native", "dioxus-native/full-redraw"]
+# With `native`: a second of tone in an `<audio autoplay>` above the buttons, and the
+# media events it fires, on screen and in logcat (blitz-shell's rodio provider).
+media = ["native", "dioxus-native/media"]
 
 [profile.release]
 opt-level = 3

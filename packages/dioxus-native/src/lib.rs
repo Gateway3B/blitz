@@ -248,7 +248,7 @@ pub fn launch_cfg_with_props<P: Clone + 'static, M: 'static>(
             font_ctx: config.font_ctx,
             style_threading: StyleThreading::Parallel,
             native_svg: config.native_svg,
-            #[cfg(feature = "media")]
+            #[cfg(all(feature = "media", not(target_arch = "wasm32")))]
             media_provider: Some(Arc::new(blitz_shell::RodioMediaProvider::new())),
             ..Default::default()
         },
