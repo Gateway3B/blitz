@@ -314,28 +314,6 @@ fn stroke_with_path_length(
     Some(stroke)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn rounded_rect_starts_after_the_top_left_corner() {
-        let path = rounded_rect(Rect::new(0.0, 0.0, 100.0, 50.0), 10.0, 5.0);
-        let bbox = path.bounding_box();
-        assert!((bbox.width() - 100.0).abs() < 1e-6 && (bbox.height() - 50.0).abs() < 1e-6);
-        assert_eq!(
-            path.elements()[0],
-            kurbo::PathEl::MoveTo(Point::new(10.0, 0.0))
-        );
-    }
-
-    #[test]
-    fn path_length_of_a_rect() {
-        let len = path_length(&rect_path(Rect::new(0.0, 0.0, 30.0, 20.0)));
-        assert!((len - 100.0).abs() < 1e-6);
-    }
-}
-
 /// The bounding box of the dashes `stroke` draws along `path` (before the stroke's width),
 /// or `None` when no dash is drawn.
 pub(crate) fn dash_bounds(path: &BezPath, stroke: &Stroke) -> Option<Rect> {
@@ -360,4 +338,26 @@ pub(crate) fn dash_bounds(path: &BezPath, stroke: &Stroke) -> Option<Rect> {
     }
     flush(&mut segment, &mut bounds);
     bounds
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rounded_rect_starts_after_the_top_left_corner() {
+        let path = rounded_rect(Rect::new(0.0, 0.0, 100.0, 50.0), 10.0, 5.0);
+        let bbox = path.bounding_box();
+        assert!((bbox.width() - 100.0).abs() < 1e-6 && (bbox.height() - 50.0).abs() < 1e-6);
+        assert_eq!(
+            path.elements()[0],
+            kurbo::PathEl::MoveTo(Point::new(10.0, 0.0))
+        );
+    }
+
+    #[test]
+    fn path_length_of_a_rect() {
+        let len = path_length(&rect_path(Rect::new(0.0, 0.0, 30.0, 20.0)));
+        assert!((len - 100.0).abs() < 1e-6);
+    }
 }

@@ -2,7 +2,6 @@
 //! one binary per file dominates build time. New test files must be added here.
 
 mod accessibility_description;
-mod bench_text_construct;
 mod accessibility_hidden;
 mod accessibility_label;
 mod accessibility_roles;
@@ -15,6 +14,7 @@ mod anonymous_block_restyle;
 mod anonymous_block_transform;
 mod autofocus_attribute;
 mod background_size;
+mod bench_text_construct;
 mod br_trailing_line;
 mod button_alignment;
 mod button_cursor;
