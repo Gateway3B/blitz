@@ -17,7 +17,10 @@
 //!   painted and where it paints now (a dashed stroke only its dashes).
 //! - The damage is a few rectangles, not their union: changes spread over the window (pulses
 //!   moving along a background's traces) repaint only around each. Rectangles that overlap,
-//!   or whose union wastes little, are joined, and at most [`MAX_RECTS`] are kept.
+//!   or whose union wastes little, are joined, and at most [`MAX_RECTS`] are kept. Rectangles
+//!   whose bounding box is not much larger than they are together become that box: a renderer
+//!   clips one rectangle for free, but several only as a path, and vello_gpu then masks
+//!   everything painted under it.
 //!
 //! - An element with a `backdrop-filter` shows what is painted behind it, so damage that
 //!   reaches its box (or the pixels its filter samples around it) damages the whole box
@@ -43,9 +46,15 @@ const SLACK: f64 = 2.0;
 /// More damaged boxes than this in one frame paint everything.
 const MAX_DAMAGED_NODES: usize = 4096;
 
-/// The most rectangles a frame's damage is kept as: each is cleared and clipped to on its
-/// own, so a few cost nothing, but joining what is close is cheaper than many small ones.
+/// The most rectangles a frame's damage is kept as: changes far apart (a spinner, a caret)
+/// repaint only around each, but joining what is close is cheaper than many small ones.
 const MAX_RECTS: usize = 8;
+
+/// Several rectangles become their bounding box when it is no larger than this many times
+/// their area together. Painting the damage clips to it: one rectangle on a renderer's fast
+/// path, several as a path, under which vello_gpu masks every fill. Opening a bottom sheet
+/// on a Galaxy Tab A took 24 ms of GPU a frame under a path clip and 15 under a rectangle.
+const BOUNDING_BOX_WASTE: f64 = 1.5;
 
 /// Two rectangles are joined when their union is no more than this much larger, in device
 /// pixels, than the two together.
@@ -127,6 +136,13 @@ fn join_rects(mut rects: Vec<Rect>) -> Vec<Rect> {
         let (i, j, _) = best;
         rects[i] = rects[i].union(rects[j]);
         rects.swap_remove(j);
+    }
+    if rects.len() > 1 {
+        let bounds = rects.iter().copied().reduce(|a, b| a.union(b)).unwrap();
+        let area: f64 = rects.iter().map(Rect::area).sum();
+        if bounds.area() <= area * BOUNDING_BOX_WASTE {
+            return vec![bounds];
+        }
     }
     rects
 }
