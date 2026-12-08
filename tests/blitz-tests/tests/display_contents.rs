@@ -169,3 +169,49 @@ fn block_inside_contents_inside_inline_fills_width() {
         "block hoisted through display:contents into an inline must fill the container width"
     );
 }
+
+/// An element that made a box and then becomes `display: contents` (a style change, or a
+/// container query, as g3-ui's header bar at medium widths) gives its children to its
+/// parent: none of its old layout children, nor the anonymous blocks it made for mixed
+/// content, stay with it. Debug builds check every layout child's `layout_parent` on each
+/// resolve, which failed here.
+#[test]
+fn an_element_turned_to_contents_lets_go_of_its_layout_children() {
+    let mut doc = layout_doc(
+        r#"<html><body style="margin:0">
+            <header id="outer" style="display:flex; width:300px;">
+                <div id="bar">
+                    text before
+                    <div id="row" style="height:40px;"></div>
+                </div>
+            </header>
+        </body></html>"#,
+    );
+    let bar = doc.query_selector("#bar").unwrap().unwrap();
+    let row = doc.query_selector("#row").unwrap().unwrap();
+    let outer = doc.query_selector("#outer").unwrap().unwrap();
+    assert_eq!(
+        doc.get_node(row).unwrap().layout_parent.get(),
+        Some(bar),
+        "first laid out by the bar"
+    );
+
+    doc.set_style_property(bar, "display", "contents");
+    doc.resolve(0.0);
+    assert_eq!(
+        doc.get_node(row).unwrap().layout_parent.get(),
+        Some(outer),
+        "then by the header, as a flex item"
+    );
+    assert!(
+        doc.get_node(bar).unwrap().layout_children.borrow().is_none(),
+        "the contents element keeps no layout children"
+    );
+    assert!(doc.get_node(bar).unwrap().anonymous_blocks.is_empty());
+
+    // And back: the bar makes a box again and lays the row out.
+    doc.set_style_property(bar, "display", "block");
+    doc.resolve(0.0);
+    assert_eq!(doc.get_node(row).unwrap().layout_parent.get(), Some(bar));
+    assert_eq!(doc.get_node(row).unwrap().final_layout().size.height, 40.0);
+}

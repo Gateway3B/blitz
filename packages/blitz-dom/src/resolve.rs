@@ -458,10 +458,63 @@ impl BaseDocument {
                 debug_assert_eq!(
                     child.layout_parent.get(),
                     Some(parent_id),
-                    "layout_parent of {child_id:?} does not point at its layout container {parent_id:?}"
+                    "layout_parent of {child_id:?} does not point at its layout container {parent_id:?}: child {}, container {}, its layout_parent {}",
+                    self.describe_for_assert(child_id),
+                    self.describe_for_assert(parent_id),
+                    child
+                        .layout_parent
+                        .get()
+                        .map_or_else(|| "none".to_string(), |id| self.describe_for_assert(id)),
                 );
             }
         }
+    }
+
+    /// A node as a failed assertion names it: its tag, id, classes and `display`, and its
+    /// DOM parent's.
+    #[cfg(debug_assertions)]
+    fn describe_for_assert(&self, id: NodeId) -> String {
+        let describe = |id: NodeId| {
+            let Some(node) = self.nodes.get(id) else {
+                return format!("{id:?} (gone)");
+            };
+            let display = node
+                .primary_styles()
+                .map(|style| {
+                    format!(
+                        "{:?}",
+                        stylo_taffy::CopyStyleGetters::clone_display(&**style)
+                    )
+                })
+                .unwrap_or_default();
+            match node.element_data() {
+                Some(element) => format!(
+                    "{id:?} <{}{}{}> {display}{}",
+                    element.name.local,
+                    element
+                        .id
+                        .as_ref()
+                        .map(|value| format!(" id={value}"))
+                        .unwrap_or_default(),
+                    element
+                        .attr(markup5ever::local_name!("class"))
+                        .map(|value| format!(" class=\"{value}\""))
+                        .unwrap_or_default(),
+                    if node.is_anonymous() {
+                        " (anonymous)"
+                    } else {
+                        ""
+                    },
+                ),
+                None => format!("{id:?} {:?}", node.data.kind()),
+            }
+        };
+        let parent = self.nodes.get(id).and_then(|node| node.parent);
+        format!(
+            "{} in {}",
+            describe(id),
+            parent.map_or_else(|| "nothing".to_string(), describe)
+        )
     }
 
     pub fn resolve_deferred_tasks(&mut self) {

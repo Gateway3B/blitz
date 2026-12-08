@@ -578,6 +578,18 @@ fn collect_layout_children_with_wrap(
         DisplayInside::Contents => {
             doc.nodes[container_node_id]
                 .remove_damage(CONSTRUCT_BOX | CONSTRUCT_DESCENDENT | CONSTRUCT_FC);
+            // It makes no box: what it laid out while it made one (before a style or
+            // container query turned it into `contents`) is its parent's now. Left in
+            // place, its old layout children still named it while pointing at the parent.
+            doc.nodes[container_node_id]
+                .layout_children
+                .borrow_mut()
+                .take();
+            let old_anonymous_blocks =
+                std::mem::take(&mut doc.nodes[container_node_id].anonymous_blocks);
+            for anonymous_block in old_anonymous_blocks {
+                doc.deallocate_anonymous_block(anonymous_block);
+            }
             // display:contents is transparent for box generation: hoist the
             // children THEMSELVES (not their layout children) into the
             // parent, recursing only through nested contents nodes.
