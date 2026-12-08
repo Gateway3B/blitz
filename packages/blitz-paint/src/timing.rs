@@ -196,6 +196,15 @@ impl<S: PaintScene> RenderContext for TimedScene<'_, S> {
     fn renderer_specific_context(&self) -> Option<Box<dyn std::any::Any>> {
         self.inner.renderer_specific_context()
     }
+
+    fn render_to_resource(
+        &mut self,
+        scene: &anyrender::recording::Scene,
+        width: u32,
+        height: u32,
+    ) -> Option<ResourceId> {
+        self.inner.render_to_resource(scene, width, height)
+    }
 }
 
 impl<S: PaintScene> PaintScene for TimedScene<'_, S> {

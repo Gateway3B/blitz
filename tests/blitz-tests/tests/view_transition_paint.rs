@@ -99,3 +99,270 @@ fn a_named_element_moves_and_cross_fades_between_its_states() {
     assert_eq!(pixel(&frame, 175, 25), BLUE);
     assert_eq!(pixel(&frame, 25, 25), WHITE);
 }
+
+/// A renderer that makes textures: `render_to_resource` keeps the scene, and a fill with
+/// its resource draws it there, so the pixels are as a GPU renderer's would be. Counts
+/// the textures made, and which are freed.
+mod texture_renderer {
+    use anyrender::recording::Scene as Recording;
+    use anyrender::{
+        AntiAliasing, Filter, Glyph, MaskMode, NormalizedCoord, Paint, PaintRef, PaintScene,
+        RenderContext, ResourceId,
+    };
+    use kurbo::{Affine, Shape, Stroke, Vec2};
+    use peniko::{BlendMode, Color, Fill, FontData, StyleRef};
+    use std::collections::HashMap;
+    use std::sync::Arc;
+
+    #[derive(Default)]
+    pub struct TextureScene {
+        pub scene: Recording,
+        pub textures: HashMap<ResourceId, (Recording, f64, f64)>,
+        pub made: usize,
+    }
+
+    impl RenderContext for TextureScene {
+        fn unregister_resource(&mut self, resource_id: ResourceId) {
+            self.textures.remove(&resource_id);
+        }
+
+        fn render_to_resource(
+            &mut self,
+            scene: &Recording,
+            width: u32,
+            height: u32,
+        ) -> Option<ResourceId> {
+            let id = ResourceId::new();
+            self.made += 1;
+            self.textures
+                .insert(id, (scene.clone(), f64::from(width), f64::from(height)));
+            Some(id)
+        }
+    }
+
+    impl PaintScene for TextureScene {
+        fn reset(&mut self) {
+            self.scene.reset();
+        }
+
+        fn push_layer(
+            &mut self,
+            fill: Fill,
+            blend: impl Into<BlendMode>,
+            alpha: f32,
+            transform: Affine,
+            clip: &impl Shape,
+            filter: Option<Arc<Filter>>,
+            backdrop_filter: Option<Arc<Filter>>,
+        ) {
+            self.scene
+                .push_layer(fill, blend, alpha, transform, clip, filter, backdrop_filter);
+        }
+
+        fn push_clip_layer(&mut self, fill: Fill, transform: Affine, clip: &impl Shape) {
+            self.scene.push_clip_layer(fill, transform, clip);
+        }
+
+        fn push_mask_layer(
+            &mut self,
+            fill: Fill,
+            mode: MaskMode,
+            transform: Affine,
+            clip: &impl Shape,
+        ) {
+            self.scene.push_mask_layer(fill, mode, transform, clip);
+        }
+
+        fn pop_layer(&mut self) {
+            self.scene.pop_layer();
+        }
+
+        fn stroke<'a>(
+            &mut self,
+            style: &Stroke,
+            transform: Affine,
+            brush: impl Into<PaintRef<'a>>,
+            brush_transform: Option<Affine>,
+            shape: &impl Shape,
+            anti_aliasing: AntiAliasing,
+        ) {
+            self.scene.stroke(
+                style,
+                transform,
+                brush,
+                brush_transform,
+                shape,
+                anti_aliasing,
+            );
+        }
+
+        fn fill<'a>(
+            &mut self,
+            style: Fill,
+            transform: Affine,
+            brush: impl Into<PaintRef<'a>>,
+            brush_transform: Option<Affine>,
+            shape: &impl Shape,
+            anti_aliasing: AntiAliasing,
+        ) {
+            let brush = brush.into();
+            if let Paint::Resource(image) = &brush {
+                let (texture, width, height) = self
+                    .textures
+                    .get(&image.image)
+                    .expect("drawn after it was freed")
+                    .clone();
+                let rect = kurbo::Rect::new(0.0, 0.0, width, height);
+                self.scene.push_clip_layer(Fill::NonZero, transform, &rect);
+                texture.replay(&mut self.scene, transform);
+                self.scene.pop_layer();
+                return;
+            }
+            self.scene.fill(
+                style,
+                transform,
+                brush,
+                brush_transform,
+                shape,
+                anti_aliasing,
+            );
+        }
+
+        fn draw_glyphs<'a, 's: 'a>(
+            &'s mut self,
+            font: &'a FontData,
+            font_size: f32,
+            hint: bool,
+            normalized_coords: &'a [NormalizedCoord],
+            embolden: Vec2,
+            style: impl Into<StyleRef<'a>>,
+            brush: impl Into<PaintRef<'a>>,
+            brush_alpha: f32,
+            transform: Affine,
+            glyph_transform: Option<Affine>,
+            glyphs: impl Iterator<Item = Glyph> + Clone,
+            anti_aliasing: AntiAliasing,
+        ) {
+            self.scene.draw_glyphs(
+                font,
+                font_size,
+                hint,
+                normalized_coords,
+                embolden,
+                style,
+                brush,
+                brush_alpha,
+                transform,
+                glyph_transform,
+                glyphs,
+                anti_aliasing,
+            );
+        }
+
+        fn draw_box_shadow(
+            &mut self,
+            transform: Affine,
+            box_shape: &anyrender::NonUniformRoundedRect,
+            offset: Vec2,
+            spread: f64,
+            std_dev: f64,
+            color: Color,
+            kind: anyrender::BoxShadowKind,
+        ) {
+            self.scene
+                .draw_box_shadow(transform, box_shape, offset, spread, std_dev, color, kind);
+        }
+    }
+}
+
+/// Paint a frame through the texture renderer, then the pixels it draws.
+fn render_with_textures(
+    doc: &mut BaseDocument,
+    renderer: &mut texture_renderer::TextureScene,
+) -> Vec<u8> {
+    for id in doc.take_released_textures() {
+        anyrender::RenderContext::unregister_resource(
+            renderer,
+            anyrender::ResourceId::from_ffi(id),
+        );
+    }
+    anyrender::PaintScene::reset(renderer);
+    paint_scene(renderer, doc, 1.0, WIDTH, HEIGHT, 0, 0);
+    let scene = renderer.scene.clone();
+    render_to_buffer::<VelloCpuImageRenderer, _>(
+        |painter| scene.replay(painter, kurbo::Affine::IDENTITY),
+        WIDTH,
+        HEIGHT,
+    )
+}
+
+#[test]
+fn images_are_drawn_from_textures_made_once_and_freed_after() {
+    let mut harness = page();
+    let mut renderer = texture_renderer::TextureScene::default();
+    assert!(harness.base_mut().start_view_transition());
+    harness.pump();
+    render_with_textures(&mut harness.base_mut(), &mut renderer);
+    let frame = render_with_textures(&mut harness.base_mut(), &mut renderer);
+    assert_eq!(
+        pixel(&frame, 25, 25),
+        RED,
+        "the old card holds, from its texture"
+    );
+    let old_textures = renderer.made;
+    assert_eq!(
+        old_textures, 2,
+        "one texture for each old image: the root and the card"
+    );
+
+    let card = harness.node("#card");
+    harness.base_mut().set_style_property(card, "left", "150px");
+    harness
+        .base_mut()
+        .set_style_property(card, "background", "rgb(0, 0, 255)");
+    harness.pump();
+    harness.base_mut().view_transition_update_done();
+    harness.tick(0.0);
+    harness.tick(0.0);
+    render_with_textures(&mut harness.base_mut(), &mut renderer);
+    harness.tick(0.5);
+    let frame = render_with_textures(&mut harness.base_mut(), &mut renderer);
+    let middle = pixel(&frame, 100, 25);
+    assert!(
+        middle[0] > 40 && middle[2] > 40,
+        "half way it is both red and blue, from textures: {middle:?}"
+    );
+    assert_eq!(
+        renderer.made,
+        old_textures + 2,
+        "the new images are made once while the elements do not change"
+    );
+
+    // Something inside the new card changes: its image is made again, the old one freed.
+    harness
+        .base_mut()
+        .set_style_property(card, "background", "rgb(0, 255, 0)");
+    harness.tick(0.1);
+    let frame = render_with_textures(&mut harness.base_mut(), &mut renderer);
+    assert_eq!(
+        renderer.made,
+        old_textures + 3,
+        "the changed card's image is made again"
+    );
+    let changed = pixel(&frame, 130, 25);
+    // Green over the fading red image, over white: no blue left of the old new image.
+    assert!(
+        changed[1] > changed[0] && changed[1] > changed[2] + 100,
+        "the new image is green now: {changed:?}"
+    );
+
+    harness.tick(0.4);
+    harness.tick(0.2);
+    harness.tick(0.016);
+    assert_eq!(harness.base().view_transition_phase(), None);
+    render_with_textures(&mut harness.base_mut(), &mut renderer);
+    assert!(
+        renderer.textures.is_empty(),
+        "every texture is freed with the transition"
+    );
+}

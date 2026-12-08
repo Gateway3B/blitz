@@ -231,7 +231,7 @@ fn filtered_image(matrix: &ColorMatrix, image: &ImageData) -> ImageData {
     };
     let premultiplied = image.alpha_type == ImageAlphaType::AlphaPremultiplied;
     let mut pixels = image.data.data().to_vec();
-    for pixel in pixels.chunks_exact_mut(4) {
+    for pixel in pixels.as_chunks_mut::<4>().0 {
         let alpha = pixel[3] as f32 / 255.0;
         let unpremultiply = if premultiplied && alpha > 0.0 {
             1.0 / alpha
@@ -302,6 +302,15 @@ impl<S: PaintScene> RenderContext for ColorFilterScene<'_, S> {
 
     fn renderer_specific_context(&self) -> Option<Box<dyn Any>> {
         self.inner.renderer_specific_context()
+    }
+
+    fn render_to_resource(
+        &mut self,
+        scene: &anyrender::recording::Scene,
+        width: u32,
+        height: u32,
+    ) -> Option<ResourceId> {
+        self.inner.render_to_resource(scene, width, height)
     }
 }
 

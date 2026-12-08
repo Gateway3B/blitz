@@ -75,6 +75,14 @@ pub(crate) struct ViewTransition {
     pub(crate) old_images: Mutex<Vec<Option<Box<dyn Any + Send + Sync>>>>,
     /// Set once the painter has recorded the old images.
     pub(crate) captured: AtomicBool,
+    /// What the painter keeps of each new image between frames (a texture of it), by
+    /// capture: opaque here.
+    pub(crate) new_images: Mutex<Vec<Option<Box<dyn Any + Send + Sync>>>>,
+    /// By capture, how many times something in the new element changed: an image made
+    /// at an older count is out of date.
+    pub(crate) new_changes: Vec<u64>,
+    /// The renderer resources the painter made for this transition, freed with it.
+    pub(crate) textures: Mutex<Vec<u64>>,
     /// The `::view-transition` node, while animating.
     pub(crate) root_pseudo: Option<NodeId>,
     /// Every node of the pseudo-element tree, while animating.
@@ -191,6 +199,9 @@ impl BaseDocument {
             captures: Vec::new(),
             old_images: Mutex::new(Vec::new()),
             captured: AtomicBool::new(false),
+            new_images: Mutex::new(Vec::new()),
+            new_changes: Vec::new(),
+            textures: Mutex::new(Vec::new()),
             root_pseudo: None,
             pseudo_nodes: Vec::new(),
             sheet: None,
@@ -295,6 +306,75 @@ impl BaseDocument {
         }
         transition.captured.store(true, Ordering::Release);
         self.shell_provider.request_redraw();
+    }
+
+    /// Keep the new image of the capture at `index` between frames, or take it out:
+    /// `keep` gets the slot, and the count of changes in the new element.
+    pub fn with_view_transition_new_image<R>(
+        &self,
+        index: usize,
+        keep: impl FnOnce(&mut Option<Box<dyn Any + Send + Sync>>, u64) -> R,
+    ) -> Option<R> {
+        let transition = self.view_transition.as_ref()?;
+        let changes = *transition.new_changes.get(index)?;
+        let mut images = transition.new_images.lock().unwrap();
+        Some(keep(images.get_mut(index)?, changes))
+    }
+
+    /// Note a renderer resource made for the running transition's images, to be freed
+    /// when it ends.
+    pub fn keep_view_transition_texture(&self, id: u64) {
+        match &self.view_transition {
+            Some(transition) => transition.textures.lock().unwrap().push(id),
+            None => self.released_textures.lock().unwrap().push(id),
+        }
+    }
+
+    /// A resource [`Self::keep_view_transition_texture`] noted is no longer drawn.
+    pub fn release_view_transition_texture(&self, id: u64) {
+        if let Some(transition) = &self.view_transition {
+            transition
+                .textures
+                .lock()
+                .unwrap()
+                .retain(|&kept| kept != id);
+        }
+        self.released_textures.lock().unwrap().push(id);
+    }
+
+    /// The renderer resources view transitions no longer draw, for the shell to free
+    /// (`anyrender::ResourceId::from_ffi`).
+    pub fn take_released_textures(&mut self) -> Vec<u64> {
+        std::mem::take(self.released_textures.get_mut().unwrap())
+    }
+
+    /// `node` changed: if it is inside an element the running transition draws live, that
+    /// element's kept image is out of date. The transition's own pseudo-elements change
+    /// every frame and are not inside any.
+    pub(crate) fn note_view_transition_change(&mut self, node: NodeId) {
+        let Some(transition) = &mut self.view_transition else {
+            return;
+        };
+        if transition.phase != ViewTransitionPhase::Animating {
+            return;
+        }
+        let mut current = Some(node);
+        while let Some(id) = current {
+            if transition.pseudo_nodes.contains(&id) {
+                return;
+            }
+            if let Some(index) = transition
+                .captures
+                .iter()
+                .position(|capture| capture.new.is_some_and(|(new, _)| new == id))
+            {
+                if let Some(changes) = transition.new_changes.get_mut(index) {
+                    *changes += 1;
+                }
+                return;
+            }
+            current = self.nodes.get(id).and_then(|node| node.parent);
+        }
     }
 
     /// Run `paint` on the old image of the capture at `index`, if recorded.
@@ -404,6 +484,12 @@ impl BaseDocument {
             .lock()
             .unwrap()
             .resize_with(transition.captures.len(), || None);
+        transition
+            .new_images
+            .lock()
+            .unwrap()
+            .resize_with(transition.captures.len(), || None);
+        transition.new_changes = vec![0; transition.captures.len()];
 
         let Some(root) = self.try_root_element().map(|root| root.id) else {
             return;
@@ -462,6 +548,10 @@ impl BaseDocument {
         let Some(transition) = self.view_transition.take() else {
             return;
         };
+        self.released_textures
+            .lock()
+            .unwrap()
+            .append(&mut transition.textures.lock().unwrap());
         if let Some(tree) = transition.root_pseudo {
             self.mutate().remove_and_drop_node(tree);
         }

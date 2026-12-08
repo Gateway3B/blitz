@@ -368,6 +368,10 @@ pub struct BaseDocument {
     clock_override_ms: Option<f64>,
     /// The running view transition, if any (see `crate::view_transition`).
     pub(crate) view_transition: Option<crate::view_transition::ViewTransition>,
+    /// Renderer resources (`anyrender::ResourceId`s, as numbers) a view transition's
+    /// images no longer need, for the shell to free (see
+    /// [`Self::take_released_textures`]).
+    pub(crate) released_textures: std::sync::Mutex<Vec<u64>>,
     /// Whether the latest input was a pointer press (`Some(true)`) or a key
     /// (`Some(false)`), if there has been any. Focus a script moves shows a
     /// ring after a key or before any input, and after a pointer press only if
@@ -659,6 +663,7 @@ impl BaseDocument {
             focus_from_pointer: false,
             clock_override_ms: None,
             view_transition: None,
+            released_textures: std::sync::Mutex::new(Vec::new()),
             last_input_was_pointer: None,
             active_node_id: None,
             mousedown_node_id: None,

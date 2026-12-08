@@ -515,6 +515,11 @@ impl<Rend: WindowRenderer> View<Rend> {
         for id in inner.take_pending_resource_deallocations() {
             self.renderer.unregister_resource(id);
         }
+        // And the textures of view transitions' images no longer drawn.
+        for id in inner.take_released_textures() {
+            self.renderer
+                .unregister_resource(anyrender::ResourceId::from_ffi(id));
+        }
 
         let (width, height) = inner.viewport().window_size;
         let scale = inner.viewport().scale_f64();

@@ -124,15 +124,15 @@ skrifa = { version = "0.49", default-features = false, features = [
 # The g3 fork of AnyRender (Gateway3B/anyrender, branch g3; see G3-PATCHES.md):
 # the released crates plus two fixes a phone's GPU needs. Every crate comes
 # from it so that they agree on each other's types.
-anyrender = { git = "https://github.com/Gateway3B/anyrender", rev = "e807cb320fe849e5fe4f665cada85568557ef7c3" }
-anyrender_serialize = { git = "https://github.com/Gateway3B/anyrender", rev = "e807cb320fe849e5fe4f665cada85568557ef7c3" }
-anyrender_skia = { git = "https://github.com/Gateway3B/anyrender", rev = "e807cb320fe849e5fe4f665cada85568557ef7c3" }
-anyrender_vello = { git = "https://github.com/Gateway3B/anyrender", rev = "e807cb320fe849e5fe4f665cada85568557ef7c3" }
-anyrender_vello_cpu = { git = "https://github.com/Gateway3B/anyrender", rev = "e807cb320fe849e5fe4f665cada85568557ef7c3" }
-anyrender_vello_gpu = { git = "https://github.com/Gateway3B/anyrender", rev = "e807cb320fe849e5fe4f665cada85568557ef7c3" }
-anyrender_svg = { git = "https://github.com/Gateway3B/anyrender", rev = "e807cb320fe849e5fe4f665cada85568557ef7c3" }
-wgpu_context = { git = "https://github.com/Gateway3B/anyrender", rev = "e807cb320fe849e5fe4f665cada85568557ef7c3" }
-anyrender_tiny_skia = { git = "https://github.com/Gateway3B/anyrender", rev = "e807cb320fe849e5fe4f665cada85568557ef7c3" }
+anyrender = { git = "https://github.com/Gateway3B/anyrender", rev = "f52a04402c118bfb92853dac18f3bfe581d11085" }
+anyrender_serialize = { git = "https://github.com/Gateway3B/anyrender", rev = "f52a04402c118bfb92853dac18f3bfe581d11085" }
+anyrender_skia = { git = "https://github.com/Gateway3B/anyrender", rev = "f52a04402c118bfb92853dac18f3bfe581d11085" }
+anyrender_vello = { git = "https://github.com/Gateway3B/anyrender", rev = "f52a04402c118bfb92853dac18f3bfe581d11085" }
+anyrender_vello_cpu = { git = "https://github.com/Gateway3B/anyrender", rev = "f52a04402c118bfb92853dac18f3bfe581d11085" }
+anyrender_vello_gpu = { git = "https://github.com/Gateway3B/anyrender", rev = "f52a04402c118bfb92853dac18f3bfe581d11085" }
+anyrender_svg = { git = "https://github.com/Gateway3B/anyrender", rev = "f52a04402c118bfb92853dac18f3bfe581d11085" }
+wgpu_context = { git = "https://github.com/Gateway3B/anyrender", rev = "f52a04402c118bfb92853dac18f3bfe581d11085" }
+anyrender_tiny_skia = { git = "https://github.com/Gateway3B/anyrender", rev = "f52a04402c118bfb92853dac18f3bfe581d11085" }
 
 # Linebender + Fontations + WGPU + SVG
 color = "0.3"

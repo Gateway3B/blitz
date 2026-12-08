@@ -293,6 +293,7 @@ impl BaseDocument {
 
     /// Paint `node_id` again next frame: where it was painted and where it is now.
     pub fn damage_node(&mut self, node_id: NodeId) {
+        self.note_view_transition_change(node_id);
         let state = &mut self.paint_damage;
         if state.full {
             return;
