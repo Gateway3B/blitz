@@ -169,3 +169,31 @@ fn bench_text_last_row_moved_to_the_top() {
         },
     );
 }
+
+/// How long hit testing takes for a point above 300 rows, as for a tap on the latency
+/// probe's counter: children are tested in reverse paint order, so all the rows come first.
+#[test]
+#[ignore]
+fn bench_text_hit_above_three_hundred_rows() {
+    let Rows { harness, texts, .. } = rows();
+    let first_row = harness.base().get_node(texts[0]).unwrap().parent.unwrap();
+    let passes = env("BENCH_PASSES").unwrap_or(30) * 100;
+    let doc = harness.base();
+    let mut times = Vec::new();
+    for _ in 0..passes {
+        let start = Instant::now();
+        let hit = doc.hit(10.0, 5.0);
+        times.push(start.elapsed().as_secs_f64() * 1e6);
+        assert_eq!(
+            hit.map(|hit| hit.node_id),
+            Some(first_row),
+            "the point is on the first row"
+        );
+    }
+    times.sort_by(f64::total_cmp);
+    println!(
+        "hit test above 300 rows: median {:.1} us, min {:.1} us",
+        times[times.len() / 2],
+        times[0]
+    );
+}

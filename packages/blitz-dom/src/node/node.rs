@@ -1686,6 +1686,55 @@ impl Node {
         self.hit_inner(x, y, scale, &mut None)
     }
 
+    /// Whether a hit test at (x, y) surely misses this box and everything in it, from its
+    /// geometry alone: most boxes a hit test visits are nowhere near the point (the other rows
+    /// of a long list), and this rejects them before any style is read. It checks the regions
+    /// [`hit_inner`](Self::hit_inner) does (the box, its content overflow and its scrollable
+    /// overflow), each at its widest (a scrollbar gutter on either side), so a box it rejects
+    /// would have been missed anyway. Boxes it cannot judge cheaply (a transform, hoisted
+    /// content, a natively rendered `<svg>`) answer `false`.
+    #[inline]
+    fn misses_by_geometry(&self, x: f32, y: f32, scale: f64) -> bool {
+        if self.stacking_context.is_some() || self.transform().is_some() {
+            return false;
+        }
+        #[cfg(feature = "svg-native")]
+        if self
+            .element_data()
+            .is_some_and(|element| element.svg_root_data().is_some())
+        {
+            return false;
+        }
+        let visual = self.visual_location();
+        let scroll = *self.scroll_offset();
+        let x = x - visual.x + scroll.x as f32;
+        let y = y - visual.y + scroll.y as f32;
+        let layout = self.final_layout();
+        let (scroll_x, scroll_y) = (scroll.x as f32, scroll.y as f32);
+        let within = |x0: f32, y0: f32, x1: f32, y1: f32| x >= x0 && x <= x1 && y >= y0 && y <= y1;
+        let in_self = within(
+            scroll_x,
+            scroll_y,
+            layout.size.width + scroll_x,
+            layout.size.height + scroll_y,
+        );
+        let content = layout.scrollable_overflow_rect;
+        let in_content = within(
+            content.left() + layout.border.left,
+            content.top() + layout.border.top,
+            content.right() + layout.border.left + layout.scrollbar_size.width,
+            content.bottom() + layout.border.top + layout.scrollbar_size.height,
+        );
+        let overflow = *self.scrollable_overflow();
+        let in_overflow = within(
+            (overflow.x0 / scale) as f32,
+            (overflow.y0 / scale) as f32,
+            (overflow.x1 / scale) as f32,
+            (overflow.y1 / scale) as f32,
+        );
+        !(in_self || in_content || in_overflow)
+    }
+
     /// [`hit`](Self::hit), also resolving the innermost overlay scrollbar
     /// thumb under the point into `scrollbar` during the same descent (so
     /// thumb hit-testing shares the exact coordinate handling — transforms
@@ -1699,6 +1748,10 @@ impl Node {
     ) -> Option<HitResult> {
         use style::computed_values::pointer_events::T as PointerEvents;
         use style::computed_values::visibility::T as Visibility;
+
+        if self.misses_by_geometry(x, y, scale) {
+            return None;
+        }
 
         let hidden = self.primary_styles().is_some_and(|style| {
             matches!(
