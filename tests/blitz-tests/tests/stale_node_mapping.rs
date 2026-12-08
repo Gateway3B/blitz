@@ -145,12 +145,13 @@ fn template_swaps_do_not_panic_over_many_steps() {
 /// Pseudo-random mix of templates designed to maximise ElementId and NodeId
 /// (slab slot) reuse. Panics with "invalid key" within a handful of steps.
 fn fuzz_app(generation: usize) -> Element {
-    // Simple LCG for deterministic pseudo-random variety
-    let r = generation
+    // Simple LCG for deterministic pseudo-random variety, in 64 bits on every target
+    // (`usize` is 32 bits on armv7, where the shifts below overflow).
+    let r = (generation as u64)
         .wrapping_mul(6364136223846793005)
         .wrapping_add(1442695040888963407);
     let variant = (r >> 33) % 6;
-    let n = (r >> 40) % 7;
+    let n = ((r >> 40) % 7) as usize;
     let class = format!("gen-{generation}");
     match variant {
         0 => rsx! {
