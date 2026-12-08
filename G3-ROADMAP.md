@@ -345,9 +345,22 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
     take 3–4 ms a frame. An isolated job pays ~10 ms (the driver powering
     the shader cores down between jobs, which no app setting changes;
     warming the GPU with jobs before the frame did not help). Damage still
-    counts where frames follow each other (scrolling, animations). A
-    scrolled list still repaints the list (layers or tiles would move it
-    instead);
+    counts where frames follow each other (scrolling, animations);
+  - ◐ a scroll moves the last frame's pixels and paints only the strip it
+    uncovers (`scroll_shift.rs`, `WindowRenderer::shift_kept`). On the
+    tablet (2026-12-08, release build) the long list scrolls at 57.5–59.7
+    fps with 1–4% missed, from 47–56 and 7–22%; GPU 7.8 ms a frame from
+    12.8. It took: dioxus-native forwarding `shift_kept`; damage drawn into
+    small patches copied into the kept frame (a pass over the whole target
+    loads and stores all of it on this GPU); a shown scrollbar no longer
+    damaging its whole strip each frame; paint snapping a scroll
+    container's clip to whole device pixels (f32 noise had a column down
+    each edge repainted); and a fix for what is drawn over a scroller
+    (a header's shadow) being dragged along by the move. Left: the move's
+    two copies through a scratch texture are now most of the GPU's frame
+    (ping-pong kept textures would halve them); the page scrolls ~60 px
+    when a fling chains past the list's end (g3-ui layout, to look at).
+    Numbers in g3-ui's `docs/native-performance.md`;
   - ☐ glyphs: 880 a frame cost 2.7ms even from the atlas;
   - ☐ a renderer that suits old mobile GPUs better: classic Vello loses the
     device there, Skia does not build for armv7 Android here.
