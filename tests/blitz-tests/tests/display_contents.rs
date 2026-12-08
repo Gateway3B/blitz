@@ -204,7 +204,11 @@ fn an_element_turned_to_contents_lets_go_of_its_layout_children() {
         "then by the header, as a flex item"
     );
     assert!(
-        doc.get_node(bar).unwrap().layout_children.borrow().is_none(),
+        doc.get_node(bar)
+            .unwrap()
+            .layout_children
+            .borrow()
+            .is_none(),
         "the contents element keeps no layout children"
     );
     assert!(doc.get_node(bar).unwrap().anonymous_blocks.is_empty());
