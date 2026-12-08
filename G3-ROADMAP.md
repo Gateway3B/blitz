@@ -522,7 +522,7 @@ pilot (W1). The rest, by owner, with what each needs beyond the template's
 | greenside-partee | g3techhq | 40 / 3 (+10 JS) | map / location through native plugins | ☐ |
 | media-mancer | g3techhq | 77 / 5 | media playback (W2); an October experiment on `exp/native-blitz` predates this fork | ☐ |
 | keyscribe | g3techhq | 16 / 6 (+29 JS) | audio, the reader's text selection | ☐ |
-| **tawny** | Gateway3B | 22 / 17 (+19 JS) | the video player (W2), mouse navigation, downloads, library sync | ☐ |
+| **tawny** | Gateway3B | 22 / 17 (+19 JS) | the video player (W2), mouse navigation, downloads, library sync; branch `native-blitz`: `native` joins the desktop and mobile builds' native paths; its first screen found an engine bug (a `display: contents` element kept its layout children, fixed); the on-device backend is a separately built library the APK does not carry yet | ◐ starts styled |
 | wealth-wedges | Gateway3B | 20 / 1 | sideload only, kept off g3tech infrastructure; branch `native-blitz`: the template's `native` feature, the updater on dioxus-timers | ◐ starts styled |
 | rill | none yet | 1 / 0 | Dioxus 0.7 and eq_ui, not g3-ui: move to the g3 stack first | ☐ |
 
