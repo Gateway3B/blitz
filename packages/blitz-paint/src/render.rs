@@ -269,11 +269,20 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
         // Only the damage is painted: everything else is left as the last frame drew it.
         let initial = Vec2::new(self.initial_x, self.initial_y);
         if let Some(damage) = &self.damage {
-            let mut clip = kurbo::BezPath::new();
-            for rect in damage {
-                clip.extend((*rect + initial).path_elements(0.1));
+            // One rectangle (the usual damage) clips as a rectangle, which a renderer can do
+            // without masking what is drawn: vello_gpu intersects every fill with a clip
+            // path, so a large opaque fill under a path clip became alpha strips across the
+            // whole damage. Opening a bottom sheet on a Galaxy Tab A took 24 ms of GPU a frame
+            // (37 at the 90th percentile) that way.
+            if let [rect] = damage.as_slice() {
+                scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &(*rect + initial));
+            } else {
+                let mut clip = kurbo::BezPath::new();
+                for rect in damage {
+                    clip.extend((*rect + initial).path_elements(0.1));
+                }
+                scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip);
             }
-            scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip);
         }
         let bg_width = (self.width as f32).max(root_element.final_layout().size.width);
         let bg_height = (self.height as f32).max(root_element.final_layout().size.height);
