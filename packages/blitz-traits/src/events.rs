@@ -189,6 +189,7 @@ pub enum DomEventKind {
     KeyPress,
     KeyDown,
     KeyUp,
+    BeforeInput,
     Input,
     Change,
     Ime,
@@ -256,6 +257,7 @@ impl FromStr for DomEventKind {
             "keypress" => Ok(Self::KeyPress),
             "keydown" => Ok(Self::KeyDown),
             "keyup" => Ok(Self::KeyUp),
+            "beforeinput" => Ok(Self::BeforeInput),
             "input" => Ok(Self::Input),
             "change" => Ok(Self::Change),
             "composition" => Ok(Self::Ime),
@@ -320,6 +322,8 @@ pub enum DomEventData {
     KeyPress(BlitzKeyEvent),
     KeyDown(BlitzKeyEvent),
     KeyUp(BlitzKeyEvent),
+    /// A text field is about to apply an edit: preventing it keeps the value as it is
+    BeforeInput(BlitzBeforeInputEvent),
     Input(BlitzInputEvent),
     Change(BlitzInputEvent),
     Ime(BlitzImeEvent),
@@ -393,6 +397,7 @@ impl DomEventData {
             Self::KeyPress { .. } => "keypress",
             Self::KeyDown { .. } => "keydown",
             Self::KeyUp { .. } => "keyup",
+            Self::BeforeInput { .. } => "beforeinput",
             Self::Input { .. } => "input",
             Self::Change { .. } => "change",
             Self::Ime { .. } => "composition",
@@ -454,6 +459,7 @@ impl DomEventData {
             Self::KeyPress { .. } => DomEventKind::KeyPress,
             Self::KeyDown { .. } => DomEventKind::KeyDown,
             Self::KeyUp { .. } => DomEventKind::KeyUp,
+            Self::BeforeInput { .. } => DomEventKind::BeforeInput,
             Self::Input { .. } => DomEventKind::Input,
             Self::Change { .. } => DomEventKind::Change,
             Self::Ime { .. } => DomEventKind::Ime,
@@ -516,6 +522,7 @@ impl DomEventData {
             Self::KeyUp { .. } => true,
             Self::KeyPress { .. } => true,
             Self::Ime { .. } => true,
+            Self::BeforeInput { .. } => true,
             Self::Input { .. } => false,
             Self::Change { .. } => false,
 
@@ -577,6 +584,7 @@ impl DomEventData {
             Self::KeyUp { .. } => true,
             Self::KeyPress { .. } => true,
             Self::Ime { .. } => true,
+            Self::BeforeInput { .. } => true,
             Self::Input { .. } => true,
             Self::Change { .. } => true,
 
@@ -1112,6 +1120,20 @@ pub struct BlitzKeyEvent {
 
 #[derive(Clone, Debug)]
 pub struct BlitzInputEvent {
+    pub value: String,
+}
+
+/// An edit a text field is about to apply (`beforeinput`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BlitzBeforeInputEvent {
+    /// What kind of edit, as the DOM's `inputType` names it (`insertText`,
+    /// `deleteContentBackward`, `insertFromPaste`, ...).
+    pub input_type: SmolStr,
+    /// The text inserted, if the edit inserts text.
+    pub data: Option<String>,
+    /// Whether it is part of an IME composition.
+    pub is_composing: bool,
+    /// The field's value before the edit.
     pub value: String,
 }
 

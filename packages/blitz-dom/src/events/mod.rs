@@ -98,7 +98,7 @@ fn map_dom_event_to_ui_event(
         DomEventData::Click(_) => None,
         DomEventData::ContextMenu(_) => None,
         DomEventData::DoubleClick(_) => None,
-        DomEventData::Input(_) | DomEventData::Change(_) => None,
+        DomEventData::BeforeInput(_) | DomEventData::Input(_) | DomEventData::Change(_) => None,
         DomEventData::Wheel(data) => Some(UiEvent::Wheel(data)),
         DomEventData::Scroll(_) => None,
         DomEventData::ScrollEnd(_) => None,
@@ -296,8 +296,9 @@ pub(crate) fn handle_dom_event(
         DomEventData::Ime(event) => {
             handle_ime_event(doc, event.clone());
         }
-        DomEventData::Input(_) | DomEventData::Change(_) => {
-            // Do nothing (no default action)
+        DomEventData::BeforeInput(_) | DomEventData::Input(_) | DomEventData::Change(_) => {
+            // Do nothing (no default action: the edit `beforeinput` announces is the
+            // default action of the key or IME event it came from)
         }
         DomEventData::ContextMenu(_) => {
             // TODO: Open context menu

@@ -47,7 +47,8 @@ fn paste_dispatches_input_only_with_focused_text_input() {
     let mut harness = Harness::from_html("<html><body><input autofocus></body></html>");
     let input = harness.focused().unwrap();
     let events = harness.dispatch_recorded([UiEvent::Paste("from clipboard".into())]);
-    assert_eq!(events, ["input"]);
+    // Announced first (`insertFromPaste`), then applied
+    assert_eq!(events, ["beforeinput", "input"]);
     assert_eq!(
         harness
             .base()

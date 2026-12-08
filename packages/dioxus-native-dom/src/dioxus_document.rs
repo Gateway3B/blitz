@@ -460,6 +460,10 @@ impl EventHandler for DioxusEventHandler<'_> {
                 Some(wrap_event_data(BlitzKeyboardData(kevent.clone())))
             }
 
+            DomEventData::BeforeInput(data) => Some(wrap_event_data(
+                crate::events::NativeBeforeInputData(data.clone()),
+            )),
+
             DomEventData::Input(data) | DomEventData::Change(data) => {
                 Some(wrap_event_data(NativeFormData {
                     value: data.value.clone(),

@@ -1,7 +1,7 @@
 use crate::Document;
 use blitz_traits::events::{
-    BlitzDragDataStoreMode, BlitzDragEvent, BlitzDragOperation, BlitzPointerEvent, DomEvent,
-    DomEventData, EventDispatchSource, EventState, Point, PointerCoords, UiEvent,
+    BlitzDragDataStoreMode, BlitzDragEvent, BlitzDragOperation, BlitzImeEvent, BlitzPointerEvent,
+    DomEvent, DomEventData, EventDispatchSource, EventState, Point, PointerCoords, UiEvent,
 };
 use blitz_traits::node_id::NodeId;
 
@@ -408,10 +408,32 @@ impl<'doc, Handler: EventHandler> EventDriver<'doc, Handler> {
                 EventDispatchSource::Input,
             )),
             UiEvent::Paste(text) => {
-                super::ime::handle_ime_event(
-                    &mut self.doc.inner_mut(),
-                    blitz_traits::events::BlitzImeEvent::Commit(text),
-                );
+                let edit = self
+                    .doc
+                    .inner()
+                    .before_input_for(
+                        target,
+                        &DomEventData::Ime(BlitzImeEvent::Commit(text.clone())),
+                    )
+                    .map(|mut edit| {
+                        edit.input_type = "insertFromPaste".into();
+                        edit
+                    });
+                let allowed = edit.is_none_or(|edit| {
+                    let mut before = DomEvent::new(
+                        target,
+                        DomEventData::BeforeInput(edit),
+                        EventDispatchSource::UserAgent,
+                    );
+                    let state = self.run_handler_event(&mut before, EventState::default());
+                    !is_default_prevented(&before, &state)
+                });
+                if allowed {
+                    super::ime::handle_ime_event(
+                        &mut self.doc.inner_mut(),
+                        BlitzImeEvent::Commit(text),
+                    );
+                }
                 self.flush_pending_events();
             }
             UiEvent::AppleStandardKeybinding(data) => {
@@ -537,8 +559,34 @@ impl<'doc, Handler: EventHandler> EventDriver<'doc, Handler> {
 
     fn dispatch_event(&mut self, mut event: DomEvent) {
         let event_state = self.run_handler_event(&mut event, EventState::default());
-        let default_prevented = is_default_prevented(&event, &event_state);
+        let mut default_prevented = is_default_prevented(&event, &event_state);
+        // A key or an IME's commit that edits a text field: `beforeinput` first, and a page
+        // that prevents it keeps the value as it is
+        if !default_prevented && !self.allow_edit(event.target, &event.data) {
+            match &event.data {
+                // The composition still ends, with nothing inserted
+                DomEventData::Ime(BlitzImeEvent::Commit(_)) => {
+                    event.data = DomEventData::Ime(BlitzImeEvent::Commit(String::new()));
+                }
+                _ => default_prevented = true,
+            }
+        }
         self.run_default_action(&mut event, default_prevented);
+    }
+
+    /// Dispatch `beforeinput` for the edit `data` would make to `target`, if it is one.
+    /// Whether the edit may go ahead.
+    fn allow_edit(&mut self, target: NodeId, data: &DomEventData) -> bool {
+        let Some(edit) = self.doc.inner().before_input_for(target, data) else {
+            return true;
+        };
+        let mut before = DomEvent::new(
+            target,
+            DomEventData::BeforeInput(edit),
+            EventDispatchSource::UserAgent,
+        );
+        let state = self.run_handler_event(&mut before, EventState::default());
+        !is_default_prevented(&before, &state)
     }
 
     /// Dispatch the events queued on the document (see [`BaseDocument::queue_event`]) until

@@ -14,6 +14,7 @@ mod anonymous_block_restyle;
 mod anonymous_block_transform;
 mod autofocus_attribute;
 mod background_size;
+mod before_input;
 mod bench_text_construct;
 mod br_trailing_line;
 mod button_alignment;

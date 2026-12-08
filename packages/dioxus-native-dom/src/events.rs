@@ -78,10 +78,12 @@ impl HtmlEventConverter for NativeConverter {
         unimplemented!("todo: convert_animation_data in dioxus-native. requires support in blitz")
     }
 
-    fn convert_before_input_data(&self, _event: &PlatformEventData) -> BeforeInputData {
-        unimplemented!(
-            "todo: convert_before_input_data in dioxus-native. requires support in blitz"
-        )
+    fn convert_before_input_data(&self, event: &PlatformEventData) -> BeforeInputData {
+        event
+            .downcast::<NativeBeforeInputData>()
+            .unwrap()
+            .clone()
+            .into()
     }
 
     fn convert_clipboard_data(&self, _event: &PlatformEventData) -> ClipboardData {
@@ -402,6 +404,32 @@ impl RenderedElementBacking for NodeHandle {
             NodeHandle::release_pointer_capture(self, id);
             true
         })
+    }
+}
+
+/// A text field's coming edit (`beforeinput`), from Blitz.
+#[derive(Clone, Debug)]
+pub struct NativeBeforeInputData(pub blitz_traits::events::BlitzBeforeInputEvent);
+
+impl dioxus_html::HasBeforeInputData for NativeBeforeInputData {
+    fn input_type(&self) -> dioxus_html::InputType {
+        dioxus_html::InputType::from(self.0.input_type.as_str())
+    }
+
+    fn data(&self) -> Option<String> {
+        self.0.data.clone()
+    }
+
+    fn is_composing(&self) -> bool {
+        self.0.is_composing
+    }
+
+    fn value(&self) -> String {
+        self.0.value.clone()
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self as &dyn Any
     }
 }
 

@@ -2,7 +2,7 @@ use crate::{BaseDocument, node::GeneratedTextInputEvent, util::ACTION_MOD};
 use blitz_traits::node_id::NodeId;
 use blitz_traits::{
     SmolStr,
-    events::{BlitzInputEvent, BlitzKeyEvent, DomEventData},
+    events::{BlitzBeforeInputEvent, BlitzImeEvent, BlitzInputEvent, BlitzKeyEvent, DomEventData},
 };
 use keyboard_types::{Key, Modifiers, NamedKey};
 use markup5ever::local_name;
@@ -121,6 +121,83 @@ pub(crate) fn handle_key_or_input_event(
 }
 
 impl BaseDocument {
+    /// The edit `data` (a key press, an IME's commit, a paste) would make to the focused text
+    /// field `target`, announced to the page first as a cancelable `beforeinput`; `None` if
+    /// it is not an edit (a key that moves the caret, a shortcut, a composition still going).
+    pub fn before_input_for(
+        &self,
+        target: NodeId,
+        data: &DomEventData,
+    ) -> Option<BlitzBeforeInputEvent> {
+        if self.focus_node_id != Some(target) {
+            return None;
+        }
+        let node = self.get_node(target)?;
+        if node.attr(local_name!("disabled")).is_some()
+            || node.attr(local_name!("readonly")).is_some()
+        {
+            return None;
+        }
+        let input = node.element_data()?.text_input_data()?;
+        let edit = |input_type: &str, data: Option<String>| {
+            Some(BlitzBeforeInputEvent {
+                input_type: SmolStr::new(input_type),
+                data,
+                is_composing: false,
+                value: input.raw_value(),
+            })
+        };
+        match data {
+            DomEventData::KeyDown(event) if event.state.is_pressed() => {
+                let action_mod = event.modifiers.contains(ACTION_MOD);
+                match &event.key {
+                    // A cut is an edit only when something is selected; a paste is announced
+                    // when the clipboard's text arrives (`insertFromPaste`).
+                    Key::Character(c) if action_mod => match c.to_lowercase().as_str() {
+                        "x" if input.editor.selected_text().is_some() => edit("deleteByCut", None),
+                        _ => None,
+                    },
+                    Key::Character(c) if c == "\n" => input
+                        .is_multiline
+                        .then(|| edit("insertLineBreak", None))
+                        .flatten(),
+                    Key::Named(NamedKey::Enter) => input
+                        .is_multiline
+                        .then(|| edit("insertLineBreak", None))
+                        .flatten(),
+                    Key::Character(c)
+                        if !event.modifiers.contains(Modifiers::CONTROL)
+                            && !event.modifiers.contains(Modifiers::META) =>
+                    {
+                        edit("insertText", Some(c.to_string()))
+                    }
+                    #[cfg(not(target_os = "macos"))]
+                    Key::Named(NamedKey::Backspace) => edit(
+                        if action_mod {
+                            "deleteWordBackward"
+                        } else {
+                            "deleteContentBackward"
+                        },
+                        None,
+                    ),
+                    Key::Named(NamedKey::Delete) => edit(
+                        if action_mod {
+                            "deleteWordForward"
+                        } else {
+                            "deleteContentForward"
+                        },
+                        None,
+                    ),
+                    _ => None,
+                }
+            }
+            DomEventData::Ime(BlitzImeEvent::Commit(text)) => {
+                edit("insertText", Some(text.clone()))
+            }
+            _ => None,
+        }
+    }
+
     pub(crate) fn apply_generated_text_input_event(
         &mut self,
         node_id: NodeId,
