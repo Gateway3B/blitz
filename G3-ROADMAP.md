@@ -255,13 +255,19 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   before its first frame (NativeActivity reports it drawn at once), a gap of
   about 140 ms here; holding the task snapshot until then needs
   android-activity and winit to wait for the first present.
-- ☐ **Transitions onto a heavy page run at 3 to 5 frames a second** on the
+- ◐ **Transitions onto a heavy page run at 3 to 5 frames a second** on the
   tablet (home → Themes: 230 to 400 ms a frame, the new page's 1,491 glyphs and
   82 layers painted again each frame), so the Material fade-through's empty
-  middle stays on screen for a whole frame and reads as a flicker. Browsers
-  draw view-transition images from textures captured once; do the same
-  (render the old and the new image to a texture, draw it with the group's
-  transform and opacity), which every device gains from. Measure on a phone.
+  middle stays on screen for a whole frame and reads as a flicker. Now each
+  view-transition image is drawn from a texture made once (W2, AnyRender's
+  `render_to_resource`); a new image is made again only when its element
+  changes. On the emulator (same APK, `paint-skip textures` for the old way,
+  3 runs each) the transition's frames paint in 22 to 27 ms on average
+  instead of 45 to 59, take 44 to 47 ms instead of 62 to 80, and 13 to 16 of
+  them reach the screen instead of 11; between the two capture frames paint
+  is 0.1 to 1.6 ms. What remains is restyling the animating pseudo-elements
+  (10 to 15 ms) and the capture frames. Left: the tablet's numbers (it
+  locked mid-run), and a phone.
 - ◐ **60 frames a second on a Galaxy Tab A (Mali-G71).** Scrolling the
   gallery's 300-row list runs at 59 to 60 frames a second (1 to 2% of
   refreshes missed), from 34. It started at "panics before the first frame",
@@ -510,13 +516,13 @@ pilot (W1). The rest, by owner, with what each needs beyond the template's
 | g3-stack (template) | g3techhq | — | the `native` feature itself | ◐ starts styled |
 | donation-engine | g3techhq | — / 1 | export saved to Downloads; g3-charts | ◐ starts styled |
 | big-dill | g3techhq | 16 / 1 | template copy | ☐ |
-| ad-sentinel | g3techhq | 17 / 0 | footage review: video (W2) | ☐ |
-| skicut | g3techhq | 15 / 0 | video editing preview (W2) | ☐ |
-| tally | g3techhq | 37 / 0 | none known | ☐ |
-| greenside-partee | g3techhq | 40 / 3 | map / location through native plugins | ☐ |
+| ad-sentinel | g3techhq | 17 / 4 (+3 JS) | footage review: video (W2) | ☐ |
+| skicut | g3techhq | 15 / 8 | video editing preview (W2) | ☐ |
+| tally | g3techhq | 37 / 5 (+1 JS) | a desktop app (embedded SurrealDB, no server): window control through `dioxus::desktop` (hidden until styled, close hides, icons per display), number-field filtering script | ☐ |
+| greenside-partee | g3techhq | 40 / 3 (+10 JS) | map / location through native plugins | ☐ |
 | media-mancer | g3techhq | 77 / 5 | media playback (W2); an October experiment on `exp/native-blitz` predates this fork | ☐ |
 | keyscribe | g3techhq | 16 / 6 (+29 JS) | audio, the reader's text selection | ☐ |
-| **tawny** | Gateway3B | 22 / 17 | the video player (W2), mouse navigation, downloads, library sync | ☐ |
+| **tawny** | Gateway3B | 22 / 17 (+19 JS) | the video player (W2), mouse navigation, downloads, library sync | ☐ |
 | wealth-wedges | Gateway3B | 20 / 1 | sideload only, kept off g3tech infrastructure | ☐ |
 | rill | none yet | 1 / 0 | Dioxus 0.7 and eq_ui, not g3-ui: move to the g3 stack first | ☐ |
 
@@ -533,7 +539,8 @@ Ionic), UltimateCharades (Angular 9), lol-draft (Leptos), the Bevy games
 (crab_game, heroes-of-azaria, marble-fight, wingsworn: they draw their own
 frames), bots (NestJS), Email (Go), gateway3-site and the g3tech site (Astro).
 
-Order: the apps with no scripts and no media first (tally, big-dill), then
+Order: the apps with fewest scripts and no media first (big-dill, wealth-wedges,
+tally), then
 the ones whose media work W2 shares (tawny, media-mancer, skicut,
 ad-sentinel, keyscribe), tawny first among those as the largest Gateway3 app.
 
