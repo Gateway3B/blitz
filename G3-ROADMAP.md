@@ -559,6 +559,10 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   | Counter | 98 ms | 49 ms |
   | 300 rows re-rendered | 189 ms | 122 ms |
 
+  After the text and hit-testing work of 2026-12-08 (same probe, release
+  build, medians of 15): native counter 47 ms (40–53), 300 rows 103 ms
+  (97–115, from 122).
+
   The 300 rows natively, from the shell's timestamps: the release reaches the
   app in 2–3 ms; the handler, Dioxus's diff and the DOM edits take about 5;
   the style pass 41 ms, of which 25 ms is deferred construction (building and
