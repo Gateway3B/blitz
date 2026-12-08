@@ -47,6 +47,8 @@ pub enum Resource {
     Font(Bytes, FontFaceOverrides),
     /// HTML fetched for an `<iframe>` element's `src`
     DocumentSrc(String),
+    /// An `<audio>` or `<video>` element's source, fetched for the load it names
+    Media(blitz_traits::media::MediaId, Result<Bytes, String>),
     None,
 }
 
@@ -56,7 +58,7 @@ pub(crate) struct ResourceHandler<T: Send + Sync + 'static> {
     node_id: Option<NodeId>,
     tx: Sender<DocumentEvent>,
     shell_provider: Arc<dyn ShellProvider>,
-    data: T,
+    pub(crate) data: T,
 }
 
 impl<T: Send + Sync + 'static> ResourceHandler<T> {
@@ -95,7 +97,7 @@ impl<T: Send + Sync + 'static> ResourceHandler<T> {
         self.request_id
     }
 
-    fn respond(&self, resolved_url: String, result: Result<Resource, String>) {
+    pub(crate) fn respond(&self, resolved_url: String, result: Result<Resource, String>) {
         let response = ResourceLoadResponse {
             request_id: self.request_id,
             node_id: self.node_id,

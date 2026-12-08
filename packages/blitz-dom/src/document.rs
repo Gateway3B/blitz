@@ -242,6 +242,8 @@ pub enum DocumentEvent {
         node_id: NodeId,
         url: Url,
     },
+    /// A media provider's tick: something plays (see `media.rs`)
+    MediaTick,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -513,6 +515,10 @@ pub struct BaseDocument {
     pub shell_provider: Arc<dyn ShellProvider>,
     /// HTML parser provider. Used to parse HTML for setInnerHTML
     pub html_parser_provider: Arc<dyn HtmlParserProvider>,
+    /// Media provider: plays `<audio>` and `<video>` elements' sound
+    pub media_provider: Arc<dyn blitz_traits::media::MediaProvider>,
+    /// The playback state of each `<audio>` and `<video>` element with a source
+    pub(crate) media: HashMap<NodeId, crate::media::MediaElement>,
     /// Carried on every sub-resource `Request` this document issues; aborting
     /// it cancels all in-flight fetches tied to this document. Set via
     /// [`DocumentConfig::abort_signal`].
@@ -614,6 +620,10 @@ impl BaseDocument {
             .html_parser_provider
             .unwrap_or_else(|| Arc::new(DummyHtmlParserProvider));
 
+        let media_provider = config
+            .media_provider
+            .unwrap_or_else(|| Arc::new(blitz_traits::media::DummyMediaProvider));
+
         let (tx, rx) = channel();
 
         let mut doc = Self {
@@ -698,6 +708,8 @@ impl BaseDocument {
             navigation_provider,
             shell_provider,
             html_parser_provider,
+            media_provider,
+            media: HashMap::new(),
             abort_signal: config.abort_signal,
             #[cfg(feature = "devtools")]
             devtools_provider: config.devtools_provider,
@@ -748,6 +760,14 @@ impl BaseDocument {
         *stylo_data.ensure_init_mut() = stylo_element_data;
 
         doc
+    }
+
+    /// Set the Document's media provider, which plays `<audio>` and `<video>`
+    pub fn set_media_provider(
+        &mut self,
+        media_provider: Arc<dyn blitz_traits::media::MediaProvider>,
+    ) {
+        self.media_provider = media_provider;
     }
 
     /// Set the Document's networking provider
@@ -1378,6 +1398,8 @@ impl BaseDocument {
         let mut node = self.remove_node_from_tree(node_id);
         if let Some(node) = &mut node {
             on_drop(node_id);
+            // Its sound stops with it
+            self.media_removed(node_id);
             if let Some(before) = node.before() {
                 self.drop_node_ignoring_parent_with(before, on_drop);
             }
@@ -1669,6 +1691,7 @@ impl BaseDocument {
         match msg {
             DocumentEvent::ResourceLoad(resource) => self.load_resource(resource),
             DocumentEvent::NavigateIframe { node_id, url } => self.navigate_iframe(node_id, url),
+            DocumentEvent::MediaTick => self.media_tick(),
         }
     }
 
@@ -1714,10 +1737,15 @@ impl BaseDocument {
 
         // A stylesheet, font or sub-document can change anything; an image damages the boxes
         // that show it.
-        if !matches!(resource, Resource::Image(..)) {
+        if !matches!(resource, Resource::Image(..) | Resource::Media(..)) {
             self.damage_all();
         }
         match resource {
+            Resource::Media(id, bytes) => {
+                if let Some(node_id) = res.node_id {
+                    self.media_fetched(node_id, id, bytes);
+                }
+            }
             Resource::Css(css) => {
                 let node_id = res.node_id.unwrap();
                 self.add_stylesheet_for_node(css, node_id);

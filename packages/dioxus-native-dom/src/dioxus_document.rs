@@ -452,6 +452,7 @@ impl EventHandler for DioxusEventHandler<'_> {
 
             DomEventData::Load(_) => Some(wrap_event_data(NativeImageData::new(false))),
             DomEventData::Error(_) => Some(wrap_event_data(NativeImageData::new(true))),
+            DomEventData::Media(mevent) => Some(wrap_event_data(crate::NativeMediaData(*mevent))),
 
             DomEventData::KeyDown(kevent)
             | DomEventData::KeyUp(kevent)

@@ -52,6 +52,7 @@ pub enum AppendTextErr {
 /// function for borrow-checker reasons.
 enum SpecialOp {
     LoadImage(NodeId),
+    LoadMedia(NodeId),
     LoadIframe(NodeId),
     LoadStylesheet(NodeId),
     UnloadStylesheet(NodeId),
@@ -474,6 +475,14 @@ impl DocumentMutator<'_> {
             || (loads_svg_href(self.doc.native_svg, element) && *attr == local_name!("href"))
         {
             self.load_image(node_id);
+        } else if matches!(*tag, local_name!("audio") | local_name!("video"))
+            && *attr == local_name!("src")
+        {
+            self.doc.load_media(node_id);
+        } else if matches!(*tag, local_name!("audio") | local_name!("video"))
+            && *attr == local_name!("muted")
+        {
+            self.doc.media_attr_muted(node_id, true);
         } else if (tag, attr) == tag_and_attr!("canvas", "src") {
             self.load_custom_paint_src(node_id);
         } else if (tag, attr) == tag_and_attr!("link", "href")
@@ -613,6 +622,14 @@ impl DocumentMutator<'_> {
             node.set_restyle_hint(RestyleHint::RESTYLE_STYLE_ATTRIBUTE);
         } else if (tag, attr) == tag_and_attr!("input", "checked") {
             element.set_checkbox_input_checked(false);
+        } else if matches!(*tag, local_name!("audio") | local_name!("video"))
+            && *attr == local_name!("src")
+        {
+            self.doc.load_media(node_id);
+        } else if matches!(*tag, local_name!("audio") | local_name!("video"))
+            && *attr == local_name!("muted")
+        {
+            self.doc.media_attr_muted(node_id, false);
         } else if (tag, attr) == tag_and_attr!("canvas", "src") {
             self.recompute_is_animating = true;
         } else if (tag, attr) == tag_and_attr!("link", "href") {
@@ -1324,6 +1341,7 @@ impl<'doc> DocumentMutator<'doc> {
         for op in ops.drain(0..) {
             match op {
                 SpecialOp::LoadImage(node_id) => self.load_image(node_id),
+                SpecialOp::LoadMedia(node_id) => self.doc.load_media(node_id),
                 SpecialOp::LoadIframe(node_id) => self.load_iframe(node_id),
                 SpecialOp::LoadStylesheet(node_id) => self.load_linked_stylesheet(node_id),
                 SpecialOp::UnloadStylesheet(node_id) => self.unload_stylesheet(node_id),
@@ -1376,6 +1394,7 @@ impl<'doc> DocumentMutator<'doc> {
                 _ if has_custom_widget => {}
                 "link" => self.eager_op_queue.push(SpecialOp::LoadStylesheet(node_id)),
                 "img" => self.eager_op_queue.push(SpecialOp::LoadImage(node_id)),
+                "audio" | "video" => self.eager_op_queue.push(SpecialOp::LoadMedia(node_id)),
                 "image" | "feImage" if loads_svg_href(doc.native_svg, element) => {
                     self.eager_op_queue.push(SpecialOp::LoadImage(node_id))
                 }
@@ -1476,6 +1495,9 @@ impl<'doc> DocumentMutator<'doc> {
             doc.select_nodes.remove(&node_id);
             doc.dirty_select_nodes.remove(&node_id);
             doc.popover_removed_from_document(node_id);
+            // Its sound stops when it leaves the document (a source loads again
+            // if it comes back)
+            doc.media_removed(node_id);
             doc.reset_node_scroll_state(node_id);
             doc.nodes[node_id]
                 .flags

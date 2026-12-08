@@ -21,11 +21,14 @@ pub use back_handlers::{
     use_forward_handler,
 };
 pub use blitz_dom::DocumentConfig;
+pub use blitz_dom::MediaState;
+pub use blitz_traits::events::MediaEventKind;
 pub use blitz_traits::events::{BlitzWheelPhase, BlitzWheelSource};
 pub use dioxus_document::{DioxusDocument, DocumentHandle};
 pub use events::{
-    NativeFocusData, NativeImageData, NativeScrollData, NativeTouchData, NativeVisibleData,
-    NativeWheelData, NodeHandle, synthetic_click_event, synthetic_form_event,
+    MediaHandle, NativeFocusData, NativeImageData, NativeMediaData, NativeScrollData,
+    NativeTouchData, NativeVisibleData, NativeWheelData, NodeHandle, synthetic_click_event,
+    synthetic_form_event,
 };
 pub use page_visibility::use_page_visible;
 #[doc(hidden)]

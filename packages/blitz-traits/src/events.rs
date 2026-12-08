@@ -205,6 +205,8 @@ pub enum DomEventKind {
 
     Load,
     Error,
+    /// Any of an `<audio>` or `<video>` element's events (see [`MediaEventKind`])
+    Media,
 
     AppleStandardKeybinding,
 }
@@ -269,6 +271,7 @@ impl FromStr for DomEventKind {
 
             "load" => Ok(Self::Load),
             "error" => Ok(Self::Error),
+            name if MediaEventKind::from_name(name).is_some() => Ok(Self::Media),
             _ => Err(()),
         }
     }
@@ -335,6 +338,8 @@ pub enum DomEventData {
     Load(BlitzLoadEvent),
     /// An `<img>` element's image could not be fetched or decoded
     Error(BlitzLoadEvent),
+    /// An `<audio>` or `<video>` element's playback changed; the event's name is its kind's
+    Media(BlitzMediaEvent),
 
     AppleStandardKeybinding(SmolStr),
 }
@@ -404,6 +409,7 @@ impl DomEventData {
 
             Self::Load { .. } => "load",
             Self::Error { .. } => "error",
+            Self::Media(event) => event.kind.name(),
 
             Self::AppleStandardKeybinding { .. } => "applekeybinding",
         }
@@ -464,6 +470,7 @@ impl DomEventData {
 
             Self::Load { .. } => DomEventKind::Load,
             Self::Error { .. } => DomEventKind::Error,
+            Self::Media { .. } => DomEventKind::Media,
 
             Self::AppleStandardKeybinding { .. } => DomEventKind::AppleStandardKeybinding,
         }
@@ -524,6 +531,7 @@ impl DomEventData {
 
             Self::Load { .. } => false,
             Self::Error { .. } => false,
+            Self::Media { .. } => false,
 
             Self::AppleStandardKeybinding { .. } => true,
         }
@@ -584,6 +592,7 @@ impl DomEventData {
 
             Self::Load { .. } => false,
             Self::Error { .. } => false,
+            Self::Media { .. } => false,
 
             Self::AppleStandardKeybinding { .. } => false,
         }
@@ -1113,6 +1122,85 @@ pub struct BlitzFocusEvent;
 /// the resource loaded.
 #[derive(Clone, Debug)]
 pub struct BlitzLoadEvent;
+
+/// An `<audio>` or `<video>` element's event. None of them bubbles or can be cancelled.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BlitzMediaEvent {
+    pub kind: MediaEventKind,
+}
+
+/// The media events Blitz fires, named as in HTML.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum MediaEventKind {
+    /// Fetching the source began
+    LoadStart,
+    /// The duration and the other metadata are known
+    LoadedMetadata,
+    DurationChange,
+    /// Enough is decoded to start playing
+    CanPlay,
+    /// Enough is decoded to play to the end
+    CanPlayThrough,
+    /// `paused` became false
+    Play,
+    /// Playback started, or resumed after waiting
+    Playing,
+    /// `paused` became true
+    Pause,
+    /// The current position moved (about four times a second while playing)
+    TimeUpdate,
+    Seeking,
+    Seeked,
+    /// Playback reached the end (and does not loop)
+    Ended,
+    VolumeChange,
+    /// The element lost its media (its source was removed or replaced)
+    Emptied,
+}
+
+impl MediaEventKind {
+    pub const ALL: [Self; 14] = [
+        Self::LoadStart,
+        Self::LoadedMetadata,
+        Self::DurationChange,
+        Self::CanPlay,
+        Self::CanPlayThrough,
+        Self::Play,
+        Self::Playing,
+        Self::Pause,
+        Self::TimeUpdate,
+        Self::Seeking,
+        Self::Seeked,
+        Self::Ended,
+        Self::VolumeChange,
+        Self::Emptied,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::LoadStart => "loadstart",
+            Self::LoadedMetadata => "loadedmetadata",
+            Self::DurationChange => "durationchange",
+            Self::CanPlay => "canplay",
+            Self::CanPlayThrough => "canplaythrough",
+            Self::Play => "play",
+            Self::Playing => "playing",
+            Self::Pause => "pause",
+            Self::TimeUpdate => "timeupdate",
+            Self::Seeking => "seeking",
+            Self::Seeked => "seeked",
+            Self::Ended => "ended",
+            Self::VolumeChange => "volumechange",
+            Self::Emptied => "emptied",
+        }
+    }
+
+    /// The kind an event or listener name (`"play"`, or `"onplay"`) is
+    pub fn from_name(name: &str) -> Option<Self> {
+        let name = name.trim_start_matches("on");
+        Self::ALL.into_iter().find(|kind| kind.name() == name)
+    }
+}
 
 /// Copy of Winit IME event to avoid lower-level Blitz crates depending on winit
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

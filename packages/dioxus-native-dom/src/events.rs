@@ -100,8 +100,8 @@ impl HtmlEventConverter for NativeConverter {
         (*event.downcast::<NativeImageData>().unwrap()).into()
     }
 
-    fn convert_media_data(&self, _event: &PlatformEventData) -> MediaData {
-        unimplemented!("todo: convert_media_data in dioxus-native. requires support in blitz")
+    fn convert_media_data(&self, event: &PlatformEventData) -> MediaData {
+        (*event.downcast::<NativeMediaData>().unwrap()).into()
     }
 
     fn convert_mounted_data(&self, event: &PlatformEventData) -> MountedData {
@@ -691,6 +691,67 @@ impl HasImageData for NativeImageData {
 
     fn load_error(&self) -> bool {
         self.load_error
+    }
+}
+
+/// The data of an `<audio>` or `<video>` element's events (`onplay`, `ontimeupdate`,
+/// `onended`, ...). Read the element's state with [`MediaHandle`].
+#[derive(Clone, Copy, Debug)]
+pub struct NativeMediaData(pub(crate) blitz_traits::events::BlitzMediaEvent);
+
+impl NativeMediaData {
+    /// Which event this is
+    pub fn kind(&self) -> blitz_traits::events::MediaEventKind {
+        self.0.kind
+    }
+}
+
+impl dioxus_html::HasMediaData for NativeMediaData {
+    fn as_any(&self) -> &dyn Any {
+        self as &dyn Any
+    }
+}
+
+/// Plays, pauses and seeks an `<audio>` or `<video>` element, as script would
+/// through HTMLMediaElement. Get one from the element's `onmounted` event with
+/// [`MediaHandle::from_mounted`].
+#[derive(Clone)]
+pub struct MediaHandle(NodeHandle);
+
+impl MediaHandle {
+    /// The handle of the mounted element, if this is Dioxus Native
+    pub fn from_mounted(mounted: &dioxus_html::MountedData) -> Option<Self> {
+        mounted.downcast::<NodeHandle>().cloned().map(Self)
+    }
+
+    fn with<R>(&self, work: impl FnOnce(&mut BaseDocument, NodeId) -> R) -> R {
+        work(&mut self.0.doc.borrow_mut(), self.0.node_id)
+    }
+
+    /// `play()`
+    pub fn play(&self) {
+        self.with(|doc, node| doc.media_play(node));
+    }
+
+    /// `pause()`
+    pub fn pause(&self) {
+        self.with(|doc, node| doc.media_pause(node));
+    }
+
+    /// Setting `currentTime`
+    pub fn seek(&self, seconds: f64) {
+        self.with(|doc, node| doc.media_seek(node, seconds));
+    }
+
+    /// Setting `volume` (0 to 1) and `muted`
+    pub fn set_volume(&self, volume: f32, muted: bool) {
+        self.with(|doc, node| doc.media_set_volume(node, volume, muted));
+    }
+
+    /// `paused`, `ended`, `currentTime`, `duration`, ...; `None` until the element has a
+    /// source
+    pub fn state(&self) -> Option<blitz_dom::MediaState> {
+        self.with(|doc, node| doc.media_state(node))
     }
 }
 

@@ -32,6 +32,8 @@ writing-mode = ["blitz-dom/writing-mode", "dioxus-native-dom/writing-mode"]
 
 # Shell Features
 file-dialog = ["blitz-shell/file-dialog"]
+# `<audio>` and `<video>` play their sound (through rodio)
+media = ["blitz-shell/media"]
 accessibility = ["blitz-shell/accessibility", "blitz-dom/accessibility"]
 data-uri = ["blitz-shell/data-uri"]
 

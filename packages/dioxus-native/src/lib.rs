@@ -248,6 +248,8 @@ pub fn launch_cfg_with_props<P: Clone + 'static, M: 'static>(
             font_ctx: config.font_ctx,
             style_threading: StyleThreading::Parallel,
             native_svg: config.native_svg,
+            #[cfg(feature = "media")]
+            media_provider: Some(Arc::new(blitz_shell::RodioMediaProvider::new())),
             ..Default::default()
         },
     );

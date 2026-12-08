@@ -18,6 +18,8 @@ accessibility = [
 ]
 tracing = ["dep:tracing", "blitz-dom/tracing"]
 file-dialog = ["dep:rfd"]
+# `<audio>` and `<video>` sound through the default output (`RodioMediaProvider`)
+media = ["dep:rodio"]
 # Enables a data-uri-only NetProvider. Only needed if you aren't using the regular NetProvider
 data-uri = ["dep:data-url"]
 # Enables the Chrome DevTools Protocol server (started via the BLITZ_CDP_PORT env var
@@ -73,6 +75,7 @@ accesskit_xplat = { workspace = true, optional = true, features = ["accesskit_an
 
 [target.'cfg(any(target_os = "windows",target_os = "macos",target_os = "linux",target_os = "freebsd", target_os = "dragonfly", target_os = "netbsd", target_os = "openbsd"))'.dependencies]
 rfd = { workspace = true, optional = true, features = ["xdg-portal"] }
+rodio = { version = "0.23", optional = true, default-features = false, features = ["playback", "mp3", "mp4", "vorbis", "wav", "flac"] }
 
 [package.metadata.docs.rs]
 all-features = true

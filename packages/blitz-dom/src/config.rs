@@ -47,6 +47,9 @@ pub struct DocumentConfig {
     pub shell_provider: Option<Arc<dyn ShellProvider>>,
     /// HTML parser provider. Used to parse HTML for setInnerHTML
     pub html_parser_provider: Option<Arc<dyn HtmlParserProvider>>,
+    /// Media provider, which plays `<audio>` and `<video>` elements' sound. Defaults to
+    /// none: nothing loads.
+    pub media_provider: Option<Arc<dyn blitz_traits::media::MediaProvider>>,
     /// Parley `FontContext`
     pub font_ctx: Option<FontContext>,
     /// The CSS media type used to evaluate `@media` rules.
@@ -91,6 +94,7 @@ impl Default for DocumentConfig {
             navigation_provider: None,
             shell_provider: None,
             html_parser_provider: None,
+            media_provider: None,
             font_ctx: None,
             media_type: None,
             style_threading: StyleThreading::default(),

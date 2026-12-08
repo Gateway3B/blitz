@@ -21,11 +21,15 @@ mod window;
 mod accessibility;
 #[cfg(feature = "devtools")]
 mod devtools;
+#[cfg(feature = "media")]
+mod media;
 
 #[cfg(target_os = "android")]
 pub use crate::android::{AndroidEvent, keyboard_inset};
 pub use crate::application::BlitzApplication;
 pub use crate::event::{BlitzShellEvent, BlitzShellProxy};
+#[cfg(feature = "media")]
+pub use crate::media::RodioMediaProvider;
 pub use crate::window::{View, WindowConfig};
 
 #[cfg(feature = "data-uri")]

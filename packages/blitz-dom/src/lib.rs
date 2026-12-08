@@ -51,6 +51,8 @@ mod html;
 mod iframe;
 /// Integration of taffy and the DOM.
 mod layout;
+mod media;
+pub use media::MediaState;
 /// `text-overflow` data computed after layout and consumed by painters.
 pub mod text_overflow {
     pub use crate::layout::text_overflow::{

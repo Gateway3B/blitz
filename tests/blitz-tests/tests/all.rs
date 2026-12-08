@@ -85,6 +85,7 @@ mod line_break;
 mod line_clamp;
 mod link_cursor;
 mod link_rel_attribute;
+mod media_events;
 mod native_pointer_capture;
 mod native_pointer_id;
 mod native_svg;
