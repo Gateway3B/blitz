@@ -16,7 +16,10 @@ mod mutation_buffer;
 mod mutation_writer;
 mod page_visibility;
 mod write_once_attr;
-pub use back_handlers::{BackHandlers, ForwardHandlers, use_back_handler, use_forward_handler};
+pub use back_handlers::{
+    BackHandlers, CloseHandlers, ForwardHandlers, use_back_handler, use_close_handler,
+    use_forward_handler,
+};
 pub use blitz_dom::DocumentConfig;
 pub use blitz_traits::events::{BlitzWheelPhase, BlitzWheelSource};
 pub use dioxus_document::{DioxusDocument, DocumentHandle};

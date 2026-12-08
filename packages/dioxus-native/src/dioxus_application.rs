@@ -18,7 +18,7 @@ use crate::KeyboardShortcut;
 use crate::color_scheme::{ColorScheme, WindowColorScheme};
 use crate::event_handlers::WindowEventHandlers;
 use crate::{BlitzShellEvent, DioxusDocument, WindowConfig, contexts::DioxusNativeDocument};
-use dioxus_native_dom::{BackHandlers, ForwardHandlers};
+use dioxus_native_dom::{BackHandlers, CloseHandlers, ForwardHandlers};
 use dioxus_native_dom::{Hidden, WindowVisibility};
 #[cfg(feature = "devtools")]
 use winit::keyboard::{ModifiersState, PhysicalKey};
@@ -52,6 +52,7 @@ pub struct DioxusNativeApplication {
     event_handlers: Rc<WindowEventHandlers>,
     back_handlers: Rc<BackHandlers>,
     forward_handlers: Rc<ForwardHandlers>,
+    close_handlers: Rc<CloseHandlers>,
     /// The Back or Forward keys and side buttons whose press the app's
     /// handlers took, so their release is swallowed too.
     history_taken: HistoryInputs,
@@ -81,6 +82,7 @@ impl DioxusNativeApplication {
             event_handlers: Rc::new(WindowEventHandlers::default()),
             back_handlers: Rc::new(BackHandlers::default()),
             forward_handlers: Rc::new(ForwardHandlers::default()),
+            close_handlers: Rc::new(CloseHandlers::default()),
             history_taken: HistoryInputs::default(),
             #[cfg(feature = "devtools")]
             devtools_shortcuts: DevtoolsShortcuts::default(),
@@ -250,6 +252,7 @@ impl ApplicationHandler for DioxusNativeApplication {
                 provide_context(self.event_handlers.clone());
                 provide_context(self.back_handlers.clone());
                 provide_context(self.forward_handlers.clone());
+                provide_context(self.close_handlers.clone());
             });
 
             // Add shell provider
@@ -298,6 +301,11 @@ impl ApplicationHandler for DioxusNativeApplication {
             return;
         }
         if self.handle_history_input(&event) {
+            return;
+        }
+        // The app's close handlers may hold the window open (to save first).
+        if matches!(event, WindowEvent::CloseRequested) && self.close_handlers.handle() {
+            self.poll_windows();
             return;
         }
         self.event_handlers

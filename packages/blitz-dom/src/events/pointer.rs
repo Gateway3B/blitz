@@ -784,7 +784,10 @@ pub(crate) fn handle_click(doc: &mut BaseDocument, target: NodeId, event: &Blitz
                 local_name!("input") | local_name!("button")
                     if el.has_attr(local_name!("popovertarget")) =>
                 {
-                    if doc.activate_popover_target(node_id) {
+                    // Not in the guard: a target that is not a popover must not
+                    // fall through to the arms below (a file input's dialog).
+                    let activated = doc.activate_popover_target(node_id);
+                    if activated {
                         break 'matched;
                     }
                 }

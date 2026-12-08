@@ -58,6 +58,19 @@ impl ForwardHandlers {
     }
 }
 
+/// The registered handlers for a window's close button (or Alt+F4, or the
+/// taskbar's Close), offered the close before the window goes.
+#[derive(Default)]
+pub struct CloseHandlers(BackHandlers);
+
+impl CloseHandlers {
+    /// Offer the close to the handlers, the newest first, until one takes it.
+    /// Whether one did; the window stays open if so.
+    pub fn handle(&self) -> bool {
+        self.0.handle()
+    }
+}
+
 /// Take the system's Back (Android's back gesture or button, a keyboard's
 /// Back key, a mouse's Back side button) before the page does.
 ///
@@ -79,6 +92,15 @@ pub fn use_back_handler(handler: impl FnMut() -> bool + 'static) {
 /// it, the page sees it as a key or a button press.
 pub fn use_forward_handler(handler: impl FnMut() -> bool + 'static) {
     use_handler::<ForwardHandlers>(handler, |handlers| &handlers.0);
+}
+
+/// Hold a window's close (its close button, Alt+F4, the taskbar's Close)
+/// before the window goes, as an app does that must save first. A handler that
+/// returns `true` keeps the window open: hide it, save, and end the process (or
+/// show the window again) itself. Handlers run newest first; with none taking
+/// it the window closes, and the app ends with its last window.
+pub fn use_close_handler(handler: impl FnMut() -> bool + 'static) {
+    use_handler::<CloseHandlers>(handler, |handlers| &handlers.0);
 }
 
 fn use_handler<T: 'static>(handler: impl FnMut() -> bool + 'static, list: fn(&T) -> &BackHandlers) {
