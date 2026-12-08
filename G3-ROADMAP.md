@@ -358,10 +358,11 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
     each edge repainted); and a fix for what is drawn over a scroller
     (a header's shadow) being dragged along by the move; and the move
     copying the region once, into a spare texture that then takes the
-    kept frame's place (5.4 → 2.7 ms). Left: each gesture's first frame
-    still misses (one ~35 ms frame per run); the page scrolls ~60 px
-    when a fling chains past the list's end (g3-ui layout, to look at).
-    Numbers in g3-ui's `docs/native-performance.md`;
+    kept frame's place (5.4 → 2.7 ms); and a touch's press shown only after
+    the tap timeout (as Chrome), so a swipe no longer restyles and repaints
+    the row it started on (flings 59.7–60.1 fps, 0–1% missed). Left: a
+    swipe's first frame, built at the CPU's idle clock (with the clock held
+    up, 59.0–60.0 fps). Numbers in g3-ui's `docs/native-performance.md`;
   - ☐ glyphs: 880 a frame cost 2.7ms even from the atlas;
   - ☐ a renderer that suits old mobile GPUs better: classic Vello loses the
     device there, Skia does not build for armv7 Android here.
