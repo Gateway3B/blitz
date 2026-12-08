@@ -266,8 +266,17 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   instead of 45 to 59, take 44 to 47 ms instead of 62 to 80, and 13 to 16 of
   them reach the screen instead of 11; between the two capture frames paint
   is 0.1 to 1.6 ms. What remains is restyling the animating pseudo-elements
-  (10 to 15 ms) and the capture frames. Left: the tablet's numbers (it
-  locked mid-run), and a phone.
+  (10 to 15 ms) and the capture frames.
+  On the tablet the textures do not raise the frame rate onto Themes (8
+  frames in 1.6 s either way): its theme previews animate, so the new image
+  changes every frame and is painted live after three remakes, about 350 ms a
+  frame there. What removed the flicker is starting the animations on the
+  frame after the tree's first paint (W2): before, that paint outlasted the
+  300 ms animation and the frame shown was the empty middle of the
+  fade-through; now Themes fades in over the old page
+  (`swift-circuits/target/compare/transition-before-after.png`, top before,
+  bottom after). Left: a frame rate worth having onto a live page on this
+  GPU, and a phone.
 - ◐ **60 frames a second on a Galaxy Tab A (Mali-G71).** Scrolling the
   gallery's 300-row list runs at 59 to 60 frames a second (1 to 2% of
   refreshes missed), from 34. It started at "panics before the first frame",
@@ -487,8 +496,24 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
 
   Native starts faster, uses about half the CPU and 40% less memory, and drops
   fewer frames; its APK is 11 MB larger (the engine, and the Vorbis copy of the
-  music). Both draw the same screens (`compare/side-by-side.png`). Next: the
-  same on the Tab A (needs it unlocked), where the GPU and CPU are the limit.
+  music). Both draw the same screens (`compare/side-by-side.png`).
+
+  **Galaxy Tab A** (armv7 release builds, same script, 2026-12-07):
+
+  | | Web view | Native |
+  | --- | --- | --- |
+  | CPU, home idle (% of a core) | 202 | 122 |
+  | CPU, lesson | 144 | 109 |
+  | Memory (PSS) | 142 MB app (+ renderer, not found by the script) | 118 MB |
+  | Home animation | 56–57 fps, 5–6% missed | 55–58 fps, 4–8% missed |
+  | Lesson animation | 54–55 fps, 9% missed | 49–54 fps, 10–18% missed |
+  | APK | 18.1 MB | 28.0 MB |
+
+  Native uses 40% less CPU at home and a quarter less in a lesson, and less
+  memory; frame rates are alike, native a little behind in the lesson. Start
+  times are not comparable here: `screencap` takes about a second on this
+  tablet (warm starts read 1.1 s for both); SurfaceFlinger puts native's first
+  frame at 1.73 s cold.
 - ☐ iOS build (Mac session).
 - ◐ Accessibility through AccessKit. **Android** (2026-12-07): the adapter runs on
   the NativeActivity, and with TalkBack on, the emulator's accessibility dump
