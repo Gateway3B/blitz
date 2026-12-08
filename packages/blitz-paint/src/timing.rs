@@ -19,7 +19,9 @@
 //! with `adb shell run-as <package>` on a debuggable build). The file is read every frame.
 //! Kinds: `fill-rect`, `fill-rounded`, `fill-path`, `gradient` (any fill or stroke with a
 //! gradient), `image`, `stroke`, `glyphs`, `shadow`, `clip` (clip layers are not pushed),
-//! and `layer` (layers are pushed as a plain clip: no opacity, blend, filter or isolation).
+//! `layer` (layers are pushed as a plain clip: no opacity, blend, filter or isolation),
+//! and `textures` (no scene is rendered to a texture: view-transition images are painted
+//! again each frame, as before they had textures).
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -50,6 +52,7 @@ struct Skips {
     shadow: bool,
     clip: bool,
     layer: bool,
+    textures: bool,
 }
 
 impl Skips {
@@ -73,6 +76,7 @@ impl Skips {
                 "shadow" => skips.shadow = true,
                 "clip" => skips.clip = true,
                 "layer" => skips.layer = true,
+                "textures" => skips.textures = true,
                 _ => {}
             }
         }
@@ -98,6 +102,7 @@ impl Skips {
             || self.shadow
             || self.clip
             || self.layer
+            || self.textures
     }
 }
 
@@ -203,6 +208,9 @@ impl<S: PaintScene> RenderContext for TimedScene<'_, S> {
         width: u32,
         height: u32,
     ) -> Option<ResourceId> {
+        if self.skips.textures {
+            return None;
+        }
         self.inner.render_to_resource(scene, width, height)
     }
 }
