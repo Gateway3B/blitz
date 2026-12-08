@@ -138,11 +138,22 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   connection and winit's IME purpose follow; passwords get no suggestions
   (test `text_input_kind`; a number field opens the numeric keypad on the
   emulator).
-- ☐ `<audio>`/`<video>`: at least audio playback through a native backend.
-  Uses (2026-12-07): keyscribe's score and passage playback and its camera
-  preview, tawny's video player, all driven by page scripts through data
-  attributes, so each needs a Rust media API as well as decoding. Swift
-  Circuits plays its music through rodio without the element.
+- ◐ `<audio>`/`<video>`: sound since 2026-12-08. blitz-dom keeps each
+  element's HTMLMediaElement state and fires its events (loadstart through
+  ended, timeupdate from the provider's ticks, error); a `MediaProvider`
+  (blitz-traits) decodes and plays, and blitz-shell's `media` feature
+  (dioxus-native `media`) is one on rodio: MP3, AAC in MP4, Vorbis, WAV,
+  FLAC, on one thread that owns the output. `autoplay`, `loop` and `muted`
+  work; apps drive the rest with `BaseDocument::media_*` or Dioxus Native's
+  `MediaHandle` (from `onmounted`) and get `onplay`, `ontimeupdate`, ... Tests
+  `media_events` (a fake provider) and blitz-shell's provider tests (a
+  generated WAV, played on this machine's output). Not yet: a `<video>`'s
+  frames, streaming (a source is fetched whole, so a long YouTube stream for
+  tawny is out), Opus, `playbackRate`, checked on Android (rodio plays there
+  in Swift Circuits). Uses (2026-12-07): keyscribe's score and passage
+  playback and its camera preview, tawny's video player, all driven by page
+  scripts through data attributes, so each still needs its scripts ported to
+  the Rust API.
 - ◐ View Transitions (same-document, level 1), so g3-route-transitions' CSS
   and logic run unchanged on native (W4). There is no script, so the entry
   point is a Rust `start_view_transition` with the update as a callback.
