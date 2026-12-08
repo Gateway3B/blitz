@@ -2207,7 +2207,7 @@ impl BaseDocument {
     pub fn clear_focus(&mut self) {
         self.close_select();
         if let Some(id) = self.focus_node_id {
-            self.damage_node(id);
+            self.damage_focus_paint(id);
             let shell_provider = self.shell_provider.clone();
             self.snapshot_node_and(id, ElementState::FOCUS | ElementState::FOCUSRING, |node| {
                 node.blur(shell_provider)
@@ -2226,6 +2226,25 @@ impl BaseDocument {
         }
     }
 
+    /// Damage `node` if it paints differently when focused other than through its style:
+    /// a text field's caret and selection, an editing host's text. Damaging every focused
+    /// node repainted a button tapped on a phone, where focus shows nothing.
+    fn damage_focus_paint(&mut self, node_id: NodeId) {
+        let paints_focus = self
+            .nodes
+            .get(node_id)
+            .and_then(|node| node.element_data())
+            .is_some_and(|element| {
+                element.text_input_data().is_some()
+                    || element
+                        .attr(local_name!("contenteditable"))
+                        .is_some_and(|value| !value.eq_ignore_ascii_case("false"))
+            });
+        if paints_focus {
+            self.damage_node(node_id);
+        }
+    }
+
     pub fn set_mousedown_node_id(&mut self, node_id: Option<NodeId>) {
         self.mousedown_node_id = node_id.and_then(|id| self.nearest_non_anonymous_ancestor(id));
     }
@@ -2239,11 +2258,11 @@ impl BaseDocument {
         if Some(focus_node_id) == self.focus_node_id {
             return false;
         }
-        // The caret and focus ring move.
+        // The caret moves. (A focus ring is CSS, whose restyle damages what it changes.)
         if let Some(old) = self.focus_node_id {
-            self.damage_node(old);
+            self.damage_focus_paint(old);
         }
-        self.damage_node(focus_node_id);
+        self.damage_focus_paint(focus_node_id);
         self.close_select();
         // A node that is not in the document cannot be focused
         if !self.nodes[focus_node_id].flags.is_in_document() {
@@ -3483,7 +3502,6 @@ impl BaseDocument {
     /// Recompute the scroll offset of the text input at `node_id` (if any) so that its caret
     /// remains visible within the input's content box.
     pub(crate) fn clamp_text_input_scroll(&mut self, node_id: NodeId) {
-        self.damage_node(node_id);
         let Some(node) = self.nodes.get_mut(node_id) else {
             return;
         };
@@ -3496,6 +3514,9 @@ impl BaseDocument {
             .and_then(|el| el.text_input_data_mut())
         {
             text_input.clamp_scroll_offset(content_box_width, content_box_height);
+            // Its caret or scroll may have moved. Any other focused element (a button
+            // tapped) paints nothing for it.
+            self.damage_node(node_id);
         }
     }
 

@@ -382,9 +382,11 @@ impl BaseDocument {
         let nodes = std::mem::take(&mut state.nodes);
         let rect = state.rect.take();
         let mut full = std::mem::replace(&mut state.full, false);
+        // A selection that selects nothing paints nothing: a press anywhere moves its
+        // anchor, and repainting the window for that delayed the frame that answers it.
         if state.selection != self.text_selection {
+            full |= state.selection.is_active() || self.text_selection.is_active();
             state.selection = self.text_selection.clone();
-            full = true;
         }
 
         #[cfg(feature = "custom-widget")]

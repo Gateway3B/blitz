@@ -680,3 +680,35 @@ fn strokes_cut_to_the_damage_paint_the_same_pixels() {
     frames.style("#spot", "top", "14px");
     frames.frame();
 }
+
+/// A press on a button whose look does not change when pressed, hovered or focused
+/// damages nothing: a frame drawn for it would show the same pixels and only delay the
+/// one that answers the tap.
+#[test]
+fn a_press_that_changes_no_style_damages_nothing() {
+    let mut frames = Frames::new(
+        r#"<button id=b style="display:block; width:100px; height:40px; border:none;
+                   background:rgb(40,90,120); outline:none">Go</button>"#,
+    );
+    frames.harness.touch_down(0, 50.0, 20.0);
+    let damage = frames.frame();
+    assert_eq!(damage, PaintDamage::None, "pressing: {damage:?}");
+    frames.harness.touch_up(0, 50.0, 20.0);
+    let damage = frames.frame();
+    assert_eq!(damage, PaintDamage::None, "releasing: {damage:?}");
+}
+
+/// Tapping into a text field still paints its caret (and the field's focus ring), and
+/// tapping a button after it takes them away: what focus draws is damaged where it shows.
+#[test]
+fn tapping_into_a_field_and_out_paints_the_caret() {
+    let mut frames = Frames::new(
+        r#"<input id=f style="display:block; width:150px; height:30px">
+           <button id=b style="display:block; width:100px; height:40px; border:none;
+                   background:rgb(40,90,120); outline:none">Go</button>"#,
+    );
+    frames.harness.tap("#f");
+    assert_ne!(frames.frame(), PaintDamage::None, "the caret appears");
+    frames.harness.tap("#b");
+    assert_ne!(frames.frame(), PaintDamage::None, "the caret goes");
+}
