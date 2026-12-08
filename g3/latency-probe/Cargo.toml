@@ -29,6 +29,9 @@ native = ["dep:dioxus-native", "dep:android-activity"]
 # With `native`: per-frame timings, and when each press, release and frame happened
 # (logcat, tag RustStdoutStderr).
 log-times = ["native", "dioxus-native/log-times"]
+# With `native`: draw every frame whole rather than only what changed over the kept last
+# frame, to measure what paint damage saves.
+full-redraw = ["native", "dioxus-native/full-redraw"]
 
 [profile.release]
 opt-level = 3
