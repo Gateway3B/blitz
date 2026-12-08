@@ -447,7 +447,9 @@ impl BaseDocument {
                 if offset == initial {
                     return false;
                 }
-                self.damage_node(node_id);
+                // Painted by moving the last frame's pixels where it can (`scroll_shift.rs`)
+                self.note_view_transition_change(node_id);
+                self.note_scrolled(node_id, initial);
 
                 self.nodes.bump_geometry_generation();
                 // Sticky boxes follow the scroll before any script or hit test

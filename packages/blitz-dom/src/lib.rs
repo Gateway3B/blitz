@@ -74,7 +74,9 @@ mod paint_damage;
 mod resolve;
 /// Computation of resolved CSS property values (`getComputedStyle()`)
 mod resolved_style;
+mod scroll_shift;
 mod scroll_snap;
+pub use scroll_shift::ScrollShift;
 /// Animations that follow scrolling (`animation-timeline: scroll()` and `view()`).
 mod scroll_timeline;
 /// Scrolling of nodes and the viewport, and scroll animations.

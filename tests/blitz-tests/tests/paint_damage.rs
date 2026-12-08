@@ -17,6 +17,30 @@ struct Frames {
     scale: f64,
     /// The last frame, as the renderer kept it.
     pixels: Vec<u8>,
+    /// The scroll move the last frame made, if any.
+    last_shift: Option<blitz_dom::ScrollShift>,
+}
+
+/// What `shift_kept` does: move the pixels inside the shift's rectangle by its offset,
+/// within the rectangle.
+fn shift_pixels(pixels: &mut [u8], width: u32, height: u32, shift: blitz_dom::ScrollShift) {
+    let old = pixels.to_vec();
+    let (w, h) = (width as i64, height as i64);
+    let r = shift.rect;
+    let (x0, y0) = ((r.x0 as i64).clamp(0, w), (r.y0 as i64).clamp(0, h));
+    let (x1, y1) = ((r.x1 as i64).clamp(0, w), (r.y1 as i64).clamp(0, h));
+    let (dx, dy) = (shift.dx as i64, shift.dy as i64);
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let (sx, sy) = (x - dx, y - dy);
+            if sx < x0 || sx >= x1 || sy < y0 || sy >= y1 {
+                continue;
+            }
+            let to = ((y * w + x) * 4) as usize;
+            let from = ((sy * w + sx) * 4) as usize;
+            pixels[to..to + 4].copy_from_slice(&old[from..from + 4]);
+        }
+    }
 }
 
 fn render(doc: &mut BaseDocument, scale: f64, damage: Option<&[Rect]>) -> Vec<u8> {
@@ -80,6 +104,7 @@ impl Frames {
             harness,
             scale: scale as f64,
             pixels,
+            last_shift: None,
         }
     }
 
@@ -102,13 +127,19 @@ impl Frames {
         let scale = self.scale;
         let mut doc = self.harness.base_mut();
         let damage = doc.take_paint_damage();
+        let shift = doc.take_scroll_shift();
+        self.last_shift = shift;
         let partial = match damage.rects() {
             None => render(&mut doc, scale, None),
             Some(rects) => {
-                // The renderer clears each rectangle and draws the scene over the kept frame.
+                // The renderer moves a scroll's pixels (`shift_kept`), then clears each
+                // rectangle and draws the scene over the kept frame.
                 let painted = render(&mut doc, scale, Some(rects));
-                let (width, _) = doc.viewport().window_size;
+                let (width, height) = doc.viewport().window_size;
                 let mut pixels = self.pixels.clone();
+                if let Some(shift) = shift {
+                    shift_pixels(&mut pixels, width, height, shift);
+                }
                 for rect in rects {
                     for y in rect.y0 as usize..rect.y1 as usize {
                         for x in rect.x0 as usize..rect.x1 as usize {
@@ -711,4 +742,128 @@ fn tapping_into_a_field_and_out_paints_the_caret() {
     assert_ne!(frames.frame(), PaintDamage::None, "the caret appears");
     frames.harness.tap("#b");
     assert_ne!(frames.frame(), PaintDamage::None, "the caret goes");
+}
+
+fn scroll_rows(count: usize) -> String {
+    (0..count)
+        .map(|i| {
+            format!(
+                r#"<div style="height:20px; background:hsl({}, 70%, 60%)">Row {i}</div>"#,
+                i * 12
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_scroll_moves_the_last_frame_and_paints_only_the_strip() {
+    let mut frames = Frames::new(&format!(
+        r#"<div style="height:20px">Above</div>
+           <div id="s" style="height:120px; width:150px; overflow:auto">{}</div>"#,
+        scroll_rows(40)
+    ));
+    let scroller = frames.node("#s");
+    for y in [30.0, 47.0, 20.0, 110.0] {
+        frames
+            .harness
+            .base_mut()
+            .scroll_to(scroller, 0.0, y, ScrollBehavior::Instant);
+        let damage = frames.frame();
+        let shift = frames.last_shift.expect("the scroll is a move");
+        assert_eq!(shift.rect, Rect::new(0.0, 20.0, 150.0, 140.0));
+        // The uncovered strip and the scrollbar's, not the whole box
+        let painted: f64 = rects(damage.clone()).iter().map(|rect| rect.area()).sum();
+        // (with 2 px of slack around each, and the 8 px of "Above"'s text that reach in,
+        // which the sum counts twice where they overlap the strip): the box is 18000
+        let strip =
+            (shift.dy.unsigned_abs() as f64 + 4.0) * 154.0 + 18.0 * 124.0 + 2.0 * 12.0 * 154.0;
+        assert!(painted <= strip, "{painted} > {strip}");
+    }
+    // A move as tall as the box uncovers all of it: painted whole
+    frames
+        .harness
+        .base_mut()
+        .scroll_to(scroller, 0.0, 400.0, ScrollBehavior::Instant);
+    frames.frame();
+    assert!(frames.last_shift.is_none());
+}
+
+#[test]
+fn a_scroll_at_a_fractional_scale_moves_by_whole_pixels() {
+    let mut frames = Frames::with_scale(
+        &format!(
+            r#"<div style="height:13px">Above</div>
+               <div id="s" style="height:70px; width:100px; overflow:auto">{}</div>"#,
+            scroll_rows(30)
+        ),
+        1.5,
+    );
+    let scroller = frames.node("#s");
+    for y in [10.0, 10.3, 33.7, 0.0] {
+        frames
+            .harness
+            .base_mut()
+            .scroll_to(scroller, 0.0, y, ScrollBehavior::Instant);
+        frames.frame();
+        assert!(frames.last_shift.is_some());
+    }
+}
+
+#[test]
+fn a_scroll_over_a_background_image_or_under_opacity_is_painted_whole() {
+    for style in [
+        "background-image: linear-gradient(red, blue)",
+        "opacity: 0.5",
+        "border-radius: 8px",
+    ] {
+        let mut frames = Frames::new(&format!(
+            r#"<div id="s" style="height:120px; width:150px; overflow:auto; {style}">{}</div>"#,
+            scroll_rows(40)
+        ));
+        let scroller = frames.node("#s");
+        frames
+            .harness
+            .base_mut()
+            .scroll_to(scroller, 0.0, 33.0, ScrollBehavior::Instant);
+        frames.frame();
+        assert!(frames.last_shift.is_none(), "{style}");
+    }
+}
+
+#[test]
+fn rows_scrolling_under_an_overlay_and_beside_a_sticky_head() {
+    let mut frames = Frames::new(&format!(
+        r#"<div id="s" style="height:150px; width:160px; overflow:auto; position:relative">
+             <div style="position:sticky; top:0; height:20px; background:black; color:white">Head</div>
+             {}
+           </div>
+           <div style="position:absolute; left:40px; top:60px; width:60px; height:30px; background:rgba(0,0,255,0.5)"></div>"#,
+        scroll_rows(40)
+    ));
+    let scroller = frames.node("#s");
+    for y in [17.0, 64.0, 30.0] {
+        frames
+            .harness
+            .base_mut()
+            .scroll_to(scroller, 0.0, y, ScrollBehavior::Instant);
+        frames.frame();
+    }
+}
+
+#[test]
+fn a_scroll_and_a_change_inside_it_in_one_frame() {
+    let mut frames = Frames::new(&format!(
+        r#"<div id="s" style="height:120px; width:150px; overflow:auto">
+             <div id="first" style="height:20px; background:red">First</div>{}
+           </div>"#,
+        scroll_rows(40)
+    ));
+    let scroller = frames.node("#s");
+    frames
+        .harness
+        .base_mut()
+        .scroll_to(scroller, 0.0, 10.0, ScrollBehavior::Instant);
+    frames.style("#first", "background-color", "green");
+    frames.frame();
+    assert!(frames.last_shift.is_none());
 }

@@ -94,7 +94,7 @@ impl PaintDamage {
     }
 }
 
-/// Join rectangles that overlap or nearly do, then the pairs whose union adds least until
+/// Join rectangles whose union wastes little (most that overlap), then the pairs whose union adds least until
 /// at most [`MAX_RECTS`] are left.
 fn join_rects(mut rects: Vec<Rect>) -> Vec<Rect> {
     // Many small changes (a list re-rendered) are cheaper as one rectangle than as a long
@@ -111,7 +111,9 @@ fn join_rects(mut rects: Vec<Rect>) -> Vec<Rect> {
         let mut joined = false;
         'search: for i in 0..rects.len() {
             for j in i + 1..rects.len() {
-                if waste(rects[i], rects[j]) <= JOIN_WASTE || rects[i].overlaps(rects[j]) {
+                // Overlapping is no reason by itself: a scroll's uncovered strip and its
+                // scrollbar's cross, and their union is the whole scroller.
+                if waste(rects[i], rects[j]) <= JOIN_WASTE {
                     rects[i] = rects[i].union(rects[j]);
                     rects.swap_remove(j);
                     joined = true;
@@ -163,6 +165,11 @@ pub(crate) struct PaintDamageState {
     svg_painted: std::collections::HashMap<NodeId, Rect>,
     /// The text selection last painted.
     selection: crate::selection::TextSelection,
+    /// Scrollers that scrolled since the last frame, with their offsets then (see
+    /// `scroll_shift.rs`).
+    pub(crate) scrolled: Vec<(NodeId, crate::Point<f64>)>,
+    /// The move the next frame makes for a scroll, once worked out.
+    pub(crate) shift: Option<crate::ScrollShift>,
 }
 
 impl PaintDamageState {
@@ -175,6 +182,8 @@ impl PaintDamageState {
             backdrops_drawn: true,
             svg_painted: Default::default(),
             selection: Default::default(),
+            scrolled: Vec::new(),
+            shift: None,
         }
     }
 }
@@ -397,6 +406,8 @@ impl BaseDocument {
         let state = &mut self.paint_damage;
         let nodes = std::mem::take(&mut state.nodes);
         let rect = state.rect.take();
+        let scrolled = std::mem::take(&mut state.scrolled);
+        state.shift = None;
         let mut full = std::mem::replace(&mut state.full, false);
         // A selection that selects nothing paints nothing: a press anywhere moves its
         // anchor, and repainting the window for that delayed the frame that answers it.
@@ -432,8 +443,24 @@ impl BaseDocument {
 
         let mut rects: Vec<Rect> = rect.into_iter().collect();
         let mut nodes = nodes;
-        // Scrollbars fading out are drawn on their scroller.
-        nodes.extend(self.scrollbars_fading());
+        // A scroll moves the last frame's pixels where it can; where it cannot, the
+        // scroller is painted again whole.
+        let removed_inside = rect;
+        for (scroller, old) in scrolled {
+            let blocked = removed_inside.is_some();
+            if blocked || !self.plan_scroll_shift(scroller, old, &nodes, &mut rects) {
+                nodes.push(scroller);
+            }
+        }
+        // Scrollbars fading out are drawn on their scroller: only their strips change.
+        for scroller in self.scrollbars_fading() {
+            match self.scrollport_on_screen(scroller) {
+                Some(port) if !nodes.contains(&scroller) => {
+                    rects.extend(self.scrollbar_strips(scroller, port.expand()));
+                }
+                _ => nodes.push(scroller),
+            }
+        }
         nodes.sort_unstable();
         nodes.dedup();
         for id in nodes {

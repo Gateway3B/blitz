@@ -541,6 +541,8 @@ impl<Rend: WindowRenderer> View<Rend> {
             // where the renderer kept it, or nothing at all if nothing changed.
             inner.set_backdrop_filters_drawn(self.renderer.draws_backdrop_filters());
             let damage = inner.take_paint_damage();
+            // A scroll's move of the last frame (see blitz-dom's `scroll_shift.rs`)
+            let shift = inner.take_scroll_shift();
             let damage = if std::mem::take(&mut self.repaint_all) || self.full_redraw_only {
                 PaintDamage::Full
             } else {
@@ -569,6 +571,27 @@ impl<Rend: WindowRenderer> View<Rend> {
                         .rects()
                         .map(|rects| rects.iter().map(|rect| *rect + offset).collect()),
                 ),
+            };
+            // The renderer moves the scroller's pixels, or the scroller is painted whole.
+            let damage = match (damage, shift) {
+                (Some(Some(mut rects)), Some(shift)) => {
+                    let rect = shift.rect + offset;
+                    let shifted = self.renderer.shift_kept(rect, shift.dx, shift.dy);
+                    #[cfg(feature = "log-damage")]
+                    println!(
+                        "scroll shift {}x{} by {},{}: {}",
+                        rect.width(),
+                        rect.height(),
+                        shift.dx,
+                        shift.dy,
+                        if shifted { "moved" } else { "painted" }
+                    );
+                    if !shifted {
+                        rects.push(rect);
+                    }
+                    Some(Some(rects))
+                }
+                (damage, _) => damage,
             };
             if let Some(damage) = damage {
                 self.renderer
