@@ -219,3 +219,35 @@ fn a_running_transition_takes_every_hit_to_the_root() {
         Some(card)
     );
 }
+
+/// The shell paints frames only while the document says it is animating. A transition
+/// whose animations have finished is torn down at the next style pass, so until then the
+/// document is still animating: otherwise the last frame of the fade stays on screen,
+/// drawn from the transition's images, until something else asks for a frame. Natively,
+/// Greenside's new-game steps stayed on such a frame for seconds.
+#[test]
+fn a_transition_keeps_frames_coming_until_it_is_torn_down() {
+    let mut harness = card_page();
+    harness.base_mut().start_view_transition();
+    harness.pump();
+    harness.base().set_view_transition_old_images(Vec::new());
+    move_card(&mut harness);
+    harness.base_mut().view_transition_update_done();
+    harness.tick(0.0);
+    harness.tick(0.0);
+    // The painter's first frame of the tree starts the clock.
+    harness.base().note_view_transition_painted();
+    harness.tick(0.0);
+    // Frames as the shell paints them: one more only while the document is animating.
+    let mut frames = 0;
+    while harness.base().view_transition_phase().is_some() {
+        assert!(
+            harness.base().is_animating(),
+            "the transition is still up but no frame is asked for (after {frames} frames)"
+        );
+        harness.tick(0.05);
+        frames += 1;
+        assert!(frames < 40, "the transition never ended");
+    }
+    assert!(harness.base().view_transition_tree().is_none());
+}

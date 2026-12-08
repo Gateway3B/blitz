@@ -398,3 +398,50 @@ fn the_animation_starts_after_the_first_painted_frame() {
     let frame = render(&mut harness.base_mut());
     assert_ne!(pixel(&frame, 25, 25), RED, "then it moves");
 }
+
+/// A captured element's new image includes its z-indexed descendants where they are, here
+/// inside a transformed sheet (itself a stacking context) below a header, as Greenside's
+/// new-game steps hold segment buttons (`position: relative; z-index: 1`).
+#[test]
+fn a_new_image_includes_its_z_indexed_descendants() {
+    let mut harness = Harness::from_html_with(
+        "<html><head><style>
+            body { margin: 0; background: white }
+            #sheet { transform: translateY(0); height: 100px }
+            #header { height: 30px }
+            #page { view-transition-name: page; height: 70px; margin-left: 40px }
+            #box { position: relative; z-index: 1; width: 50px; height: 50px;
+                   background: rgb(0, 0, 255); display: none }
+            ::view-transition-group(*) { animation-duration: 1s; animation-timing-function: linear }
+        </style></head><body><div id=sheet><div id=header></div><div id=page><div id=box></div></div></div></body></html>",
+        HarnessOptions {
+            width: WIDTH,
+            height: HEIGHT,
+            scale: 1.0,
+            ..Default::default()
+        },
+    );
+    assert!(harness.base_mut().start_view_transition());
+    harness.pump();
+    render(&mut harness.base_mut());
+    let shown = harness.node("#box");
+    harness
+        .base_mut()
+        .set_style_property(shown, "display", "block");
+    harness.pump();
+    harness.base_mut().view_transition_update_done();
+    harness.tick(0.0);
+    harness.tick(0.0);
+    render(&mut harness.base_mut());
+    // Nearly the whole way through the cross-fade, the new image is all but opaque.
+    harness.tick(0.0);
+    harness.tick(0.95);
+    let frame = render(&mut harness.base_mut());
+    // The page is 40px in and 30px down the sheet; the box at its top left.
+    let [r, g, b] = pixel(&frame, 65, 55);
+    assert!(
+        b > 200 && r < 60 && g < 60,
+        "the box is in the new image where the page puts it, got {:?}",
+        [r, g, b]
+    );
+}

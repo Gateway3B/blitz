@@ -3003,8 +3003,14 @@ impl BaseDocument {
         #[cfg(not(feature = "custom-widget"))]
         let custom_widget_is_animating = false;
 
+        // A view transition is torn down at the style pass after its animations finish,
+        // and the live page painted again then: until that pass, frames must keep coming,
+        // or the transition's last frame stays on screen.
+        let view_transition_running = self.view_transition.is_some();
+
         self.has_canvas
             | self.has_active_animations
+            | view_transition_running
             | self.subdoc_is_animating
             | custom_widget_is_animating
             | (self.scroll_animation != ScrollAnimationState::None)
