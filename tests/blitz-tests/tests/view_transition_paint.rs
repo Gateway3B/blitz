@@ -75,6 +75,8 @@ fn a_named_element_moves_and_cross_fades_between_its_states() {
     harness.tick(0.0);
     let frame = render(&mut harness.base_mut());
     assert_eq!(pixel(&frame, 25, 25), RED, "it starts from the old box");
+    // The animations start on the frame after the tree is first painted.
+    harness.tick(0.0);
 
     harness.tick(0.5);
     let frame = render(&mut harness.base_mut());
@@ -325,6 +327,7 @@ fn images_are_drawn_from_textures_made_once_and_freed_after() {
     harness.tick(0.0);
     harness.tick(0.0);
     render_with_textures(&mut harness.base_mut(), &mut renderer);
+    harness.tick(0.0);
     harness.tick(0.5);
     let frame = render_with_textures(&mut harness.base_mut(), &mut renderer);
     let middle = pixel(&frame, 100, 25);
@@ -365,4 +368,33 @@ fn images_are_drawn_from_textures_made_once_and_freed_after() {
         renderer.textures.is_empty(),
         "every texture is freed with the transition"
     );
+}
+
+/// A slow first frame of the new page does not eat the animation: its clock starts on the
+/// frame after the tree is first painted, however long that paint took.
+#[test]
+fn the_animation_starts_after_the_first_painted_frame() {
+    let mut harness = page();
+    assert!(harness.base_mut().start_view_transition());
+    harness.pump();
+    render(&mut harness.base_mut());
+    let card = harness.node("#card");
+    harness.base_mut().set_style_property(card, "left", "150px");
+    harness.pump();
+    harness.base_mut().view_transition_update_done();
+    harness.tick(0.0);
+    harness.tick(0.0);
+    // The first frame of the tree, then 0.9 s gone before the next one: a slow paint.
+    let frame = render(&mut harness.base_mut());
+    assert_eq!(pixel(&frame, 25, 25), RED, "the first frame is the start");
+    harness.tick(0.9);
+    let frame = render(&mut harness.base_mut());
+    assert_eq!(
+        pixel(&frame, 25, 25),
+        RED,
+        "the next frame is still the start, not nine tenths through"
+    );
+    harness.tick(0.5);
+    let frame = render(&mut harness.base_mut());
+    assert_ne!(pixel(&frame, 25, 25), RED, "then it moves");
 }

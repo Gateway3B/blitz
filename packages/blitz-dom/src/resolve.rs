@@ -53,6 +53,7 @@ impl BaseDocument {
         self.last_animation_time = current_time_for_animations;
         // Before this pass lays out: a finished view transition's tree goes.
         self.end_finished_view_transition();
+        self.start_view_transition_clock(current_time_for_animations);
         if self.root_node().first_element_child().is_none() {
             #[cfg(feature = "tracing")]
             tracing::warn!("No DOM - not resolving");

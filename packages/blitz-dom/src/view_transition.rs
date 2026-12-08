@@ -83,6 +83,11 @@ pub(crate) struct ViewTransition {
     pub(crate) new_changes: Vec<u64>,
     /// The renderer resources the painter made for this transition, freed with it.
     pub(crate) textures: Mutex<Vec<u64>>,
+    /// Set by the painter once it has painted the pseudo-element tree.
+    pub(crate) tree_painted: AtomicBool,
+    /// Whether the tree's animations have been moved to start on the frame after it was
+    /// first painted.
+    pub(crate) clock_started: bool,
     /// The `::view-transition` node, while animating.
     pub(crate) root_pseudo: Option<NodeId>,
     /// Every node of the pseudo-element tree, while animating.
@@ -202,6 +207,8 @@ impl BaseDocument {
             new_images: Mutex::new(Vec::new()),
             new_changes: Vec::new(),
             textures: Mutex::new(Vec::new()),
+            tree_painted: AtomicBool::new(false),
+            clock_started: false,
             root_pseudo: None,
             pseudo_nodes: Vec::new(),
             sheet: None,
@@ -534,6 +541,8 @@ impl BaseDocument {
         self.stylesheet_generation += 1;
 
         transition.phase = ViewTransitionPhase::Animating;
+        transition.tree_painted.store(false, Ordering::Release);
+        transition.clock_started = false;
         transition.root_pseudo = Some(tree);
         transition.pseudo_nodes = nodes;
         transition.sheet = Some(sheet);
@@ -561,6 +570,57 @@ impl BaseDocument {
         }
         self.damage_all();
         self.shell_provider.request_redraw();
+    }
+
+    /// The painter has painted the pseudo-element tree.
+    pub fn note_view_transition_painted(&self) {
+        if let Some(transition) = &self.view_transition
+            && transition.phase == ViewTransitionPhase::Animating
+            && !transition.tree_painted.swap(true, Ordering::AcqRel)
+        {
+            self.shell_provider.request_redraw();
+        }
+    }
+
+    /// Before a style pass: once the tree has been painted, start its animations now,
+    /// on the frame after that first paint, as a browser starts a view transition's
+    /// animations once its first frame is ready. Their clock began at the style pass
+    /// that made them, before the first paint of the new page, which on a slow device
+    /// took longer than the whole animation: it then ran unseen and the frame shown
+    /// landed mid fade, with neither page on screen.
+    pub(crate) fn start_view_transition_clock(&mut self, now: f64) {
+        let Some(transition) = &mut self.view_transition else {
+            return;
+        };
+        if transition.phase != ViewTransitionPhase::Animating
+            || transition.clock_started
+            || !transition.styled
+            || !transition.tree_painted.load(Ordering::Acquire)
+        {
+            return;
+        }
+        transition.clock_started = true;
+        let mut sets = self.animations.sets.write();
+        let mut animations: Vec<_> = sets
+            .iter_mut()
+            .filter(|(key, _)| {
+                self.nodes
+                    .id_of_opaque(key.node)
+                    .is_some_and(|id| transition.pseudo_nodes.contains(&id))
+            })
+            .flat_map(|(_, set)| set.animations.iter_mut())
+            .collect();
+        let Some(created) = animations
+            .iter()
+            .map(|animation| animation.started_at)
+            .min_by(f64::total_cmp)
+        else {
+            return;
+        };
+        let shift = (now - created).max(0.0);
+        for animation in &mut animations {
+            animation.started_at += shift;
+        }
     }
 
     /// Before a style pass: end an animating transition once none of its

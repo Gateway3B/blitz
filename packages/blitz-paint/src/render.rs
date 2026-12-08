@@ -314,6 +314,7 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
         // changes, and then only its own pseudo-element tree.
         if let Some(tree) = self.dom.view_transition_tree_ready() {
             self.paint_view_transition_tree(scene, tree);
+            self.dom.note_view_transition_painted();
         } else if self.dom.view_transition_ready_for_update() {
             // Held until the tree over the new state can be painted.
             self.paint_view_transition_old_state(scene);
