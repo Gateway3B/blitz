@@ -19,6 +19,7 @@ mod bench_text_construct;
 mod br_trailing_line;
 mod button_alignment;
 mod button_cursor;
+mod change_event;
 mod checked_attribute;
 mod click_method;
 mod clipboard;

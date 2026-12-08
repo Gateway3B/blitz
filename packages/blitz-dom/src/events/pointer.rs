@@ -628,12 +628,21 @@ pub(crate) fn handle_click(doc: &mut BaseDocument, target: NodeId, event: &Blitz
                         }
                         node.mark_ancestors_dirty();
                     });
+                    // `input`, then `change`, as a browser fires them: a page may listen
+                    // for either (g3-ui's radios and most forms listen for `change`).
                     let value = is_checked.to_string();
-                    doc.queue_ua_event(node_id, DomEventData::Input(BlitzInputEvent { value }));
+                    doc.queue_ua_event(
+                        node_id,
+                        DomEventData::Input(BlitzInputEvent {
+                            value: value.clone(),
+                        }),
+                    );
+                    doc.queue_ua_event(node_id, DomEventData::Change(BlitzInputEvent { value }));
                     doc.set_focus_to(node_id);
                     break 'matched;
                 }
                 local_name!("input") if el.input_type() == Some("radio") => {
+                    let was_checked = el.checkbox_input_checked() == Some(true);
                     if let Some(radio_set) = el.attr(local_name!("name")).map(str::to_string) {
                         BaseDocument::toggle_radio(doc, radio_set, node_id);
                     } else if el.checkbox_input_checked().is_some() {
@@ -645,9 +654,21 @@ pub(crate) fn handle_click(doc: &mut BaseDocument, target: NodeId, event: &Blitz
                         });
                     }
 
-                    // TODO: make input event conditional on value actually changing
-                    let value = String::from("true");
-                    doc.queue_ua_event(node_id, DomEventData::Input(BlitzInputEvent { value }));
+                    // A radio that becomes checked fires `input` and `change`; clicking the
+                    // one already checked changes nothing and fires neither.
+                    if !was_checked {
+                        let value = String::from("true");
+                        doc.queue_ua_event(
+                            node_id,
+                            DomEventData::Input(BlitzInputEvent {
+                                value: value.clone(),
+                            }),
+                        );
+                        doc.queue_ua_event(
+                            node_id,
+                            DomEventData::Change(BlitzInputEvent { value }),
+                        );
+                    }
 
                     doc.set_focus_to(node_id);
 
