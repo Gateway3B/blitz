@@ -300,8 +300,15 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
     3–4 ms and paints for 7–8. Headlessly the same frames restyle in
     0.05–0.12 ms (`frames --filter gallery-select-open --width 800
     --height 1280`, g3-ui), so the tablet's CPU, not a whole-document
-    restyle. Left: tabs, the accordion, the side sheet, the iOS-mode
-    gallery;
+    restyle. A tab switch answers in 55 ms and slides at ~58 fps (20 frames
+    in 390 ms); an accordion section in 48 ms, ~57 fps. Frames with two
+    damage rectangles clipped as a path: rectangles close together are now
+    their bounding box (W2), median GPU 13 → 12 ms for the tabs. A side
+    sheet opens at ~49 fps (52 frames over 1.06 s), GPU-bound (16 ms a
+    frame, 20 at the 90th percentile) as its backdrop fades over up to 83%
+    of the window: every frame repaints the page under it, which only
+    compositing the backdrop as a layer of its own would avoid (the same
+    layers that scrolling wants). Left: the iOS-mode gallery;
   - ◐ do not redraw what did not change: Blitz's paint damage and
     vello_gpu's kept frames paint only the changed rectangle (a wheel flick
     7% of the window, a toggle 1%) and skip frames with no change. Checked
