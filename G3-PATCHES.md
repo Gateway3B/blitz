@@ -133,6 +133,7 @@ Stylo `v0.25.0` plus:
 | `Support span edges in StyleRunBuilder` | A style pushed with a non-zero edge gets a span box, nested in its nearest ancestor's. | Blitz builds its layouts with `StyleRunBuilder`, which the PR did not cover. | Ours. |
 | `fontique: use every fallback family fonts.xml lists on Android` | Fonts in `fonts.xml` are also matched by file name and collection index; unnamed families and `und-Zsym` are tried after the locale or script match. | Android 11 writes no `postScriptName`, so no fallback family was registered, and symbols (★ ☆ →) had no font on any Android version. Found on the Galaxy Tab A. | Ours. |
 | `Fix formatting and doc_markdown lints from metric rounding change` | Formatting and a doc lint in the metric rounding commit. | CI hygiene. | Ours. |
+| `fontique: keep a query's lookups for the next query` | The collection keeps a query's family lookups, matched fonts and fallback list for the next query, while the families, attributes and fallback key are the same; a new query still starts with none set, and any change to the collection drops them. | Parley makes a query per `build_into`, so Blitz looked up and loaded the same fonts again for each paragraph: 300 rows of new text took 13.8 ms on a Galaxy Tab A, 11.9 ms after. | Ours. |
 
 ## AnyRender
 

@@ -3316,7 +3316,7 @@ dependencies = [
 [[package]]
 name = "fontique"
 version = "0.14.0"
-source = "git+https://github.com/Gateway3B/parley?rev=3dc71c5baf4f6f94bf9ef5d7f527ae044bbba21e#3dc71c5baf4f6f94bf9ef5d7f527ae044bbba21e"
+source = "git+https://github.com/Gateway3B/parley?rev=e9866af75a5cb1a40636a8ad80f8558d69247892#e9866af75a5cb1a40636a8ad80f8558d69247892"
 dependencies = [
  "hashbrown 0.17.1",
  "linebender_resource_handle",
@@ -6150,7 +6150,7 @@ dependencies = [
 [[package]]
 name = "parley"
 version = "0.14.0"
-source = "git+https://github.com/Gateway3B/parley?rev=3dc71c5baf4f6f94bf9ef5d7f527ae044bbba21e#3dc71c5baf4f6f94bf9ef5d7f527ae044bbba21e"
+source = "git+https://github.com/Gateway3B/parley?rev=e9866af75a5cb1a40636a8ad80f8558d69247892#e9866af75a5cb1a40636a8ad80f8558d69247892"
 dependencies = [
  "fontique",
  "hashbrown 0.17.1",
@@ -6180,7 +6180,7 @@ dependencies = [
 [[package]]
 name = "parley_data"
 version = "0.14.0"
-source = "git+https://github.com/Gateway3B/parley?rev=3dc71c5baf4f6f94bf9ef5d7f527ae044bbba21e#3dc71c5baf4f6f94bf9ef5d7f527ae044bbba21e"
+source = "git+https://github.com/Gateway3B/parley?rev=e9866af75a5cb1a40636a8ad80f8558d69247892#e9866af75a5cb1a40636a8ad80f8558d69247892"
 dependencies = [
  "icu_collections",
  "icu_properties",
@@ -6189,12 +6189,12 @@ dependencies = [
 [[package]]
 name = "parley_emoji"
 version = "0.14.0"
-source = "git+https://github.com/Gateway3B/parley?rev=3dc71c5baf4f6f94bf9ef5d7f527ae044bbba21e#3dc71c5baf4f6f94bf9ef5d7f527ae044bbba21e"
+source = "git+https://github.com/Gateway3B/parley?rev=e9866af75a5cb1a40636a8ad80f8558d69247892#e9866af75a5cb1a40636a8ad80f8558d69247892"
 
 [[package]]
 name = "parley_engine"
 version = "0.14.0"
-source = "git+https://github.com/Gateway3B/parley?rev=3dc71c5baf4f6f94bf9ef5d7f527ae044bbba21e#3dc71c5baf4f6f94bf9ef5d7f527ae044bbba21e"
+source = "git+https://github.com/Gateway3B/parley?rev=e9866af75a5cb1a40636a8ad80f8558d69247892#e9866af75a5cb1a40636a8ad80f8558d69247892"
 dependencies = [
  "harfrust 0.16.2",
  "icu_locale_core",
