@@ -576,6 +576,12 @@ impl<Rend: WindowRenderer> View<Rend> {
             let damage = match (damage, shift) {
                 (Some(Some(mut rects)), Some(shift)) => {
                     let rect = shift.rect + offset;
+                    // Measuring: `no-shift` in the paint-skip list (see blitz-paint's
+                    // `timing.rs`) paints the scroller whole instead, for comparison
+                    #[cfg(feature = "log-damage")]
+                    let shifted = !paint_skip_lists("no-shift")
+                        && self.renderer.shift_kept(rect, shift.dx, shift.dy);
+                    #[cfg(not(feature = "log-damage"))]
                     let shifted = self.renderer.shift_kept(rect, shift.dx, shift.dy);
                     #[cfg(feature = "log-damage")]
                     println!(
@@ -1321,4 +1327,16 @@ fn system_theme(window: &dyn winit::window::Window) -> Option<Theme> {
         }
     }
     window.theme()
+}
+
+/// Whether the paint-skip list (`BLITZ_PAINT_SKIP`, or on Android
+/// `files/paint-skip` in the app's data) names `kind`: a measuring switch.
+#[cfg(feature = "log-damage")]
+fn paint_skip_lists(kind: &str) -> bool {
+    let list = std::env::var("BLITZ_PAINT_SKIP").ok().or_else(|| {
+        let package = std::fs::read_to_string("/proc/self/cmdline").ok()?;
+        let package = package.trim_end_matches('\0');
+        std::fs::read_to_string(format!("/data/data/{package}/files/paint-skip")).ok()
+    });
+    list.is_some_and(|list| list.split_whitespace().any(|item| item == kind))
 }

@@ -222,4 +222,8 @@ impl WindowRenderer for DioxusNativeWindowRenderer {
     ) {
         self.inner.borrow_mut().render_damaged(damage, draw_fn)
     }
+
+    fn shift_kept(&mut self, rect: kurbo::Rect, dx: i32, dy: i32) -> bool {
+        self.inner.borrow_mut().shift_kept(rect, dx, dy)
+    }
 }
