@@ -602,6 +602,15 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   - ☐ text construction's remaining fixed cost per row (parley's line
     breaker builds a `Reshaper` and its state per call; harfrust plan and
     buffer setup); 300 rows of new text cost 12 ms warm;
+  - ◐ hit testing: profiling the probe's process over ten counter taps
+    (`simpleperf --app`, 2026-12-08) put 17% of its CPU in `hit_inner`: a
+    tap runs 10 or 11 hit tests at the same point (6 or 7 on the press:
+    hover, the IME's two and its text position, the event's target; 4 on
+    the release), and each tested all 300 rows before the button. A box is
+    now rejected from its geometry before any style is read: 48 → 37 µs a
+    hit test on a big core, 136 → 84 µs on a little one. Left: run one hit
+    test per pointer event rather than 6 or 7 (they share the point, and
+    nothing a hit reads changes between them);
   - ☐ a real finger's tap timed on the tablet, to see the touch booster's
     effect (screen recording or the app's own `log-damage` timestamps);
   - ☑ whether the redraw waits for a frame callback after input: it does
