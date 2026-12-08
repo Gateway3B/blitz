@@ -289,8 +289,19 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   - ☑ the SVG pass visited every icon of the page each frame;
   - ☑ two frames in flight instead of one.
   Still to do:
-  - ☐ measure the other pages and animations (sheets, selects, the
-    spinner) again, and the iOS-mode gallery;
+  - ◐ measure the other pages and animations (2026-12-08, md mode, the
+    whole gallery): the spinner runs at 60.1 fps, none missed, in three
+    2 s runs. A bottom sheet opens at 54 fps once its damage is clipped as
+    a rectangle (W2 response time). A select's list answers in 89–111 ms
+    and then animates at ~50 fps: after the release two style passes (14
+    and 4.6 ms, the select placing its list) run before the first redraw,
+    whose scene takes 11 ms to paint (the list's text, first drawn), so it
+    is submitted 64 ms after the release; each later frame restyles for
+    3–4 ms and paints for 7–8. Headlessly the same frames restyle in
+    0.05–0.12 ms (`frames --filter gallery-select-open --width 800
+    --height 1280`, g3-ui), so the tablet's CPU, not a whole-document
+    restyle. Left: tabs, the accordion, the side sheet, the iOS-mode
+    gallery;
   - ◐ do not redraw what did not change: Blitz's paint damage and
     vello_gpu's kept frames paint only the changed rectangle (a wheel flick
     7% of the window, a toggle 1%) and skip frames with no change. Checked
