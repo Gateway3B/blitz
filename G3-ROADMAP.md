@@ -515,7 +515,7 @@ pilot (W1). The rest, by owner, with what each needs beyond the template's
 | Swift Circuits | g3techhq | pilot | — | ☑ runs, measured (W1) |
 | g3-stack (template) | g3techhq | — | the `native` feature itself | ◐ starts styled |
 | donation-engine | g3techhq | — / 1 | export saved to Downloads; g3-charts | ◐ starts styled |
-| big-dill | g3techhq | 16 / 1 | template copy | ☐ |
+| big-dill | g3techhq | 16 / 1 | template copy; not in a git repository on this machine, so left unedited until it is | ☐ |
 | ad-sentinel | g3techhq | 17 / 4 (+3 JS) | footage review: video (W2) | ☐ |
 | skicut | g3techhq | 15 / 8 | video editing preview (W2) | ☐ |
 | tally | g3techhq | 37 / 5 (+1 JS) | a desktop app (embedded SurrealDB, no server): window control through `dioxus::desktop` (hidden until styled, close hides, icons per display), number-field filtering script | ☐ |
@@ -523,7 +523,7 @@ pilot (W1). The rest, by owner, with what each needs beyond the template's
 | media-mancer | g3techhq | 77 / 5 | media playback (W2); an October experiment on `exp/native-blitz` predates this fork | ☐ |
 | keyscribe | g3techhq | 16 / 6 (+29 JS) | audio, the reader's text selection | ☐ |
 | **tawny** | Gateway3B | 22 / 17 (+19 JS) | the video player (W2), mouse navigation, downloads, library sync | ☐ |
-| wealth-wedges | Gateway3B | 20 / 1 | sideload only, kept off g3tech infrastructure | ☐ |
+| wealth-wedges | Gateway3B | 20 / 1 | sideload only, kept off g3tech infrastructure; branch `native-blitz`: the template's `native` feature, the updater on dioxus-timers | ◐ starts styled |
 | rill | none yet | 1 / 0 | Dioxus 0.7 and eq_ui, not g3-ui: move to the g3 stack first | ☐ |
 
 Libraries the apps share, ported once: **g3-ui** ☑ (W3), **g3-charts** ◐
