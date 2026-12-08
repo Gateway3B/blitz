@@ -570,10 +570,23 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   font query when the first font covers the character (exact, but no
   measurable change on the tablet). What is left is spread out: harfrust
   shaping, ICU segmentation and analysis, line breaking, allocation.
+
+  Rows whose text did not change are already left alone (`bench_text_*`,
+  Windows, 300 rows): one row of new text 0.08 ms, a row added above them
+  0.11, the last moved to the top 0.15, a new colour for all 0.15 (colour is
+  read at paint; the brush is a node id), new padding around them 0.33; the
+  same text set again damages nothing. The probe's tap changes every row's
+  text, so all 300 need shaping. And at its ~18 characters a row, about 3.4 µs
+  of the 4.4 µs per row is fixed cost, ~52 ns per character more
+  (`BENCH_ROW_WORDS`), so reshaping only a changed word would save little. On
+  the tablet the remaining fixed cost is spread out: fontique's query set up
+  again for each row (~9%), memcpy of large structs (~11%, partly parley's
+  line breaker building a `Reshaper` and its state per call), harfrust,
+  analysis.
   Left:
-  - ☐ text construction: shape only what changed (a row whose text is the
-    same string as before keeps its layout), or cache shaped words by text
-    and style; 300 rows of new text now cost 15 ms warm, 27 ms after a rest;
+  - ☐ text construction's fixed cost per row (fontique query state kept
+    between rows, no per-call `Reshaper`); 300 rows of new text cost 15 ms
+    warm, 27 ms after a rest;
   - ☐ a real finger's tap timed on the tablet, to see the touch booster's
     effect (screen recording or the app's own `log-damage` timestamps);
   - ☐ whether redrawing at once on input, rather than at the next frame
