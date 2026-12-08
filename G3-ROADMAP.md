@@ -206,6 +206,15 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   and an abspos static position next to negative inline margins, `clip-path`
   on a split inline, scrolling to an anchor in an empty relative span, a
   baseline next to an orthogonal flow, `<select multiple>`.
+  Full run on 2026-12-08 (`css svg html/rendering`, 38,259 tests) after
+  the night's text, hit-testing and damage work: 20,559 passing, as on
+  2026-12-07; one test each way, both from 2026-12-07's image color filters
+  (`b688fe44f`): `hidpi-invert-filter-background` now passes, and
+  `dynamic-filter-changes-001` fails because its reference now draws the
+  inverted image while the test's `onload` handler (which adds the filter
+  class) does not take effect under the script runner; the engine inverts
+  the image when the class is added (checked headlessly). Before, neither
+  side was filtered and they matched by accident.
 
 - ☑ Popovers and the top layer, opened from Rust (`BaseDocument::show_popover`):
   every g3-ui overlay sits in a `popover="manual"` layer. Left: `::backdrop`,
