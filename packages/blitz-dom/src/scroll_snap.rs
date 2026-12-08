@@ -24,10 +24,6 @@ use crate::scrolling::{FlingState, ScrollAnimationState, ScrollTarget, ScrollToS
 use crate::util::Point;
 use crate::{BaseDocument, NodeId};
 
-/// How far a fling travels for each px/ms of velocity: the sum of its per-frame steps
-/// (velocity × 0.95 each 60 Hz frame, see `resolve_scroll_animation`).
-const FLING_DISTANCE_MS: f64 = 0.95 / 0.003;
-
 /// How long a glide onto a snap position takes when the finger lifts without a fling,
 /// and the bounds for one after a fling, in milliseconds. A glide after a fling starts at
 /// the fling's speed (a cubic ease-out over `d` at speed `v` takes `3d / v`), but takes no
@@ -65,10 +61,11 @@ impl BaseDocument {
             x: fling.x_velocity,
             y: fling.y_velocity,
         });
-        // A fling's velocity moves the content: the offset goes the other way.
+        // Where the fling would stop. It moves the content: the offset goes the other way.
+        let (fling_x, fling_y) = fling.map_or((0.0, 0.0), FlingState::total);
         let projected = Point {
-            x: (current.x - velocity.x * FLING_DISTANCE_MS).clamp(min.x, max.x),
-            y: (current.y - velocity.y * FLING_DISTANCE_MS).clamp(min.y, max.y),
+            x: (current.x - fling_x).clamp(min.x, max.x),
+            y: (current.y - fling_y).clamp(min.y, max.y),
         };
         let Some(end) = self.snap_destination(scroller, current, projected) else {
             return false;

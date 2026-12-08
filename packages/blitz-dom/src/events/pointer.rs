@@ -1,5 +1,4 @@
 use blitz_traits::node_id::NodeId;
-use std::collections::VecDeque;
 use stylo_taffy::CopyStyleGetters;
 
 use web_time::{Duration, Instant};
@@ -31,14 +30,11 @@ pub(crate) struct PanState {
     pub(crate) allow_x: bool,
     /// Whether vertical panning is permitted by the `touch-action` property.
     pub(crate) allow_y: bool,
-    pub(crate) samples: VecDeque<PanSample>,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct PanSample {
-    pub(crate) time: u64,
-    pub(crate) dx: f32,
-    pub(crate) dy: f32,
+    /// Where the finger has been, for the release velocity
+    pub(crate) velocity: crate::fling::VelocityTracker,
+    /// How far the finger has moved since the pan started, on the permitted axes
+    pub(crate) moved_x: f64,
+    pub(crate) moved_y: f64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -70,7 +66,7 @@ impl DragMode {
 }
 
 impl PanState {
-    fn update(&mut self, time_ms: u64, screen_x: f32, screen_y: f32) -> (f64, f64) {
+    fn update(&mut self, time_ms: f64, screen_x: f32, screen_y: f32) -> (f64, f64) {
         // Constrain panning to the axes permitted by the `touch-action` property. Positions are
         // still tracked on both axes so that deltas remain correct after a disallowed movement.
         let dx = if self.allow_x {
@@ -85,73 +81,22 @@ impl PanState {
         };
         self.last_x = screen_x;
         self.last_y = screen_y;
-
-        self.samples.push_back(PanSample {
-            time: time_ms,
-            // TODO: account for scroll delta not applied due to clamping
-            dx: dx as f32,
-            dy: dy as f32,
-        });
-
-        // Remove samples older than 100ms
-        if self.samples.len() > 50 && time_ms - self.samples.front().unwrap().time > 100 {
-            let idx = self
-                .samples
-                .partition_point(|sample| time_ms - sample.time > 100);
-            // FIXME: use truncate_front once stable
-            for _ in 0..idx {
-                self.samples.pop_front();
-            }
-        }
-
+        // TODO: account for scroll delta not applied due to clamping
+        self.moved_x += dx;
+        self.moved_y += dy;
+        self.velocity.add(time_ms, self.moved_x, self.moved_y);
         (dx, dy)
     }
 
-    fn generate_fling(&self, time_ms: u64) -> Option<FlingState> {
-        // Generate "fling"
-        if let Some(last_sample) = self.samples.back()
-            && time_ms - last_sample.time < 100
-        {
-            let idx = self
-                .samples
-                .partition_point(|sample| time_ms - sample.time > 100);
-
-            // Compute pan_time. Will always be <= 100ms as we ignore samples older than that.
-            let pan_start_time = self.samples[idx].time;
-            let pan_time = (time_ms - pan_start_time) as f32;
-
-            // Avoid division by 0
-            if pan_time > 0.0 {
-                let (pan_x, pan_y) = self
-                    .samples
-                    .iter()
-                    .skip(idx)
-                    .fold((0.0, 0.0), |(dx, dy), sample| {
-                        (dx + sample.dx, dy + sample.dy)
-                    });
-
-                let x_velocity = if pan_x.abs() > pan_y.abs() {
-                    pan_x / pan_time
-                } else {
-                    0.0
-                };
-
-                let y_velocity = if pan_y.abs() > pan_x.abs() {
-                    pan_y / pan_time
-                } else {
-                    0.0
-                };
-
-                return Some(FlingState {
-                    target: self.target,
-                    last_seen_time: time_ms as f64,
-                    x_velocity: x_velocity as f64 * 2.0,
-                    y_velocity: y_velocity as f64 * 2.0,
-                });
-            }
-        }
-
-        None
+    /// The fling a release at `time_ms` starts, along the axis the finger moved most
+    fn generate_fling(&self, time_ms: f64) -> Option<FlingState> {
+        let (x_velocity, y_velocity) = self.velocity.velocity(time_ms);
+        let (x_velocity, y_velocity) = if x_velocity.abs() > y_velocity.abs() {
+            (x_velocity, 0.0)
+        } else {
+            (0.0, y_velocity)
+        };
+        FlingState::new(self.target, time_ms, x_velocity, y_velocity)
     }
 }
 
@@ -265,7 +210,9 @@ pub(crate) fn handle_pointermove(
                             last_y: event.screen_y(),
                             allow_x,
                             allow_y,
-                            samples: VecDeque::with_capacity(200),
+                            velocity: Default::default(),
+                            moved_x: 0.0,
+                            moved_y: 0.0,
                         });
                     }
                 }
@@ -273,7 +220,7 @@ pub(crate) fn handle_pointermove(
         }
     }
 
-    let time_ms = doc.clock_ms() as u64;
+    let time_ms = doc.clock_ms();
     if let DragMode::Panning(state) = &mut doc.drag_mode {
         let target = state.target;
         let (dx, dy) = state.update(time_ms, event.screen_x(), event.screen_y());
@@ -606,7 +553,7 @@ pub(crate) fn handle_pointerup(
         doc.shell_provider.request_redraw();
     }
 
-    let time_ms = doc.clock_ms() as u64;
+    let time_ms = doc.clock_ms();
 
     if let DragMode::Panning(state) = &drag_mode
         && !default_prevented

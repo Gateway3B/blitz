@@ -106,13 +106,7 @@ pub(crate) struct ScrollRequest {
     pub(crate) interrupt_animation: bool,
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct FlingState {
-    pub(crate) target: NodeId,
-    pub(crate) last_seen_time: f64,
-    pub(crate) x_velocity: f64,
-    pub(crate) y_velocity: f64,
-}
+pub(crate) use crate::fling::FlingState;
 
 /// State driving a smooth (animated) scroll towards a target offset. Used for
 /// fragment navigation (`#anchor` links) and programmatic smooth scrolling.
@@ -928,25 +922,13 @@ impl BaseDocument {
         let time_ms = self.clock_ms();
         match &mut self.scroll_animation {
             ScrollAnimationState::Fling(fling_state) => {
-                let time_diff_ms = time_ms - fling_state.last_seen_time;
-
-                // 0.95 @ 60fps normalized to actual frame times
-                let deceleration = 1.0 - ((0.05 / 16.66666) * time_diff_ms);
-
-                fling_state.x_velocity *= deceleration;
-                fling_state.y_velocity *= deceleration;
-                fling_state.last_seen_time = time_ms;
-                let fling_state = fling_state.clone();
-
-                let dx = fling_state.x_velocity * time_diff_ms;
-                let dy = fling_state.y_velocity * time_diff_ms;
-
-                let moved = self.scroll_chain_by(Some(fling_state.target), dx, dy);
-                // A fling ends when it slows down, or when it has run into the end of what
+                // Where the fling is at this frame's time (see `fling.rs`)
+                let ((dx, dy), done) = fling_state.advance(time_ms);
+                let target = fling_state.target;
+                let moved = self.scroll_chain_by(Some(target), dx, dy);
+                // A fling ends when its time is up, or when it has run into the end of what
                 // it scrolls (and everything that chains from it): it would move nothing more.
-                let stopped =
-                    fling_state.x_velocity.abs() < 0.1 && fling_state.y_velocity.abs() < 0.1;
-                if stopped || (!moved && (dx != 0.0 || dy != 0.0)) {
+                if done || (!moved && (dx.abs() >= 0.5 || dy.abs() >= 0.5)) {
                     self.scroll_animation = ScrollAnimationState::None;
                 }
             }

@@ -67,12 +67,13 @@ mod query_selector;
 /// `<input type=range>`: its value, its parts, and changing it.
 mod range;
 pub use range::{RangeLayout, RangePart, RangeValue};
+/// Scroll snapping (`scroll-snap-type`) after a touch pan.
+mod fling;
 /// What a frame has to paint again: the paint damage.
 mod paint_damage;
 mod resolve;
 /// Computation of resolved CSS property values (`getComputedStyle()`)
 mod resolved_style;
-/// Scroll snapping (`scroll-snap-type`) after a touch pan.
 mod scroll_snap;
 /// Animations that follow scrolling (`animation-timeline: scroll()` and `view()`).
 mod scroll_timeline;

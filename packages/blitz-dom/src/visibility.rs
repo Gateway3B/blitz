@@ -101,7 +101,7 @@ impl BaseDocument {
 
         // Nodes are told in the order they were observed in
         changed.sort_unstable_by_key(|(order, ..)| *order);
-        let time_ms = self.clock_ms() as u64;
+        let time_ms = self.epoch_ms() as u64;
         for (_, node_id, target, intersection) in changed {
             let target_area = target.width * target.height;
             let intersection_ratio = match intersection {

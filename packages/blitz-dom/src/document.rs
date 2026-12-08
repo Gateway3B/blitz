@@ -3146,14 +3146,29 @@ impl BaseDocument {
         Some(CursorIcon::Default)
     }
 
-    /// Milliseconds since the Unix epoch: the clock that times pointer
+    /// Milliseconds since the first read (monotonic): the clock that times pointer
     /// moves for flings, scroll animations and visibility reports. A test can
     /// set it ([`Self::set_clock_ms`]) to run these on its own time.
     pub fn clock_ms(&self) -> f64 {
+        // Monotonic, and finer than a millisecond: a fling's position is a function of
+        // this, and a wall clock that steps or rounds shows as uneven frames.
+        static START: std::sync::OnceLock<web_time::Instant> = std::sync::OnceLock::new();
+        self.clock_override_ms.unwrap_or_else(|| {
+            START
+                .get_or_init(web_time::Instant::now)
+                .elapsed()
+                .as_secs_f64()
+                * 1000.0
+        })
+    }
+
+    /// Milliseconds since the Unix epoch, for times reported to the page (a visibility
+    /// event's), which are wall-clock times. A clock set for a test is used as it is.
+    pub(crate) fn epoch_ms(&self) -> f64 {
         self.clock_override_ms.unwrap_or_else(|| {
             web_time::SystemTime::now()
                 .duration_since(web_time::UNIX_EPOCH)
-                .map_or(0.0, |time| time.as_millis() as f64)
+                .map_or(0.0, |time| time.as_secs_f64() * 1000.0)
         })
     }
 
