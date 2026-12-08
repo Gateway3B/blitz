@@ -1064,6 +1064,8 @@ impl<Rend: WindowRenderer> View<Rend> {
                         MouseButton::Left => MouseEventButton::Main,
                         MouseButton::Right => MouseEventButton::Secondary,
                         MouseButton::Middle => MouseEventButton::Auxiliary,
+                        MouseButton::Back => MouseEventButton::Fourth,
+                        MouseButton::Forward => MouseEventButton::Fifth,
                         // TODO: handle other button types
                         _ => MouseEventButton::Auxiliary,
                     }

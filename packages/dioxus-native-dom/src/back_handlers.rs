@@ -1,5 +1,6 @@
-//! Handlers for the system's Back (Android's back gesture or button), which
-//! see it before the page does.
+//! Handlers for the system's Back (Android's back gesture or button, a
+//! keyboard's Back key, a mouse's Back side button) and for Forward (the
+//! Forward key and side button), which see them before the page does.
 
 use dioxus_vdom::{Runtime, current_scope_id, try_consume_context, use_hook_with_cleanup};
 use std::cell::{Cell, RefCell};
@@ -44,8 +45,21 @@ impl BackHandlers {
     }
 }
 
-/// Take the system's Back (Android's back gesture or button) before the page
-/// does.
+/// The registered Forward handlers: a keyboard's Forward key or a mouse's
+/// Forward side button, offered to the app before the page as Back is.
+#[derive(Default)]
+pub struct ForwardHandlers(BackHandlers);
+
+impl ForwardHandlers {
+    /// Offer Forward to the handlers, the newest first, until one takes it.
+    /// Whether one did.
+    pub fn handle(&self) -> bool {
+        self.0.handle()
+    }
+}
+
+/// Take the system's Back (Android's back gesture or button, a keyboard's
+/// Back key, a mouse's Back side button) before the page does.
 ///
 /// Handlers run newest first. One that returns `true` has handled Back, and
 /// neither the others nor the page see it; start any navigation from it with
@@ -57,18 +71,29 @@ impl BackHandlers {
 /// signal, the router's navigator) when it runs. Outside a window (a
 /// headless document) it is never called.
 pub fn use_back_handler(handler: impl FnMut() -> bool + 'static) {
+    use_handler::<BackHandlers>(handler, |handlers| handlers);
+}
+
+/// Take Forward (a keyboard's Forward key, a mouse's Forward side button)
+/// before the page does, as [`use_back_handler`] takes Back. When none takes
+/// it, the page sees it as a key or a button press.
+pub fn use_forward_handler(handler: impl FnMut() -> bool + 'static) {
+    use_handler::<ForwardHandlers>(handler, |handlers| &handlers.0);
+}
+
+fn use_handler<T: 'static>(handler: impl FnMut() -> bool + 'static, list: fn(&T) -> &BackHandlers) {
     let runtime = Runtime::current();
     let scope_id = current_scope_id();
     use_hook_with_cleanup(
         move || {
             let mut handler = handler;
-            let handlers = try_consume_context::<Rc<BackHandlers>>()?;
-            let id = handlers.add(move || runtime.in_scope(scope_id, &mut handler));
+            let handlers = try_consume_context::<Rc<T>>()?;
+            let id = list(&handlers).add(move || runtime.in_scope(scope_id, &mut handler));
             Some((handlers, id))
         },
-        |registered| {
+        move |registered| {
             if let Some((handlers, id)) = registered {
-                handlers.remove(id);
+                list(&handlers).remove(id);
             }
         },
     );
@@ -107,5 +132,15 @@ mod tests {
         assert!(!handlers.handle());
         handlers.add(|| false);
         assert!(!handlers.handle());
+    }
+
+    #[test]
+    fn forward_has_its_own_handlers() {
+        let back = BackHandlers::default();
+        let forward = ForwardHandlers::default();
+        back.add(|| true);
+        assert!(!forward.handle());
+        forward.0.add(|| true);
+        assert!(forward.handle());
     }
 }

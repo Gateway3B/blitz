@@ -18,7 +18,7 @@ use crate::KeyboardShortcut;
 use crate::color_scheme::{ColorScheme, WindowColorScheme};
 use crate::event_handlers::WindowEventHandlers;
 use crate::{BlitzShellEvent, DioxusDocument, WindowConfig, contexts::DioxusNativeDocument};
-use dioxus_native_dom::BackHandlers;
+use dioxus_native_dom::{BackHandlers, ForwardHandlers};
 use dioxus_native_dom::{Hidden, WindowVisibility};
 #[cfg(feature = "devtools")]
 use winit::keyboard::{ModifiersState, PhysicalKey};
@@ -51,9 +51,10 @@ pub struct DioxusNativeApplication {
     inner: BlitzApplication<DioxusNativeWindowRenderer>,
     event_handlers: Rc<WindowEventHandlers>,
     back_handlers: Rc<BackHandlers>,
-    /// Whether the app's Back handlers took the Back key's press, so its
-    /// release is swallowed too.
-    back_key_taken: bool,
+    forward_handlers: Rc<ForwardHandlers>,
+    /// The Back or Forward keys and side buttons whose press the app's
+    /// handlers took, so their release is swallowed too.
+    history_taken: HistoryInputs,
     #[cfg(feature = "devtools")]
     devtools_shortcuts: DevtoolsShortcuts,
 }
@@ -79,7 +80,8 @@ impl DioxusNativeApplication {
             inner: BlitzApplication::new(proxy, event_queue),
             event_handlers: Rc::new(WindowEventHandlers::default()),
             back_handlers: Rc::new(BackHandlers::default()),
-            back_key_taken: false,
+            forward_handlers: Rc::new(ForwardHandlers::default()),
+            history_taken: HistoryInputs::default(),
             #[cfg(feature = "devtools")]
             devtools_shortcuts: DevtoolsShortcuts::default(),
         }
@@ -247,6 +249,7 @@ impl ApplicationHandler for DioxusNativeApplication {
                 provide_context(shared);
                 provide_context(self.event_handlers.clone());
                 provide_context(self.back_handlers.clone());
+                provide_context(self.forward_handlers.clone());
             });
 
             // Add shell provider
@@ -294,7 +297,7 @@ impl ApplicationHandler for DioxusNativeApplication {
         if self.handle_devtools_shortcut(window_id, &event) {
             return;
         }
-        if self.handle_back_key(&event) {
+        if self.handle_history_input(&event) {
             return;
         }
         self.event_handlers
@@ -345,29 +348,55 @@ impl ApplicationHandler for DioxusNativeApplication {
 }
 
 impl DioxusNativeApplication {
-    /// The system's Back as a key (Android without the back callback, or a
-    /// keyboard's Back key): the app's Back handlers see its press before the
-    /// page. Whether it was taken, its release with it.
-    fn handle_back_key(&mut self, event: &WindowEvent) -> bool {
-        use winit::event::ElementState;
+    /// Back and Forward as keys (Android without the back callback, a
+    /// keyboard's Back and Forward keys) or as a mouse's side buttons: the
+    /// app's handlers see each press before the page. Whether it was taken,
+    /// its release with it.
+    fn handle_history_input(&mut self, event: &WindowEvent) -> bool {
+        use winit::event::{ButtonSource, ElementState, MouseButton};
         use winit::keyboard::{Key, NamedKey};
-        let WindowEvent::KeyboardInput { event: key, .. } = event else {
-            return false;
-        };
-        if key.logical_key != Key::Named(NamedKey::BrowserBack) {
-            return false;
-        }
-        match key.state {
-            ElementState::Pressed if key.repeat => self.back_key_taken,
-            ElementState::Pressed => {
-                self.back_key_taken = self.back_handlers.handle();
-                if self.back_key_taken {
-                    self.poll_windows();
-                }
-                self.back_key_taken
+        let (input, pressed, repeat) = match event {
+            WindowEvent::KeyboardInput { event: key, .. } => {
+                let input = match key.logical_key {
+                    Key::Named(NamedKey::BrowserBack) => HistoryInput::BackKey,
+                    Key::Named(NamedKey::BrowserForward) => HistoryInput::ForwardKey,
+                    _ => return false,
+                };
+                (input, key.state == ElementState::Pressed, key.repeat)
             }
-            ElementState::Released => std::mem::take(&mut self.back_key_taken),
+            WindowEvent::PointerButton {
+                button: ButtonSource::Mouse(button),
+                state,
+                ..
+            } => {
+                let input = match button {
+                    MouseButton::Back => HistoryInput::BackButton,
+                    MouseButton::Forward => HistoryInput::ForwardButton,
+                    _ => return false,
+                };
+                (input, *state == ElementState::Pressed, false)
+            }
+            _ => return false,
+        };
+        let taken = self.history_taken.get(input);
+        if !pressed {
+            self.history_taken.set(input, false);
+            return taken;
         }
+        if repeat {
+            return taken;
+        }
+        let taken = match input {
+            HistoryInput::BackKey | HistoryInput::BackButton => self.back_handlers.handle(),
+            HistoryInput::ForwardKey | HistoryInput::ForwardButton => {
+                self.forward_handlers.handle()
+            }
+        };
+        self.history_taken.set(input, taken);
+        if taken {
+            self.poll_windows();
+        }
+        taken
     }
 
     /// Let every window's document take up what a handler did.
@@ -383,6 +412,29 @@ impl DioxusNativeApplication {
         for window in self.inner.windows.values_mut() {
             sync_visibility(window, |hidden| hidden.suspended = suspended);
         }
+    }
+}
+
+/// A Back or Forward key, or a mouse's side button.
+#[derive(Clone, Copy)]
+enum HistoryInput {
+    BackKey,
+    ForwardKey,
+    BackButton,
+    ForwardButton,
+}
+
+/// One flag for each [`HistoryInput`].
+#[derive(Default)]
+struct HistoryInputs([bool; 4]);
+
+impl HistoryInputs {
+    fn get(&self, input: HistoryInput) -> bool {
+        self.0[input as usize]
+    }
+
+    fn set(&mut self, input: HistoryInput, taken: bool) {
+        self.0[input as usize] = taken;
     }
 }
 
