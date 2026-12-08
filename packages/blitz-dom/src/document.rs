@@ -3537,6 +3537,11 @@ impl BaseDocument {
     /// and byte offset.
     pub fn find_text_position(&self, x: f32, y: f32) -> Option<(NodeId, usize)> {
         let hit = self.hit(x, y)?;
+        self.text_position_of_hit(&hit)
+    }
+
+    /// [`find_text_position`](Self::find_text_position) for a hit test already made.
+    pub(crate) fn text_position_of_hit(&self, hit: &HitResult) -> Option<(NodeId, usize)> {
         let hit_node = self.get_node(hit.node_id)?;
         let inline_root = hit_node.inline_root_ancestor()?;
         let byte_offset = inline_root.text_offset_at_point(hit.x, hit.y)?;

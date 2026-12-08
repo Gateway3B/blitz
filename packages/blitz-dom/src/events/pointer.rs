@@ -418,7 +418,10 @@ pub(crate) fn handle_pointerdown(
     // A finger only moves focus once it is lifted without panning (see `handle_pointerup`)
     let moves_focus = button == MouseEventButton::Main && !event.is_finger();
 
-    let Some(hit) = doc.hit(x, y) else {
+    // One hit test serves the target, the scrollbar thumb and the text position below:
+    // nothing in between changes what is under the point.
+    let (hit, scrollbar) = doc.hit_with_scrollbar(x, y);
+    let Some(hit) = hit else {
         // Clear text selection when clicking outside any element
         doc.clear_text_selection();
         if moves_focus {
@@ -431,7 +434,7 @@ pub(crate) fn handle_pointerdown(
     // are not dispatched to the page (matching native scrollbars). A
     // faded-out thumb doesn't capture: the click goes to the content.
     if button == MouseEventButton::Main {
-        if let (_, Some(scrollbar)) = doc.hit_with_scrollbar(x, y)
+        if let Some(scrollbar) = scrollbar
             && doc.scrollbar_opacity(scrollbar.node_id) > 0.0
         {
             doc.drag_mode = DragMode::ScrollbarDrag(ScrollbarDragState {
@@ -515,7 +518,7 @@ pub(crate) fn handle_pointerdown(
         ClickTarget::Disabled => (),
         ClickTarget::SelectableText => {
             // Handle text selection for non-input elements
-            if let Some((inline_root_id, byte_offset)) = doc.find_text_position(x, y) {
+            if let Some((inline_root_id, byte_offset)) = doc.text_position_of_hit(&hit) {
                 doc.set_text_selection(inline_root_id, byte_offset, inline_root_id, byte_offset);
                 doc.shell_provider.request_redraw();
             } else {
