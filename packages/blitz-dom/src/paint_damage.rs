@@ -170,6 +170,13 @@ pub(crate) struct PaintDamageState {
     pub(crate) scrolled: Vec<(NodeId, crate::Point<f64>)>,
     /// The move the next frame makes for a scroll, once worked out.
     pub(crate) shift: Option<crate::ScrollShift>,
+    /// How each scroller's overlay scrollbars looked when the last frame was worked out:
+    /// their opacity, and whether one is hovered or dragged. While that stays the same (a
+    /// scrollbar shown while its scroller scrolls), they need nothing painted for it.
+    scrollbar_looks: std::collections::HashMap<NodeId, (f32, bool, bool)>,
+    /// Where each scroll container last painted clipped its content, on whole device
+    /// pixels (see `record_scrollports`).
+    pub(crate) scrollports: std::collections::HashMap<NodeId, Rect>,
 }
 
 impl PaintDamageState {
@@ -182,6 +189,8 @@ impl PaintDamageState {
             backdrops_drawn: true,
             svg_painted: Default::default(),
             selection: Default::default(),
+            scrollbar_looks: Default::default(),
+            scrollports: Default::default(),
             scrolled: Vec::new(),
             shift: None,
         }
@@ -452,8 +461,23 @@ impl BaseDocument {
                 nodes.push(scroller);
             }
         }
-        // Scrollbars fading out are drawn on their scroller: only their strips change.
-        for scroller in self.scrollbars_fading() {
+        // Scrollbars fading out are drawn on their scroller: only their strips change, and
+        // only when their opacity does.
+        let fading = self.scrollbars_fading();
+        let mut looks = std::collections::HashMap::with_capacity(fading.len());
+        for scroller in fading {
+            let on = |scrollbar: Option<crate::node::ScrollbarRef>| {
+                scrollbar.is_some_and(|scrollbar| scrollbar.node_id == scroller)
+            };
+            let look = (
+                self.scrollbar_opacity(scroller),
+                on(self.hovered_scrollbar),
+                on(self.scrollbar_drag_target()),
+            );
+            looks.insert(scroller, look);
+            if self.paint_damage.scrollbar_looks.get(&scroller) == Some(&look) {
+                continue;
+            }
             match self.scrollport_on_screen(scroller) {
                 Some(port) if !nodes.contains(&scroller) => {
                     rects.extend(self.scrollbar_strips(scroller, port.expand()));
@@ -461,6 +485,7 @@ impl BaseDocument {
                 _ => nodes.push(scroller),
             }
         }
+        self.paint_damage.scrollbar_looks = looks;
         nodes.sort_unstable();
         nodes.dedup();
         for id in nodes {
@@ -556,6 +581,22 @@ impl BaseDocument {
 
     /// Record where the boxes painted in a frame were painted (`None` for a box that was
     /// visited but drew nothing visible). `full` is whether the frame painted everything.
+    /// Where the scroll containers painted clipped their content: on whole device pixels,
+    /// in device pixels from the viewport's top left. A scroll moves the pixels inside
+    /// (`scroll_shift.rs`). `full` when everything was painted (containers not listed are
+    /// gone); otherwise containers away from the damage keep their last place.
+    pub fn record_scrollports(
+        &mut self,
+        scrollports: impl IntoIterator<Item = (NodeId, Rect)>,
+        full: bool,
+    ) {
+        let recorded = &mut self.paint_damage.scrollports;
+        if full {
+            recorded.clear();
+        }
+        recorded.extend(scrollports);
+    }
+
     pub fn record_paint(
         &mut self,
         bounds: impl IntoIterator<Item = (NodeId, Option<Rect>)>,

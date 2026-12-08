@@ -124,8 +124,9 @@ pub fn paint_scene_damaged(
         generator.paint_scene(&mut filtered);
     }
 
-    let painted = generator.into_painted();
+    let (painted, scrollports) = generator.into_painted();
     doc.record_paint(painted, damage.is_none());
+    doc.record_scrollports(scrollports, damage.is_none());
 }
 
 #[cfg(feature = "custom-widget")]

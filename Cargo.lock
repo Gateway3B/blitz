@@ -332,7 +332,7 @@ checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
 [[package]]
 name = "anyrender"
 version = "0.15.1"
-source = "git+https://github.com/Gateway3B/anyrender?rev=300ede1eeb35f7bb1f27c6b7204feaef17f2d6fc#300ede1eeb35f7bb1f27c6b7204feaef17f2d6fc"
+source = "git+https://github.com/Gateway3B/anyrender?rev=a8184b2ac9c1c8748406d44151de176cbf2ba522#a8184b2ac9c1c8748406d44151de176cbf2ba522"
 dependencies = [
  "image_filters_types",
  "kurbo",
@@ -345,7 +345,7 @@ dependencies = [
 [[package]]
 name = "anyrender_serialize"
 version = "0.9.0"
-source = "git+https://github.com/Gateway3B/anyrender?rev=300ede1eeb35f7bb1f27c6b7204feaef17f2d6fc#300ede1eeb35f7bb1f27c6b7204feaef17f2d6fc"
+source = "git+https://github.com/Gateway3B/anyrender?rev=a8184b2ac9c1c8748406d44151de176cbf2ba522#a8184b2ac9c1c8748406d44151de176cbf2ba522"
 dependencies = [
  "anyrender",
  "image",
@@ -363,7 +363,7 @@ dependencies = [
 [[package]]
 name = "anyrender_skia"
 version = "0.13.1"
-source = "git+https://github.com/Gateway3B/anyrender?rev=300ede1eeb35f7bb1f27c6b7204feaef17f2d6fc#300ede1eeb35f7bb1f27c6b7204feaef17f2d6fc"
+source = "git+https://github.com/Gateway3B/anyrender?rev=a8184b2ac9c1c8748406d44151de176cbf2ba522#a8184b2ac9c1c8748406d44151de176cbf2ba522"
 dependencies = [
  "anyrender",
  "ash",
@@ -396,7 +396,7 @@ dependencies = [
 [[package]]
 name = "anyrender_svg"
 version = "0.16.0"
-source = "git+https://github.com/Gateway3B/anyrender?rev=300ede1eeb35f7bb1f27c6b7204feaef17f2d6fc#300ede1eeb35f7bb1f27c6b7204feaef17f2d6fc"
+source = "git+https://github.com/Gateway3B/anyrender?rev=a8184b2ac9c1c8748406d44151de176cbf2ba522#a8184b2ac9c1c8748406d44151de176cbf2ba522"
 dependencies = [
  "anyrender",
  "image",
@@ -408,7 +408,7 @@ dependencies = [
 [[package]]
 name = "anyrender_tiny_skia"
 version = "0.1.1"
-source = "git+https://github.com/Gateway3B/anyrender?rev=300ede1eeb35f7bb1f27c6b7204feaef17f2d6fc#300ede1eeb35f7bb1f27c6b7204feaef17f2d6fc"
+source = "git+https://github.com/Gateway3B/anyrender?rev=a8184b2ac9c1c8748406d44151de176cbf2ba522#a8184b2ac9c1c8748406d44151de176cbf2ba522"
 dependencies = [
  "anyrender",
  "bytemuck",
@@ -424,7 +424,7 @@ dependencies = [
 [[package]]
 name = "anyrender_vello"
 version = "0.16.1"
-source = "git+https://github.com/Gateway3B/anyrender?rev=300ede1eeb35f7bb1f27c6b7204feaef17f2d6fc#300ede1eeb35f7bb1f27c6b7204feaef17f2d6fc"
+source = "git+https://github.com/Gateway3B/anyrender?rev=a8184b2ac9c1c8748406d44151de176cbf2ba522#a8184b2ac9c1c8748406d44151de176cbf2ba522"
 dependencies = [
  "anyrender",
  "debug_timer 0.1.3 (registry+https://github.com/rust-lang/crates.io-index)",
@@ -442,7 +442,7 @@ dependencies = [
 [[package]]
 name = "anyrender_vello_cpu"
 version = "0.19.0"
-source = "git+https://github.com/Gateway3B/anyrender?rev=300ede1eeb35f7bb1f27c6b7204feaef17f2d6fc#300ede1eeb35f7bb1f27c6b7204feaef17f2d6fc"
+source = "git+https://github.com/Gateway3B/anyrender?rev=a8184b2ac9c1c8748406d44151de176cbf2ba522#a8184b2ac9c1c8748406d44151de176cbf2ba522"
 dependencies = [
  "anyrender",
  "bytemuck",
@@ -460,7 +460,7 @@ dependencies = [
 [[package]]
 name = "anyrender_vello_gpu"
 version = "0.12.1"
-source = "git+https://github.com/Gateway3B/anyrender?rev=300ede1eeb35f7bb1f27c6b7204feaef17f2d6fc#300ede1eeb35f7bb1f27c6b7204feaef17f2d6fc"
+source = "git+https://github.com/Gateway3B/anyrender?rev=a8184b2ac9c1c8748406d44151de176cbf2ba522#a8184b2ac9c1c8748406d44151de176cbf2ba522"
 dependencies = [
  "anyrender",
  "debug_timer 0.1.3 (registry+https://github.com/rust-lang/crates.io-index)",
@@ -4458,7 +4458,7 @@ dependencies = [
 [[package]]
 name = "image_filters_types"
 version = "0.1.0"
-source = "git+https://github.com/Gateway3B/anyrender?rev=300ede1eeb35f7bb1f27c6b7204feaef17f2d6fc#300ede1eeb35f7bb1f27c6b7204feaef17f2d6fc"
+source = "git+https://github.com/Gateway3B/anyrender?rev=a8184b2ac9c1c8748406d44151de176cbf2ba522#a8184b2ac9c1c8748406d44151de176cbf2ba522"
 dependencies = [
  "kurbo",
  "peniko",
@@ -6525,7 +6525,7 @@ dependencies = [
 [[package]]
 name = "pixels_window_renderer"
 version = "0.10.0"
-source = "git+https://github.com/Gateway3B/anyrender?rev=300ede1eeb35f7bb1f27c6b7204feaef17f2d6fc#300ede1eeb35f7bb1f27c6b7204feaef17f2d6fc"
+source = "git+https://github.com/Gateway3B/anyrender?rev=a8184b2ac9c1c8748406d44151de176cbf2ba522#a8184b2ac9c1c8748406d44151de176cbf2ba522"
 dependencies = [
  "anyrender",
  "debug_timer 0.1.3 (registry+https://github.com/rust-lang/crates.io-index)",
@@ -8046,7 +8046,7 @@ dependencies = [
 [[package]]
 name = "softbuffer_window_renderer"
 version = "0.10.0"
-source = "git+https://github.com/Gateway3B/anyrender?rev=300ede1eeb35f7bb1f27c6b7204feaef17f2d6fc#300ede1eeb35f7bb1f27c6b7204feaef17f2d6fc"
+source = "git+https://github.com/Gateway3B/anyrender?rev=a8184b2ac9c1c8748406d44151de176cbf2ba522#a8184b2ac9c1c8748406d44151de176cbf2ba522"
 dependencies = [
  "anyrender",
  "debug_timer 0.1.3 (registry+https://github.com/rust-lang/crates.io-index)",
@@ -10300,7 +10300,7 @@ dependencies = [
 [[package]]
 name = "wgpu_context"
 version = "0.11.0"
-source = "git+https://github.com/Gateway3B/anyrender?rev=300ede1eeb35f7bb1f27c6b7204feaef17f2d6fc#300ede1eeb35f7bb1f27c6b7204feaef17f2d6fc"
+source = "git+https://github.com/Gateway3B/anyrender?rev=a8184b2ac9c1c8748406d44151de176cbf2ba522#a8184b2ac9c1c8748406d44151de176cbf2ba522"
 dependencies = [
  "futures-intrusive",
  "objc2-core-graphics",

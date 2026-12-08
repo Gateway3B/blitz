@@ -106,7 +106,7 @@ impl Node {
     /// The scrollport (padding box) in (unscaled) CSS px relative to the
     /// node's border-box origin. Taffy has content-box helpers but none for
     /// the padding box.
-    fn scrollport(&self) -> KurboRect {
+    pub(crate) fn scrollport(&self) -> KurboRect {
         let layout = self.final_layout();
         KurboRect::new(
             layout.border.left as f64,
@@ -120,6 +120,16 @@ impl Node {
     /// (unscaled) CSS px relative to the node's border-box origin. `None`
     /// if there is no scrollable overflow in that axis.
     pub fn scrollbar_thumb(&self, axis: AbsoluteAxis) -> Option<KurboRect> {
+        self.scrollbar_thumb_at(axis, *self.scroll_offset())
+    }
+
+    /// [`scrollbar_thumb`](Self::scrollbar_thumb) as it is with the content scrolled to
+    /// `scroll_offset`.
+    pub(crate) fn scrollbar_thumb_at(
+        &self,
+        axis: AbsoluteAxis,
+        scroll_offset: crate::Point<f64>,
+    ) -> Option<KurboRect> {
         // Matches Chromium's overlay thumb in its interactive state.
         const THUMB_THICKNESS: f64 = 10.0;
         const THIN_THUMB_THICKNESS: f64 = 6.0;
@@ -142,8 +152,8 @@ impl Node {
 
         let port = self.scrollport();
         let (viewport_len, scroll_offset) = match axis {
-            AbsoluteAxis::Horizontal => (port.width(), self.scroll_offset().x),
-            AbsoluteAxis::Vertical => (port.height(), self.scroll_offset().y),
+            AbsoluteAxis::Horizontal => (port.width(), scroll_offset.x),
+            AbsoluteAxis::Vertical => (port.height(), scroll_offset.y),
         };
         let thumb_len = (viewport_len * viewport_len / (viewport_len + scroll_extent))
             .max(MIN_THUMB_LENGTH)

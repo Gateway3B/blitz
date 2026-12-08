@@ -763,7 +763,7 @@ fn a_scroll_moves_the_last_frame_and_paints_only_the_strip() {
         scroll_rows(40)
     ));
     let scroller = frames.node("#s");
-    for y in [30.0, 47.0, 20.0, 110.0] {
+    for (frame, y) in [30.0, 47.0, 20.0, 110.0].into_iter().enumerate() {
         frames
             .harness
             .base_mut()
@@ -771,13 +771,28 @@ fn a_scroll_moves_the_last_frame_and_paints_only_the_strip() {
         let damage = frames.frame();
         let shift = frames.last_shift.expect("the scroll is a move");
         assert_eq!(shift.rect, Rect::new(0.0, 20.0, 150.0, 140.0));
-        // The uncovered strip and the scrollbar's, not the whole box
-        let painted: f64 = rects(damage.clone()).iter().map(|rect| rect.area()).sum();
-        // (with 2 px of slack around each, and the 8 px of "Above"'s text that reach in,
-        // which the sum counts twice where they overlap the strip): the box is 18000
-        let strip =
-            (shift.dy.unsigned_abs() as f64 + 4.0) * 154.0 + 18.0 * 124.0 + 2.0 * 12.0 * 154.0;
+        // The uncovered strip and the scrollbar thumb, where it is and where the move
+        // carried it, not the whole box: with 2 px of slack around each, the 8 px of
+        // "Above"'s text that reach in, and what joining nearby rectangles adds (64 x 64 at
+        // most). The box is 18000.
+        let damage = rects(damage.clone());
+        let painted: f64 = damage.iter().map(|rect| rect.area()).sum();
+        let thumbs = 2.0 * 19.0 * 40.0;
+        let strip = (shift.dy.unsigned_abs() as f64 + 4.0) * 154.0
+            + thumbs
+            + 2.0 * 12.0 * 154.0
+            + 64.0 * 64.0;
         assert!(painted <= strip, "{painted} > {strip}");
+        // Once the scrollbar has appeared, its whole strip is not painted again while it
+        // stays shown
+        if frame > 0 {
+            assert!(
+                !damage
+                    .iter()
+                    .any(|rect| rect.x0 >= 130.0 && rect.height() >= 120.0),
+                "{damage:?}"
+            );
+        }
     }
     // A move as tall as the box uncovers all of it: painted whole
     frames
@@ -800,6 +815,51 @@ fn a_scroll_at_a_fractional_scale_moves_by_whole_pixels() {
     );
     let scroller = frames.node("#s");
     for y in [10.0, 10.3, 33.7, 0.0] {
+        frames
+            .harness
+            .base_mut()
+            .scroll_to(scroller, 0.0, y, ScrollBehavior::Instant);
+        frames.frame();
+        assert!(frames.last_shift.is_some());
+    }
+}
+
+#[test]
+fn a_shadow_over_a_scroller_is_not_dragged_along_by_a_scroll() {
+    // A header's shadow drawn over the top of a list: the move carries its pixels down
+    // the list when it scrolls up, and they are painted again there.
+    let mut frames = Frames::new(&format!(
+        r#"<div id="s" style="height:120px; width:150px; overflow:auto">{}</div>
+           <div style="position:absolute; top:0; left:0; width:150px; height:10px;
+                       background:white; box-shadow:0 4px 6px black"></div>"#,
+        scroll_rows(40)
+    ));
+    let scroller = frames.node("#s");
+    for y in [80.0, 60.0, 37.0, 12.0, 50.0] {
+        frames
+            .harness
+            .base_mut()
+            .scroll_to(scroller, 0.0, y, ScrollBehavior::Instant);
+        frames.frame();
+        assert!(frames.last_shift.is_some());
+    }
+}
+
+#[test]
+fn a_scroller_with_edges_between_pixels_scrolls_exactly() {
+    // At 1.5, a box 7 px from the left and 13 px down has its edges halfway through a
+    // device pixel; paint snaps the scroller's clip to whole pixels. Each frame matches a
+    // full repaint (`Frames::frame`).
+    let mut frames = Frames::with_scale(
+        &format!(
+            r#"<div style="height:13px">Above</div>
+               <div id="s" style="margin-left:7px; height:70px; width:101px; overflow:auto">{}</div>"#,
+            scroll_rows(30)
+        ),
+        1.5,
+    );
+    let scroller = frames.node("#s");
+    for y in [10.0, 20.0, 33.0, 12.0] {
         frames
             .harness
             .base_mut()

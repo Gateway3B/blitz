@@ -150,6 +150,9 @@ pub struct BlitzDomPainter<'dom, 'a> {
     pub(crate) damage: Option<Vec<Rect>>,
     /// Where each box visited was painted, for the document's paint damage.
     pub(crate) painted: RefCell<Vec<(NodeId, Option<Rect>)>>,
+    /// Where each scroll container painted visited clipped its content, snapped to whole
+    /// device pixels (see `snap_scrollport`), in screen coordinates.
+    pub(crate) scrollports: RefCell<Scrollports>,
     /// The captured element whose view transition image is being painted,
     /// if one is (see `view_transition.rs`).
     pub(crate) painting_image_of: std::cell::Cell<Option<NodeId>>,
@@ -214,6 +217,7 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
             resources,
             damage: None,
             painted: RefCell::new(Vec::new()),
+            scrollports: RefCell::new(Vec::new()),
             painting_image_of: std::cell::Cell::new(None),
             color_filters: Default::default(),
         }
@@ -241,9 +245,10 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
         })
     }
 
-    /// Where each box visited was painted.
-    pub(crate) fn into_painted(self) -> Vec<(NodeId, Option<Rect>)> {
-        self.painted.into_inner()
+    /// Where each box visited was painted, and where each scroll container clipped its
+    /// content.
+    pub(crate) fn into_painted(self) -> (Vec<(NodeId, Option<Rect>)>, Scrollports) {
+        (self.painted.into_inner(), self.scrollports.into_inner())
     }
 
     /// Draw the current tree to current render surface
@@ -267,23 +272,8 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
         };
         let root_id = root_element.id;
         // Only the damage is painted: everything else is left as the last frame drew it.
-        let initial = Vec2::new(self.initial_x, self.initial_y);
-        if let Some(damage) = &self.damage {
-            // One rectangle (the usual damage) clips as a rectangle, which a renderer can do
-            // without masking what is drawn: vello_gpu intersects every fill with a clip
-            // path, so a large opaque fill under a path clip became alpha strips across the
-            // whole damage. Opening a bottom sheet on a Galaxy Tab A took 24 ms of GPU a frame
-            // (37 at the 90th percentile) that way.
-            if let [rect] = damage.as_slice() {
-                scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &(*rect + initial));
-            } else {
-                let mut clip = kurbo::BezPath::new();
-                for rect in damage {
-                    clip.extend((*rect + initial).path_elements(0.1));
-                }
-                scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip);
-            }
-        }
+        // The renderer keeps what is drawn to the damage (`render_damaged`), so nothing here
+        // clips to it; what lies wholly outside it is left out (`outside_damage`).
         let bg_width = (self.width as f32).max(root_element.final_layout().size.width);
         let bg_height = (self.height as f32).max(root_element.final_layout().size.height);
 
@@ -374,9 +364,6 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
             }
         }
         self.paint_select_overlay(scene);
-        if self.damage.is_some() {
-            scene.pop_layer();
-        }
     }
 
     fn paint_select_overlay(&self, scene: &mut impl PaintScene) {
@@ -846,6 +833,18 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
                         // TODO: allow layers with opacity to be unclipped (overflow: visible)
                         let clip = if is_text_input {
                             &cx.frame.text_input_clip_shape()
+                        } else if should_clip && node.is_scroll_container() {
+                            let (clip, on_screen) = snap_scrollport(
+                                cx.transform,
+                                overflow_clip_shape(&cx.frame, clipped_axes),
+                            );
+                            if let Some(rect) = on_screen {
+                                let initial = Vec2::new(self.initial_x, self.initial_y);
+                                self.scrollports
+                                    .borrow_mut()
+                                    .push((node_id, rect - initial));
+                            }
+                            &clip.clone()
                         } else {
                             &overflow_clip_shape(&cx.frame, clipped_axes)
                         };
@@ -2122,6 +2121,42 @@ fn overflow_clip_shape(
         }
         _ => frame.padding_box_shape(),
     }
+}
+
+/// Where scroll containers clipped their content, by container (see `snap_scrollport`).
+pub(crate) type Scrollports = Vec<(NodeId, Rect)>;
+
+/// A scroll container's clip (`overflow_clip_shape`) moved to whole device pixels, as
+/// browsers snap it, and where it is in the scene. Its content then never shares a pixel
+/// with what lies outside it, so a scroll can move its pixels and paint only what it
+/// uncovers (`blitz-dom`'s `scroll_shift.rs`, which reads where it was drawn). Left as it is,
+/// with no place, when rounded or when `transform` does more than translate.
+fn snap_scrollport(
+    transform: Affine,
+    clip: anyrender::NonUniformRoundedRect,
+) -> (anyrender::NonUniformRoundedRect, Option<Rect>) {
+    let [a, b, c, d, x, y] = transform.as_coeffs();
+    let radii = clip.radii;
+    let square = [
+        radii.top_left,
+        radii.top_right,
+        radii.bottom_right,
+        radii.bottom_left,
+    ]
+    .iter()
+    .all(|radius| radius.x == 0.0 && radius.y == 0.0);
+    if a != 1.0 || b != 0.0 || c != 0.0 || d != 1.0 || !square {
+        return (clip, None);
+    }
+    let rect = clip.rect;
+    let on_screen = Rect::new(
+        (rect.x0 + x).round(),
+        (rect.y0 + y).round(),
+        (rect.x1 + x).round(),
+        (rect.y1 + y).round(),
+    );
+    let snapped = anyrender::NonUniformRoundedRect::from(on_screen - Vec2::new(x, y));
+    (snapped, Some(on_screen))
 }
 
 /// A scroll offset in device pixels, moved to the nearest whole one for painting.

@@ -53,8 +53,16 @@ impl BaseDocument {
     /// left, cut to the boxes that clip it and to the viewport; `None` if anything between
     /// it and the page scales, rotates or skews it.
     pub(crate) fn scrollport_on_screen(&self, node_id: NodeId) -> Option<Rect> {
+        self.scrollport_on_screen_unclipped(node_id)
+            .map(|(port, _)| port)
+    }
+
+    /// [`scrollport_on_screen`](Self::scrollport_on_screen), and the scrollport on screen
+    /// before anything clips it.
+    fn scrollport_on_screen_unclipped(&self, node_id: NodeId) -> Option<(Rect, Rect)> {
         let scale = self.viewport.scale_f64();
         let mut rect: Option<Rect> = None;
+        let mut own: Option<Rect> = None;
         let mut current = Some(node_id);
         while let Some(id) = current {
             let node = self.get_node(id)?;
@@ -83,6 +91,25 @@ impl BaseDocument {
                     (page.x1 - scroll.x) * scale,
                     (page.y1 - scroll.y) * scale,
                 );
+                // Where paint clipped the scroller's own content, on whole pixels, when
+                // it is close to the layout's (paint places boxes at rounded positions)
+                let port = match self.paint_damage.scrollports.get(&id) {
+                    Some(painted)
+                        if id == node_id
+                            && [
+                                painted.x0 - port.x0,
+                                painted.y0 - port.y0,
+                                painted.x1 - port.x1,
+                                painted.y1 - port.y1,
+                            ]
+                            .iter()
+                            .all(|d| d.abs() <= scale) =>
+                    {
+                        *painted
+                    }
+                    _ => port,
+                };
+                own.get_or_insert(port);
                 rect = Some(match rect {
                     Some(rect) => rect.intersect(port),
                     None => port,
@@ -96,7 +123,7 @@ impl BaseDocument {
         }
         let (width, height) = self.viewport.window_size;
         let rect = rect?.intersect(Rect::new(0.0, 0.0, width as f64, height as f64));
-        (rect.width() > 0.0 && rect.height() > 0.0).then_some(rect)
+        (rect.width() > 0.0 && rect.height() > 0.0).then_some((rect, own?))
     }
 
     /// Whether what is under `scroller`'s content looks the same everywhere, and nothing
@@ -213,7 +240,7 @@ impl BaseDocument {
         {
             return false;
         }
-        let Some(port) = self.scrollport_on_screen(scroller) else {
+        let Some((port, own_port)) = self.scrollport_on_screen_unclipped(scroller) else {
             return false;
         };
         let scale = self.viewport.scale_f64();
@@ -224,12 +251,14 @@ impl BaseDocument {
         let dx = ((old.x * scale).round() - (new.x * scale).round()) as i32;
         let dy = ((old.y * scale).round() - (new.y * scale).round()) as i32;
         // Moved, in whole pixels; the edges of the port that fall inside a pixel are
-        // painted again
+        // painted again. Geometry summed in `f32` lands a hair off a whole pixel (325.00001):
+        // that is the whole pixel.
+        const NOISE: f64 = 1.0 / 64.0;
         let inner = Rect::new(
-            port.x0.ceil(),
-            port.y0.ceil(),
-            port.x1.floor(),
-            port.y1.floor(),
+            (port.x0 - NOISE).ceil(),
+            (port.y0 - NOISE).ceil(),
+            (port.x1 + NOISE).floor(),
+            (port.y1 + NOISE).floor(),
         );
         if inner.width() <= 0.0
             || inner.height() <= 0.0
@@ -257,11 +286,11 @@ impl BaseDocument {
             Rect::new(port.x0, port.y0, port.x1, inner.y0),
             Rect::new(port.x0, inner.y1, port.x1, port.y1),
         ] {
-            if edge.width() > 0.01 && edge.height() > 0.01 {
+            if edge.width() > NOISE && edge.height() > NOISE {
                 rects.push(edge.expand());
             }
         }
-        rects.extend(self.scrollbar_strips(scroller, inner));
+        rects.extend(self.moved_scrollbar_thumbs(scroller, old, (dx, dy), own_port, inner));
         // What lies over the port without moving with its content
         let ancestors: Vec<NodeId> = {
             let mut ids = Vec::new();
@@ -277,28 +306,96 @@ impl BaseDocument {
             let Some(painted) = node.try_layout_data().and_then(|data| data.paint_bounds) else {
                 continue;
             };
-            if id == scroller || ancestors.contains(&id) || !painted.overlaps(inner) {
+            // Touching it by a hair of float noise is not overlapping it
+            let overlap = painted.intersect(inner);
+            if id == scroller
+                || ancestors.contains(&id)
+                || overlap.width() <= NOISE
+                || overlap.height() <= NOISE
+            {
                 continue;
             }
+            // What it drew over the port moved with the pixels: it is painted again there
+            // too (a header's shadow over the top of a list would otherwise be dragged down
+            // the list as it scrolls up)
+            let moved = (overlap + kurbo::Vec2::new(dxf, dyf)).intersect(inner);
             match self.scrolls_with(id, scroller) {
                 Some(true) => {}
-                // Stuck inside it: where it was and where it is now
+                // Stuck inside it: where it was, where that moved, and where it is now
                 Some(false) => {
-                    over.push(painted.intersect(inner));
+                    over.extend([overlap, moved]);
                     if let Some(now) = self.paint_extent(id) {
                         over.push(now.intersect(inner));
                     }
                 }
-                None => over.push(painted.intersect(inner)),
+                None => over.extend([overlap, moved]),
             }
         }
         rects.extend(over.into_iter().filter(|rect| rect.area() > 0.0));
+        // Scrollers inside moved with the pixels: where they were painted is no more
+        let moved: Vec<NodeId> = self
+            .paint_damage
+            .scrollports
+            .keys()
+            .copied()
+            .filter(|&id| id != scroller && self.scrolls_with(id, scroller).is_some())
+            .collect();
+        for id in moved {
+            self.paint_damage.scrollports.remove(&id);
+        }
         self.paint_damage.shift = Some(ScrollShift {
             rect: inner,
             dx,
             dy,
         });
         true
+    }
+
+    /// Where `scroller`'s overlay scrollbar thumbs need drawing again after its content
+    /// moved by `shift` from `old` (device pixels, inside `port`): where they are now, and
+    /// where the move carried the old thumbs' pixels. `own_port` is the scrollport on
+    /// screen before clipping, where the thumbs are placed.
+    fn moved_scrollbar_thumbs(
+        &self,
+        scroller: NodeId,
+        old: Point<f64>,
+        shift: (i32, i32),
+        own_port: Rect,
+        port: Rect,
+    ) -> Vec<Rect> {
+        use taffy::AbsoluteAxis;
+        let Some(node) = self.get_node(scroller) else {
+            return Vec::new();
+        };
+        let scale = self.viewport.scale_f64();
+        let local = node.scrollport();
+        // The thumb's contrast stroke and antialiasing reach past its rectangle
+        let reach = (2.0 * scale).ceil() + 1.0;
+        let on_screen = |thumb: Rect| {
+            Rect::new(
+                own_port.x0 + (thumb.x0 - local.x0) * scale,
+                own_port.y0 + (thumb.y0 - local.y0) * scale,
+                own_port.x0 + (thumb.x1 - local.x0) * scale,
+                own_port.y0 + (thumb.y1 - local.y0) * scale,
+            )
+            .inflate(reach, reach)
+            .expand()
+        };
+        let moved = kurbo::Vec2::new(shift.0 as f64, shift.1 as f64);
+        let mut rects = Vec::new();
+        for axis in [AbsoluteAxis::Vertical, AbsoluteAxis::Horizontal] {
+            if !node.wants_scrollbar(axis) {
+                continue;
+            }
+            if let Some(thumb) = node.scrollbar_thumb(axis) {
+                rects.push(on_screen(thumb).intersect(port));
+            }
+            if let Some(thumb) = node.scrollbar_thumb_at(axis, old) {
+                rects.push((on_screen(thumb) + moved).intersect(port));
+            }
+        }
+        rects.retain(|rect| rect.width() > 0.0 && rect.height() > 0.0);
+        rects
     }
 
     /// Where `scroller`'s overlay scrollbars draw inside `port` (device pixels), on the
