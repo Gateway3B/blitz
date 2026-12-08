@@ -147,10 +147,11 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   work; apps drive the rest with `BaseDocument::media_*` or Dioxus Native's
   `MediaHandle` (from `onmounted`) and get `onplay`, `ontimeupdate`, ... Tests
   `media_events` (a fake provider) and blitz-shell's provider tests (a
-  generated WAV, played on this machine's output). Not yet: a `<video>`'s
-  frames, streaming (a source is fetched whole, so a long YouTube stream for
-  tawny is out), Opus, `playbackRate`, checked on Android (rodio plays there
-  in Swift Circuits). Uses (2026-12-07): keyscribe's score and passage
+  generated WAV, played on this machine's output). On the Tab A the latency
+  probe's `media` feature (a second of tone, muted) opens an AAudio stream
+  and gets loadedmetadata, play, playing, timeupdate and ended on time. Not
+  yet: a `<video>`'s frames, streaming (a source is fetched whole, so a long
+  YouTube stream for tawny is out), Opus, `playbackRate`. Uses (2026-12-07): keyscribe's score and passage
   playback and its camera preview, tawny's video player, all driven by page
   scripts through data attributes, so each still needs its scripts ported to
   the Rust API.
