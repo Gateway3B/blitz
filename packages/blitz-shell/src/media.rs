@@ -16,6 +16,16 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 #[cfg(feature = "video")]
+mod dash;
+#[cfg(feature = "video")]
+mod fetch;
+#[cfg(feature = "video")]
+mod fmp4;
+#[cfg(feature = "video")]
+mod sound;
+#[cfg(feature = "video")]
+mod stream;
+#[cfg(feature = "video")]
 mod video;
 
 /// How often a playing source reports its position.
@@ -26,6 +36,18 @@ enum Command {
         id: MediaId,
         bytes: Bytes,
         tick: MediaTick,
+    },
+    /// A source whose sound is still opening: hold what it is asked meanwhile
+    #[cfg(feature = "video")]
+    Expect(MediaId),
+    /// That sound, opened
+    #[cfg(feature = "video")]
+    LoadStreamed {
+        id: MediaId,
+        sound: sound::StreamedSound,
+        tick: MediaTick,
+        /// Given the sound's clock once it plays
+        clock: Arc<LateClock>,
     },
     Play(MediaId),
     Pause(MediaId),
@@ -45,6 +67,9 @@ pub struct RodioMediaProvider {
     /// Sources with pictures
     #[cfg(feature = "video")]
     videos: Mutex<HashMap<MediaId, video::VideoPlayer>>,
+    /// Where streamed sources' segments come from
+    #[cfg(feature = "video")]
+    fetch: Arc<dyn fetch::Fetch>,
 }
 
 impl Default for RodioMediaProvider {
@@ -67,6 +92,8 @@ impl RodioMediaProvider {
             positions,
             #[cfg(feature = "video")]
             videos: Mutex::default(),
+            #[cfg(feature = "video")]
+            fetch: Arc::new(fetch::HttpFetch),
         }
     }
 
@@ -84,8 +111,111 @@ fn decoder(bytes: &Bytes) -> Result<Decoder<Cursor<Bytes>>, String> {
         .map_err(|error| error.to_string())
 }
 
+#[cfg(feature = "video")]
+impl RodioMediaProvider {
+    /// A DASH manifest: its H.264 pictures and AAC sound, each fetched a
+    /// segment at a time as it plays (see `dash`, `stream`)
+    fn load_manifest(&self, id: MediaId, bytes: &Bytes, tick: MediaTick) -> Result<Option<f64>, String> {
+        let text = std::str::from_utf8(bytes).map_err(|error| error.to_string())?;
+        let manifest = dash::parse(text)?;
+        let duration = manifest.duration.ok_or("a manifest without a duration")?;
+        let pictures = manifest.pictures().cloned();
+        let sounds = manifest.sound().cloned();
+        if pictures.is_none() && sounds.is_none() {
+            return Err("nothing in the manifest plays here (H.264 and AAC do)".into());
+        }
+        let fetch = self.fetch.clone();
+        let clock = Arc::new(LateClock::default());
+        let has_sound = sounds.is_some();
+        if let Some(representation) = sounds {
+            self.positions
+                .lock()
+                .unwrap()
+                .insert(id, MediaPosition::default());
+            self.send(Command::Expect(id));
+            let (commands, positions, clock, fetch, tick) = (
+                self.commands.lock().unwrap().clone(),
+                self.positions.clone(),
+                clock.clone(),
+                fetch.clone(),
+                tick.clone(),
+            );
+            let _ = std::thread::Builder::new()
+                .name("blitz-sound-open".into())
+                .spawn(move || {
+                    match stream::Stream::open(fetch, &representation)
+                        .and_then(sound::StreamedSound::start)
+                    {
+                        Ok(sound) => {
+                            let _ = commands.send(Command::LoadStreamed {
+                                id,
+                                sound,
+                                tick,
+                                clock,
+                            });
+                        }
+                        // The pictures keep their own time
+                        Err(_) => {
+                            positions.lock().unwrap().remove(&id);
+                            clock.fail();
+                        }
+                    }
+                });
+        }
+        if let Some(representation) = pictures {
+            let size = (representation.width, representation.height);
+            let open: video::OpenPictures = Box::new(move || {
+                let stream = stream::Stream::open(fetch, &representation)?;
+                Ok(Box::new(stream::StreamedPictures::new(stream)?)
+                    as Box<dyn video::PictureSource>)
+            });
+            let player = video::VideoPlayer::start_streamed(
+                open,
+                size,
+                duration,
+                tick,
+                has_sound.then_some(clock as Arc<dyn video::SoundClock>),
+            )?;
+            self.videos.lock().unwrap().insert(id, player);
+        }
+        Ok(Some(duration))
+    }
+}
+
+/// The sound's clock, once its stream has opened and plays; until then the
+/// pictures hold, and if it never can they keep their own time
+#[cfg(feature = "video")]
+#[derive(Default)]
+struct LateClock {
+    sound: std::sync::OnceLock<Arc<dyn video::SoundClock>>,
+    failed: std::sync::atomic::AtomicBool,
+}
+
+#[cfg(feature = "video")]
+impl LateClock {
+    fn fail(&self) {
+        self.failed
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+#[cfg(feature = "video")]
+impl video::SoundClock for LateClock {
+    fn seconds(&self) -> Option<f64> {
+        self.sound.get()?.seconds()
+    }
+
+    fn opening(&self) -> bool {
+        self.sound.get().is_none() && !self.failed.load(std::sync::atomic::Ordering::Relaxed)
+    }
+}
+
 impl MediaProvider for RodioMediaProvider {
     fn load(&self, id: MediaId, bytes: Bytes, tick: MediaTick) -> Result<Option<f64>, String> {
+        #[cfg(feature = "video")]
+        if dash::is_manifest(&bytes) {
+            return self.load_manifest(id, &bytes, tick);
+        }
         // The sound of a video, alone (see `video::sound_alone`)
         #[cfg(feature = "video")]
         let sound_bytes = video::sound_alone(&bytes).unwrap_or_else(|| bytes.clone());
@@ -207,10 +337,19 @@ impl MediaProvider for RodioMediaProvider {
     }
 }
 
+/// What a track plays
+enum Sound {
+    /// A whole file
+    Whole(Bytes),
+    /// A stream fetched as it plays
+    #[cfg(feature = "video")]
+    Streamed(sound::StreamedSound),
+}
+
 /// A loaded source on the media thread
 struct Track {
     player: Player,
-    bytes: Bytes,
+    sound: Sound,
     tick: MediaTick,
     /// Asked to play (and not run out)
     playing: bool,
@@ -219,16 +358,42 @@ struct Track {
 impl Track {
     /// Queue the source again after it ran out, at `seconds`
     fn requeue(&self, seconds: f64) {
-        if let Ok(decoder) = decoder(&self.bytes) {
-            self.player.append(decoder);
-            let _ = self.player.try_seek(Duration::from_secs_f64(seconds));
+        match &self.sound {
+            Sound::Whole(bytes) => {
+                if let Ok(decoder) = decoder(bytes) {
+                    self.player.append(decoder);
+                    let _ = self.player.try_seek(Duration::from_secs_f64(seconds));
+                }
+            }
+            #[cfg(feature = "video")]
+            Sound::Streamed(sound) => {
+                sound.seek(seconds);
+                self.player.append(sound.source());
+            }
         }
     }
+
+    fn seconds(&self) -> f64 {
+        match &self.sound {
+            Sound::Whole(_) => self.player.get_pos().as_secs_f64(),
+            #[cfg(feature = "video")]
+            Sound::Streamed(sound) => sound.seconds(),
+        }
+    }
+}
+
+/// What a source whose sound is still opening was asked meanwhile
+#[derive(Default)]
+struct Waiting {
+    playing: bool,
+    seek: Option<f64>,
+    volume: Option<f32>,
 }
 
 fn run(commands: Receiver<Command>, positions: Positions) {
     let mut output: Option<MixerDeviceSink> = None;
     let mut tracks: HashMap<MediaId, Track> = HashMap::new();
+    let mut waiting: HashMap<MediaId, Waiting> = HashMap::new();
     loop {
         let wait = if tracks.values().any(|track| track.playing) {
             TICK
@@ -236,7 +401,7 @@ fn run(commands: Receiver<Command>, positions: Positions) {
             Duration::from_secs(3600)
         };
         match commands.recv_timeout(wait) {
-            Ok(command) => apply(command, &mut output, &mut tracks),
+            Ok(command) => apply(command, &mut output, &mut tracks, &mut waiting, &positions),
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return,
         }
@@ -251,7 +416,7 @@ fn run(commands: Receiver<Command>, positions: Positions) {
             }
             if let Some(position) = positions.get_mut(id) {
                 *position = MediaPosition {
-                    seconds: track.player.get_pos().as_secs_f64(),
+                    seconds: track.seconds(),
                     ended,
                 };
             }
@@ -260,19 +425,85 @@ fn run(commands: Receiver<Command>, positions: Positions) {
     }
 }
 
+fn open_output(output: &mut Option<MixerDeviceSink>) {
+    if output.is_none() {
+        *output = DeviceSinkBuilder::open_default_sink().ok().map(|mut sink| {
+            sink.log_on_drop(false);
+            sink
+        });
+    }
+}
+
+#[cfg_attr(not(feature = "video"), allow(unused_variables))]
 fn apply(
     command: Command,
     output: &mut Option<MixerDeviceSink>,
     tracks: &mut HashMap<MediaId, Track>,
+    waiting: &mut HashMap<MediaId, Waiting>,
+    positions: &Positions,
 ) {
+    // Held for a source whose sound has not opened yet
+    if let Some(held) = match &command {
+        Command::Play(id) | Command::Pause(id) | Command::Seek(id, _) | Command::Volume(id, _) => {
+            waiting.get_mut(id)
+        }
+        _ => None,
+    } {
+        match command {
+            Command::Play(_) => held.playing = true,
+            Command::Pause(_) => held.playing = false,
+            Command::Seek(_, seconds) => held.seek = Some(seconds),
+            Command::Volume(_, volume) => held.volume = Some(volume),
+            _ => {}
+        }
+        return;
+    }
     match command {
-        Command::Load { id, bytes, tick } => {
-            if output.is_none() {
-                *output = DeviceSinkBuilder::open_default_sink().ok().map(|mut sink| {
-                    sink.log_on_drop(false);
-                    sink
-                });
+        #[cfg(feature = "video")]
+        Command::Expect(id) => {
+            waiting.insert(id, Waiting::default());
+        }
+        #[cfg(feature = "video")]
+        Command::LoadStreamed {
+            id,
+            sound,
+            tick,
+            clock,
+        } => {
+            // Unloaded while it opened
+            let Some(held) = waiting.remove(&id) else { return };
+            open_output(output);
+            let Some(output) = output else {
+                // No output: the pictures keep their own time
+                positions.lock().unwrap().remove(&id);
+                clock.fail();
+                return;
+            };
+            let _ = clock.sound.set(sound.clock());
+            let player = Player::connect_new(output.mixer());
+            player.pause();
+            if let Some(seconds) = held.seek {
+                sound.seek(seconds);
             }
+            player.append(sound.source());
+            if let Some(volume) = held.volume {
+                player.set_volume(volume);
+            }
+            if held.playing {
+                player.play();
+            }
+            tracks.insert(
+                id,
+                Track {
+                    player,
+                    sound: Sound::Streamed(sound),
+                    tick,
+                    playing: held.playing,
+                },
+            );
+        }
+        Command::Load { id, bytes, tick } => {
+            open_output(output);
             let Some(output) = output else { return };
             let player = Player::connect_new(output.mixer());
             player.pause();
@@ -282,7 +513,7 @@ fn apply(
                 id,
                 Track {
                     player,
-                    bytes,
+                    sound: Sound::Whole(bytes),
                     tick,
                     playing: false,
                 },
@@ -318,6 +549,7 @@ fn apply(
             }
         }
         Command::Unload(id) => {
+            waiting.remove(&id);
             if let Some(track) = tracks.remove(&id) {
                 track.player.stop();
             }
@@ -448,5 +680,37 @@ mod tests {
         std::thread::sleep(Duration::from_millis(400));
         let again = provider.position(1).unwrap();
         assert!(!again.ended && again.seconds < 0.8, "{again:?}");
+    }
+
+    #[cfg(feature = "video")]
+    #[test]
+    fn a_manifest_streams_its_pictures() {
+        use stream::tests::{SOUND, VIDEO, files};
+        let manifest = format!(
+            r#"<?xml version="1.0"?>
+<MPD type="static" mediaPresentationDuration="PT4S"><Period>
+  <AdaptationSet mimeType="video/mp4"><Representation codecs="avc1.4D400C" bandwidth="160000" width="160" height="120" frameRate="30">
+    <BaseURL>{VIDEO}</BaseURL><SegmentBase indexRange="776-863"><Initialization range="0-775"/></SegmentBase>
+  </Representation></AdaptationSet>
+  <AdaptationSet mimeType="audio/mp4"><Representation codecs="mp4a.40.2" bandwidth="64000">
+    <BaseURL>{SOUND}</BaseURL><SegmentBase indexRange="732-819"><Initialization range="0-731"/></SegmentBase>
+  </Representation></AdaptationSet>
+</Period></MPD>"#
+        );
+        let provider = RodioMediaProvider {
+            fetch: files(),
+            ..RodioMediaProvider::new()
+        };
+        let duration = provider
+            .load(7, Bytes::from(manifest), no_tick())
+            .unwrap();
+        assert_eq!(duration, Some(4.0));
+        assert_eq!(provider.video_size(7), Some((160, 120)));
+        let started = std::time::Instant::now();
+        while provider.video_frame(7).is_none() && started.elapsed() < Duration::from_secs(3) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(provider.video_frame(7).is_some());
+        provider.unload(7);
     }
 }

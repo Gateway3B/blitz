@@ -169,9 +169,22 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   3.8 ms a frame; left, a one-refresh stumble on some heavier frames and a
   100 ms hole where the clip loops. The g3-ui gallery's long list, checked
   after the patch change (thin-LTO build): swipes 58.6–59.4 fps, 1–2% missed;
-  flings 58.3–59.1, 2–3%. Not yet:
-  fragmented MP4 (DASH: tawny's YouTube streams), streaming (a source is
-  fetched whole), VP9 and AV1, Opus, `playbackRate`. Uses (2026-12-07): keyscribe's score and passage
+  flings 58.3–59.1, 2–3%.
+  ◐ **DASH streaming** (2026-12-09): a `<video>` whose `src` is a DASH
+  manifest (MPD, on-demand profile: one fragmented MP4 per representation
+  with a `sidx`, as YouTube serves) plays while it downloads. blitz-shell
+  picks the tallest H.264 stream up to 720p at 30 fps (pictures are converted
+  and uploaded on the CPU) and the richest AAC up to 192 kb/s, reads each
+  file's `moov` and `sidx` in one ranged request, and fetches segments two
+  ahead of the one in use (`media/{dash,fetch,fmp4,stream,sound}.rs`). Sound
+  is decoded with symphonia into a queue a rodio source pulls from; it plays
+  silence while the queue is dry without counting it, and the pictures follow
+  that clock, so both wait for data together. Tests: an ffmpeg clip in
+  fragments (index, segments, seek, the tone, the end, a manifest through the
+  provider). First user: tawny's native player, which builds the manifest
+  from the session's tracks as a `data:` URL. Not yet: SegmentTemplate and
+  live manifests, HLS, switching quality while playing, VP9 and AV1, Opus,
+  `playbackRate`; a progressive file is still fetched whole. Uses (2026-12-07): keyscribe's score and passage
   playback and its camera preview, tawny's video player, all driven by page
   scripts through data attributes, so each still needs its scripts ported to
   the Rust API.

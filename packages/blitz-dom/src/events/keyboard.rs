@@ -243,7 +243,7 @@ fn implicit_form_submission(doc: &BaseDocument, text_target: NodeId) {
         .controls_to_form
         .iter()
         .filter(|(_control_id, form_id)| *form_id == form_owner_id)
-        .filter_map(|(control_id, _)| doc.nodes[*control_id].element_data())
+        .filter_map(|(control_id, _)| doc.nodes.get(*control_id)?.element_data())
         .filter(|element_data| {
             element_data.attr(local_name!("type")).is_some_and(|t| {
                 matches!(

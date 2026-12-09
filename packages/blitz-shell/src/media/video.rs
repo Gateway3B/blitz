@@ -37,19 +37,37 @@ struct Sample {
     sync: bool,
 }
 
+/// What a decoder is made from
+#[derive(Clone, Debug)]
+pub(super) struct PictureInfo {
+    /// SPS and PPS, each in Annex B (with a start code)
+    pub(super) parameter_sets: Vec<u8>,
+    pub(super) width: u32,
+    pub(super) height: u32,
+}
+
+/// Coded pictures in decoding order, from wherever they come
+pub(super) trait PictureSource: Send + 'static {
+    fn info(&self) -> &PictureInfo;
+    /// Go to the sync sample at or before `seconds`
+    fn seek(&mut self, seconds: f64);
+    /// The next coded picture: when it shows, and its data in Annex B.
+    /// `None` at the end. May wait on the network.
+    fn next(&mut self) -> Option<(f64, Vec<u8>)>;
+}
+
 /// The H.264 track of an MP4 and where its pictures fall in time.
 pub(super) struct VideoTrack {
     reader: mp4::Mp4Reader<Cursor<Bytes>>,
     track_id: u32,
     /// In decoding order; `samples[i]` is the reader's sample `i + 1`
     samples: Vec<Sample>,
-    /// SPS and PPS, each in Annex B (with a start code)
-    parameter_sets: Vec<u8>,
+    info: PictureInfo,
     /// Bytes in each NAL unit's length prefix
     length_size: usize,
-    pub(super) width: u32,
-    pub(super) height: u32,
     pub(super) duration: f64,
+    /// The sample `next` gives
+    cursor: usize,
 }
 
 const START_CODE: [u8; 4] = [0, 0, 0, 1];
@@ -93,13 +111,20 @@ impl VideoTrack {
         Ok(Self {
             track_id: track.track_id(),
             length_size: usize::from(avcc.length_size_minus_one & 3) + 1,
-            width: u32::from(track.width()),
-            height: u32::from(track.height()),
-            parameter_sets,
+            info: PictureInfo {
+                width: u32::from(track.width()),
+                height: u32::from(track.height()),
+                parameter_sets,
+            },
             samples,
             duration,
             reader,
+            cursor: 0,
         })
+    }
+
+    pub(super) fn size(&self) -> (u32, u32) {
+        (self.info.width, self.info.height)
     }
 
     /// Sample `index` (from 0, decoding order) as Annex B: length prefixes
@@ -109,20 +134,7 @@ impl VideoTrack {
             .reader
             .read_sample(self.track_id, index as u32 + 1)
             .ok()??;
-        let data = &sample.bytes[..];
-        let mut out = Vec::with_capacity(data.len() + 16);
-        let mut at = 0;
-        while at + self.length_size <= data.len() {
-            let len = data[at..at + self.length_size]
-                .iter()
-                .fold(0usize, |len, byte| (len << 8) | usize::from(*byte));
-            at += self.length_size;
-            let end = (at + len).min(data.len());
-            out.extend_from_slice(&START_CODE);
-            out.extend_from_slice(&data[at..end]);
-            at = end;
-        }
-        Some(out)
+        Some(annex_b(&sample.bytes, self.length_size))
     }
 
     /// The last sync sample at or before `seconds`, where decoding for it starts
@@ -132,6 +144,47 @@ impl VideoTrack {
             .rposition(|sample| sample.sync && sample.pts <= seconds + 1e-6)
             .unwrap_or(0)
     }
+}
+
+impl PictureSource for VideoTrack {
+    fn info(&self) -> &PictureInfo {
+        &self.info
+    }
+
+    fn seek(&mut self, seconds: f64) {
+        self.cursor = self.sync_before(seconds);
+    }
+
+    fn next(&mut self) -> Option<(f64, Vec<u8>)> {
+        while self.cursor < self.samples.len() {
+            let index = self.cursor;
+            self.cursor += 1;
+            // A sample that cannot be read is skipped; the next sync sample
+            // recovers
+            if let Some(data) = self.annex_b(index) {
+                return Some((self.samples[index].pts, data));
+            }
+        }
+        None
+    }
+}
+
+/// An AVC sample (NAL units with length prefixes of `length_size` bytes) as
+/// Annex B (with start codes), as both decoders take it
+pub(super) fn annex_b(data: &[u8], length_size: usize) -> Vec<u8> {
+    let mut out = Vec::with_capacity(data.len() + 16);
+    let mut at = 0;
+    while at + length_size <= data.len() {
+        let len = data[at..at + length_size]
+            .iter()
+            .fold(0usize, |len, byte| (len << 8) | usize::from(*byte));
+        at += length_size;
+        let end = (at + len).min(data.len());
+        out.extend_from_slice(&START_CODE);
+        out.extend_from_slice(&data[at..end]);
+        at = end;
+    }
+    out
 }
 
 /// The AAC track of an MP4 that also has pictures, as an MP4 of its own.
@@ -253,13 +306,59 @@ pub(super) struct VideoPlayer {
     pub(super) duration: f64,
 }
 
+/// Where a source's sound is, which its pictures follow when it has sound
+/// that plays while it downloads: the sound waits for data, and the pictures
+/// wait with it.
+pub(super) trait SoundClock: Send + Sync {
+    /// Seconds of sound played; `None` when there is none to follow
+    fn seconds(&self) -> Option<f64>;
+    /// The sound is still opening: hold the pictures where they are
+    fn opening(&self) -> bool {
+        false
+    }
+}
+
+/// Makes a picture source on the decoder's thread
+pub(super) type OpenPictures = Box<dyn FnOnce() -> Result<Box<dyn PictureSource>, String> + Send>;
+
 impl VideoPlayer {
     /// Start decoding `track`: its first picture is shown paused, at once.
     pub(super) fn start(track: VideoTrack, tick: MediaTick) -> Result<Self, String> {
+        let size = track.size();
+        let duration = track.duration;
+        Self::spawn(
+            Box::new(move || Ok(Box::new(track) as Box<dyn PictureSource>)),
+            size,
+            duration,
+            tick,
+            None,
+            true,
+        )
+    }
+
+    /// Start decoding a source opened on the decoder's thread (it may fetch
+    /// before it has a picture). Returns at once; a source that cannot be
+    /// opened shows nothing.
+    pub(super) fn start_streamed(
+        open: OpenPictures,
+        size: (u32, u32),
+        duration: f64,
+        tick: MediaTick,
+        sound: Option<Arc<dyn SoundClock>>,
+    ) -> Result<Self, String> {
+        Self::spawn(open, size, duration, tick, sound, false)
+    }
+
+    fn spawn(
+        open: OpenPictures,
+        size: (u32, u32),
+        duration: f64,
+        tick: MediaTick,
+        sound: Option<Arc<dyn SoundClock>>,
+        wait: bool,
+    ) -> Result<Self, String> {
         let (commands, receiver) = channel();
         let shared = Arc::new(Mutex::new(Shared::default()));
-        let size = (track.width, track.height);
-        let duration = track.duration;
         let (control, decode_commands) = channel();
         let (decoded, pictures) = sync_channel(DECODED_IN_FLIGHT);
         // The decoder is made on its thread (Android's codec cannot move
@@ -267,20 +366,28 @@ impl VideoPlayer {
         let (ready, started) = sync_channel(1);
         std::thread::Builder::new()
             .name("blitz-video-decode".into())
-            .spawn(move || match decoder::Decoder::new(&track) {
-                Ok(decoder) => {
-                    let _ = ready.send(Ok(()));
-                    decode(track, decoder, decode_commands, decoded);
-                }
-                Err(error) => {
-                    let _ = ready.send(Err(error));
+            .spawn(move || {
+                let opened = open().and_then(|source| {
+                    decoder::Decoder::new(source.info()).map(|decoder| (source, decoder))
+                });
+                match opened {
+                    Ok((source, decoder)) => {
+                        let _ = ready.send(Ok(()));
+                        decode(source, decoder, decode_commands, decoded);
+                    }
+                    Err(error) => {
+                        let _ = ready.send(Err(error));
+                    }
                 }
             })
             .map_err(|error| error.to_string())?;
-        started
-            .recv()
-            .map_err(|_| "the video thread stopped".to_string())??;
+        if wait {
+            started
+                .recv()
+                .map_err(|_| "the video thread stopped".to_string())??;
+        }
         let player = Player {
+            sound,
             pictures,
             control,
             generation: 0,
@@ -391,13 +498,12 @@ const DECODED_IN_FLIGHT: usize = 2;
 /// conversions no longer hold back the pictures already due (on a Galaxy Tab
 /// A they left 50 to 90 ms holes in playback).
 fn decode(
-    mut track: VideoTrack,
+    mut track: Box<dyn PictureSource>,
     mut decoder: decoder::Decoder,
     commands: Receiver<Decode>,
     out: SyncSender<Decoded>,
 ) {
     let mut generation = 0;
-    let mut next = 0;
     // Nothing to do until the player's first seek
     let mut drained = true;
     loop {
@@ -423,27 +529,27 @@ fn decode(
                 generation: new,
             } = command;
             generation = new;
-            next = track.sync_before(to);
-            drained = decoder.reset(&track).is_err();
+            track.seek(to);
+            drained = decoder.reset(track.info()).is_err();
             if drained && out.send(Decoded::End(generation)).is_err() {
                 return;
             }
             continue;
         }
-        let pictures = if next >= track.samples.len() {
-            drained = true;
-            decoder.finish()
-        } else {
-            let mut pictures = decoder.poll();
-            let pts = track.samples[next].pts;
-            let data = track.annex_b(next);
-            next += 1;
-            // A picture that fails to decode is skipped; the next sync
-            // sample recovers
-            if let Some(Ok(more)) = data.map(|data| decoder.decode(&data, pts)) {
-                pictures.extend(more);
+        let pictures = match track.next() {
+            None => {
+                drained = true;
+                decoder.finish()
             }
-            pictures
+            Some((pts, data)) => {
+                let mut pictures = decoder.poll();
+                // A picture that fails to decode is skipped; the next sync
+                // sample recovers
+                if let Ok(more) = decoder.decode(&data, pts) {
+                    pictures.extend(more);
+                }
+                pictures
+            }
         };
         for picture in pictures {
             if out.send(Decoded::Picture(generation, picture)).is_err() {
@@ -458,6 +564,8 @@ fn decode(
 
 /// The player thread: shows each picture when the clock reaches it.
 struct Player {
+    /// The sound the pictures follow, if any
+    sound: Option<Arc<dyn SoundClock>>,
     pictures: Receiver<Decoded>,
     control: Sender<Decode>,
     /// The latest seek's; pictures of earlier ones are dropped
@@ -528,8 +636,21 @@ impl Player {
 
     /// Show the latest picture due by the clock (dropping any it passed) and
     /// report the position.
+    /// Media time: the sound's while it plays, else the clock's
+    fn now(&self) -> f64 {
+        match &self.sound {
+            Some(sound) if self.clock.since.is_some() => {
+                if sound.opening() {
+                    return self.clock.base;
+                }
+                sound.seconds().unwrap_or_else(|| self.clock.now())
+            }
+            _ => self.clock.now(),
+        }
+    }
+
     fn advance(&mut self) {
-        let now = self.clock.now();
+        let now = self.now();
         let mut due = None;
         loop {
             self.receive();
@@ -559,7 +680,7 @@ impl Player {
     /// How long until the next picture is due. With none decoded yet, soon:
     /// the decoder may be about to give one.
     fn until_next(&self) -> Duration {
-        let now = self.clock.now();
+        let now = self.now();
         let next = match self.queue.front() {
             Some(picture) => picture.pts,
             None if self.drained => self.duration,
@@ -658,7 +779,7 @@ mod tests {
     #[test]
     fn the_track_has_its_pictures_in_presentation_order() {
         let track = VideoTrack::parse(&clip("clip.mp4")).unwrap();
-        assert_eq!((track.width, track.height), (160, 120));
+        assert_eq!(track.size(), (160, 120));
         assert_eq!(track.samples.len(), 60);
         assert!((track.duration - 2.0).abs() < 0.01, "{}", track.duration);
         let mut times: Vec<f64> = track.samples.iter().map(|sample| sample.pts).collect();
@@ -739,5 +860,25 @@ mod tests {
             "one second of video took {took}s"
         );
         assert!(player.frame().unwrap().serial >= 28);
+    }
+
+    #[test]
+    fn a_streamed_source_shows_its_first_picture_and_plays() {
+        use crate::media::stream::{StreamedPictures, tests};
+        let fetch = tests::files();
+        let open: OpenPictures = Box::new(move || {
+            let pictures = StreamedPictures::new(tests::video_stream(fetch))?;
+            Ok(Box::new(pictures) as Box<dyn PictureSource>)
+        });
+        let (tick, _) = counting();
+        let player = VideoPlayer::start_streamed(open, (160, 120), 4.0, tick, None).unwrap();
+        assert!(wait_for(|| player.frame().is_some()));
+        let frame = player.frame().unwrap();
+        assert_eq!((frame.width, frame.height), (160, 120));
+        assert!(looks_decoded(&frame));
+        player.play();
+        assert!(wait_for(|| player.position().seconds > 0.3));
+        player.seek(3.0);
+        assert!(wait_for(|| player.position().ended));
     }
 }

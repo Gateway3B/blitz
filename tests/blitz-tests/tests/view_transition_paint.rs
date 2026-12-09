@@ -445,3 +445,40 @@ fn a_new_image_includes_its_z_indexed_descendants() {
         [r, g, b]
     );
 }
+
+/// Tawny's pages change under a running transition: results arrive and
+/// replace the named element. A captured element that has left the document
+/// has nothing to paint, and painting must not reach for it (it panicked with
+/// an invalid node id on a Galaxy Tab A, 2026-12-09).
+#[test]
+fn a_captured_element_removed_mid_transition_is_left_out() {
+    // Removed before its old image is recorded
+    let mut harness = page();
+    assert!(harness.base_mut().start_view_transition());
+    harness.pump();
+    let card = harness.node("#card");
+    harness.base_mut().mutate().remove_and_drop_node(card);
+    harness.pump();
+    let frame = render(&mut harness.base_mut());
+    assert_eq!(pixel(&frame, 25, 25), WHITE);
+
+    // Removed while its new image animates
+    let mut harness = page();
+    assert!(harness.base_mut().start_view_transition());
+    harness.pump();
+    render(&mut harness.base_mut());
+    harness.base_mut().view_transition_update_done();
+    harness.tick(0.0);
+    harness.tick(0.0);
+    render(&mut harness.base_mut());
+    harness.tick(0.0);
+    harness.tick(0.3);
+    let card = harness.node("#card");
+    harness.base_mut().mutate().remove_and_drop_node(card);
+    harness.pump();
+    render(&mut harness.base_mut());
+    harness.tick(0.8);
+    harness.tick(0.016);
+    let frame = render(&mut harness.base_mut());
+    assert_eq!(pixel(&frame, 25, 25), WHITE);
+}

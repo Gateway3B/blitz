@@ -3,7 +3,7 @@
 //! output layout every decoder must offer; its own buffers may be tiled
 //! vendor formats) and converted to RGBA here.
 
-use super::{Picture, VideoTrack};
+use super::{Picture, PictureInfo};
 use ndk::media::image_reader::{AcquireResult, Image, ImageFormat, ImageReader};
 use ndk::media::media_codec::{
     DequeuedInputBufferResult, DequeuedOutputBufferInfoResult, MediaCodec, MediaCodecDirection,
@@ -25,7 +25,7 @@ pub(super) struct Decoder {
 }
 
 impl Decoder {
-    pub(super) fn new(track: &VideoTrack) -> Result<Self, String> {
+    pub(super) fn new(track: &PictureInfo) -> Result<Self, String> {
         let error = |error: ndk::media_error::MediaError| error.to_string();
         let (width, height) = (track.width as i32, track.height as i32);
         let codec = MediaCodec::from_decoder_type("video/avc").ok_or("no H.264 decoder")?;
@@ -77,7 +77,7 @@ impl Decoder {
     }
 
     /// Forget everything given so far, to start again at a sync sample
-    pub(super) fn reset(&mut self, _track: &VideoTrack) -> Result<(), String> {
+    pub(super) fn reset(&mut self, _track: &PictureInfo) -> Result<(), String> {
         self.codec.flush().map_err(|error| error.to_string())?;
         // Pictures already rendered belong to the old position
         while let Ok(AcquireResult::Image(image)) = self.reader.acquire_next_image() {

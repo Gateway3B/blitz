@@ -50,6 +50,7 @@ mod focus_within;
 mod focusability_updates;
 mod font_element_attributes;
 mod font_family_fallback;
+mod form_control_removed;
 mod form_pseudo_classes;
 mod fragment_navigation;
 mod harness_smoke;

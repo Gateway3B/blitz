@@ -23,7 +23,7 @@ media = ["dep:rodio"]
 # `<video>` pictures: the H.264 track of an MP4, decoded by Android's MediaCodec
 # there and by OpenH264 (built from source) elsewhere. A build from source is
 # not covered by Cisco's H.264 patent licence, which covers only its binaries.
-video = ["media", "dep:mp4", "dep:openh264", "dep:ndk"]
+video = ["media", "dep:mp4", "dep:openh264", "dep:ndk", "dep:reqwest", "dep:roxmltree", "dep:symphonia", "dep:rustls", "dep:webpki-roots"]
 # Enables a data-uri-only NetProvider. Only needed if you aren't using the regular NetProvider
 data-uri = ["dep:data-url"]
 # Enables the Chrome DevTools Protocol server (started via the BLITZ_CDP_PORT env var
@@ -71,9 +71,13 @@ web-time = { workspace = true }
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 rodio = { version = "0.23", optional = true, default-features = false, features = ["playback", "mp3", "mp4", "vorbis", "wav", "flac"] }
 mp4 = { version = "0.14", optional = true }
+# DASH: the manifest, segments fetched by range, AAC decoded as it arrives
+roxmltree = { version = "0.21", optional = true }
+symphonia = { version = "0.5", optional = true, default-features = false, features = ["aac"] }
 
 [target.'cfg(not(any(target_arch = "wasm32", target_os = "android")))'.dependencies]
 openh264 = { version = "0.9", optional = true }
+reqwest = { workspace = true, optional = true, features = ["blocking", "rustls"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 web-sys = { workspace = true, features = ["HtmlCanvasElement", "Window"] }
@@ -84,6 +88,10 @@ android-activity = { version = "0.6.0" }
 # The activity's keyboard and insets bridge (src/android.rs).
 jni = "0.21"
 ndk = { version = "0.9", optional = true, features = ["media", "api-level-26"] }
+# TLS for DASH segments as blitz-net has it on Android: rustls with ring
+reqwest = { workspace = true, optional = true, features = ["blocking", "rustls-no-provider"] }
+rustls = { version = "0.23", optional = true, default-features = false, features = ["ring", "std", "tls12"] }
+webpki-roots = { version = "1", optional = true }
 accesskit_xplat = { workspace = true, optional = true, features = ["accesskit_android"] }
 
 [target.'cfg(any(target_os = "windows",target_os = "macos",target_os = "linux",target_os = "freebsd", target_os = "dragonfly", target_os = "netbsd", target_os = "openbsd"))'.dependencies]

@@ -88,6 +88,11 @@ impl BlitzDomPainter<'_, '_> {
 
     /// Paint `element` alone, its border box at the origin of `at`, culled to `clip`.
     fn paint_alone(&self, scene: &mut impl PaintScene, element: NodeId, at: Affine, clip: Rect) {
+        // A captured element can leave the document while the transition
+        // runs (a page whose data arrives meanwhile); it has nothing to paint
+        if self.dom.get_node(element).is_none() {
+            return;
+        }
         let previous = self.painting_image_of.replace(Some(element));
         self.render_element(scene, element, self.image_origin(element, at), clip);
         self.painting_image_of.set(previous);
@@ -275,6 +280,9 @@ impl BlitzDomPainter<'_, '_> {
 
     /// While animating: the `::view-transition` tree, at the viewport.
     pub(crate) fn paint_view_transition_tree(&self, scene: &mut impl PaintScene, tree: NodeId) {
+        if self.dom.get_node(tree).is_none() {
+            return;
+        }
         let location = self
             .dom
             .get_node(tree)

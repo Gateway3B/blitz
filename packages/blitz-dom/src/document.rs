@@ -1403,6 +1403,10 @@ impl BaseDocument {
             on_drop(node_id);
             // Its sound stops with it
             self.media_removed(node_id);
+            // A removed control no longer belongs to its form, and a
+            // removed form owns nothing (implicit submission walks this map)
+            self.controls_to_form.remove(&node_id);
+            self.controls_to_form.retain(|_, form| *form != node_id);
             if let Some(before) = node.before() {
                 self.drop_node_ignoring_parent_with(before, on_drop);
             }

@@ -2,7 +2,7 @@
 //! us. It handles CABAC and B-frames, holding pictures back to give them out
 //! in presentation order.
 
-use super::{Picture, VideoTrack};
+use super::{Picture, PictureInfo};
 use openh264::OpenH264API;
 use openh264::decoder::{DecodedYUV, Decoder as OpenH264, DecoderConfig, Flush};
 use openh264::formats::YUVSource;
@@ -15,7 +15,7 @@ pub(super) struct Decoder {
 }
 
 impl Decoder {
-    pub(super) fn new(track: &VideoTrack) -> Result<Self, String> {
+    pub(super) fn new(track: &PictureInfo) -> Result<Self, String> {
         let mut decoder = Self {
             inner: open()?,
             pending: Vec::new(),
@@ -59,7 +59,7 @@ impl Decoder {
     }
 
     /// Forget everything given so far, to start again at a sync sample
-    pub(super) fn reset(&mut self, track: &VideoTrack) -> Result<(), String> {
+    pub(super) fn reset(&mut self, track: &PictureInfo) -> Result<(), String> {
         *self = Self::new(track)?;
         Ok(())
     }
