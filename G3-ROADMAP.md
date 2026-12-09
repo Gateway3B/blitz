@@ -208,6 +208,13 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   after the calls, as the spec does, so a caller need not resolve first.
   The stylesheet needs no view-transition classes, `@view-transition` or
   `:active-view-transition`.
+- ☐ SVG gaps found with Greenside's logo (2026-12-08): an SVG file in an
+  `<img>` is one still picture (usvg runs none of its CSS animations; an
+  app that wants the animation draws the SVG inline, as Greenside's loading
+  screen now does), and the inline painter (`svg-native`) draws no
+  `filter` (the logo's drop shadow is missing inline). Apps showing SVG
+  files in an `<img>` need `svg-usvg` beside `svg-native`, with
+  `with_native_svg(true)` for their inline SVG.
 - ☑ `paint-order` (stroke under the fill, for label halos) and
   `transform-box` (`fill-box` turns a shape or group about its own bounding
   box; `view-box` percentages resolve against the viewport; on a CSS box
