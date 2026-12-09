@@ -67,7 +67,7 @@ pub struct VideoFrame {
     pub serial: u64,
     pub width: u32,
     pub height: u32,
-    /// RGBA8, `width * 4` bytes a row, not premultiplied
+    /// RGBA8, `width * 4` bytes a row, every pixel opaque
     pub rgba: Arc<Vec<u8>>,
 }
 

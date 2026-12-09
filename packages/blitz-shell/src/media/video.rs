@@ -9,9 +9,15 @@ use blitz_traits::media::{MediaPosition, MediaTick, VideoFrame};
 use blitz_traits::net::Bytes;
 use std::collections::VecDeque;
 use std::io::Cursor;
-use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel, sync_channel};
+use std::sync::mpsc::{
+    Receiver, RecvTimeoutError, Sender, SyncSender, TryRecvError, channel, sync_channel,
+};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+#[path = "yuv.rs"]
+mod yuv;
 
 #[cfg(not(target_os = "android"))]
 #[path = "openh264.rs"]
@@ -254,38 +260,42 @@ impl VideoPlayer {
         let shared = Arc::new(Mutex::new(Shared::default()));
         let size = (track.width, track.height);
         let duration = track.duration;
-        let thread_shared = shared.clone();
+        let (control, decode_commands) = channel();
+        let (decoded, pictures) = sync_channel(DECODED_IN_FLIGHT);
         // The decoder is made on its thread (Android's codec cannot move
         // between threads), which says whether it could be
         let (ready, started) = sync_channel(1);
         std::thread::Builder::new()
-            .name("blitz-video".into())
-            .spawn(move || {
-                let decoder = match decoder::Decoder::new(&track) {
-                    Ok(decoder) => decoder,
-                    Err(error) => {
-                        let _ = ready.send(Err(error));
-                        return;
-                    }
-                };
-                let _ = ready.send(Ok(()));
-                let player = Player {
-                    track,
-                    decoder,
-                    next: 0,
-                    drained: false,
-                    queue: VecDeque::new(),
-                    clock: Clock::default(),
-                    serial: 0,
-                    shared: thread_shared,
-                    tick,
-                };
-                player.run(receiver);
+            .name("blitz-video-decode".into())
+            .spawn(move || match decoder::Decoder::new(&track) {
+                Ok(decoder) => {
+                    let _ = ready.send(Ok(()));
+                    decode(track, decoder, decode_commands, decoded);
+                }
+                Err(error) => {
+                    let _ = ready.send(Err(error));
+                }
             })
             .map_err(|error| error.to_string())?;
         started
             .recv()
             .map_err(|_| "the video thread stopped".to_string())??;
+        let player = Player {
+            pictures,
+            control,
+            generation: 0,
+            drained: false,
+            duration,
+            queue: VecDeque::new(),
+            clock: Clock::default(),
+            serial: 0,
+            shared: shared.clone(),
+            tick,
+        };
+        std::thread::Builder::new()
+            .name("blitz-video".into())
+            .spawn(move || player.run(receiver))
+            .map_err(|error| error.to_string())?;
         Ok(Self {
             commands: Mutex::new(commands),
             shared,
@@ -358,13 +368,103 @@ impl Clock {
     }
 }
 
+/// What the decoder thread is asked
+enum Decode {
+    /// Decode from the sync sample before `to`, tagging pictures `generation`
+    Seek { to: f64, generation: u64 },
+}
+
+/// What the decoder thread gives back, tagged with the seek it follows
+enum Decoded {
+    Picture(u64, Picture),
+    /// Every picture after that seek has been given
+    End(u64),
+}
+
+/// Decoded pictures that wait between the two threads, beyond the player's
+/// own queue
+const DECODED_IN_FLIGHT: usize = 2;
+
+/// The decoder thread: decodes ahead of the player, as far as the channel
+/// lets it, from wherever the last seek put it. A hardware decoder gives
+/// pictures in bursts after a delay; on this thread those bursts and their
+/// conversions no longer hold back the pictures already due (on a Galaxy Tab
+/// A they left 50 to 90 ms holes in playback).
+fn decode(
+    mut track: VideoTrack,
+    mut decoder: decoder::Decoder,
+    commands: Receiver<Decode>,
+    out: SyncSender<Decoded>,
+) {
+    let mut generation = 0;
+    let mut next = 0;
+    // Nothing to do until the player's first seek
+    let mut drained = true;
+    loop {
+        let command = if drained {
+            match commands.recv() {
+                Ok(command) => Some(command),
+                Err(_) => return,
+            }
+        } else {
+            match commands.try_recv() {
+                Ok(command) => Some(command),
+                Err(TryRecvError::Empty) => None,
+                Err(TryRecvError::Disconnected) => return,
+            }
+        };
+        if let Some(mut command) = command {
+            // Only the latest seek matters
+            while let Ok(later) = commands.try_recv() {
+                command = later;
+            }
+            let Decode::Seek {
+                to,
+                generation: new,
+            } = command;
+            generation = new;
+            next = track.sync_before(to);
+            drained = decoder.reset(&track).is_err();
+            if drained && out.send(Decoded::End(generation)).is_err() {
+                return;
+            }
+            continue;
+        }
+        let pictures = if next >= track.samples.len() {
+            drained = true;
+            decoder.finish()
+        } else {
+            let mut pictures = decoder.poll();
+            let pts = track.samples[next].pts;
+            let data = track.annex_b(next);
+            next += 1;
+            // A picture that fails to decode is skipped; the next sync
+            // sample recovers
+            if let Some(Ok(more)) = data.map(|data| decoder.decode(&data, pts)) {
+                pictures.extend(more);
+            }
+            pictures
+        };
+        for picture in pictures {
+            if out.send(Decoded::Picture(generation, picture)).is_err() {
+                return;
+            }
+        }
+        if drained && out.send(Decoded::End(generation)).is_err() {
+            return;
+        }
+    }
+}
+
+/// The player thread: shows each picture when the clock reaches it.
 struct Player {
-    track: VideoTrack,
-    decoder: decoder::Decoder,
-    /// The next sample to decode
-    next: usize,
-    /// Every sample decoded and the decoder flushed
+    pictures: Receiver<Decoded>,
+    control: Sender<Decode>,
+    /// The latest seek's; pictures of earlier ones are dropped
+    generation: u64,
+    /// Every picture of this generation received
     drained: bool,
+    duration: f64,
     /// Decoded pictures not shown yet, by time
     queue: VecDeque<Picture>,
     clock: Clock,
@@ -400,34 +500,29 @@ impl Player {
         }
     }
 
-    /// Decode until a few pictures wait ahead, or the track is done
-    fn fill(&mut self) {
+    /// Take what the decoder has ready, up to a few pictures ahead
+    fn receive(&mut self) {
         while self.queue.len() < AHEAD && !self.drained {
-            if self.next >= self.track.samples.len() {
-                let rest = self.decoder.finish();
-                self.enqueue(rest);
-                self.drained = true;
-                break;
-            }
-            let pts = self.track.samples[self.next].pts;
-            let data = self.track.annex_b(self.next);
-            self.next += 1;
-            // A picture that fails to decode is skipped; the next sync
-            // sample recovers
-            if let Some(Ok(pictures)) = data.map(|data| self.decoder.decode(&data, pts)) {
-                self.enqueue(pictures);
+            match self.pictures.try_recv() {
+                Ok(decoded) => self.take(decoded),
+                Err(_) => break,
             }
         }
     }
 
-    fn enqueue(&mut self, pictures: Vec<Picture>) {
-        for picture in pictures {
-            let at = self
-                .queue
-                .iter()
-                .position(|queued| queued.pts > picture.pts)
-                .unwrap_or(self.queue.len());
-            self.queue.insert(at, picture);
+    fn take(&mut self, decoded: Decoded) {
+        match decoded {
+            Decoded::Picture(generation, picture) if generation == self.generation => {
+                let at = self
+                    .queue
+                    .iter()
+                    .position(|queued| queued.pts > picture.pts)
+                    .unwrap_or(self.queue.len());
+                self.queue.insert(at, picture);
+            }
+            Decoded::End(generation) if generation == self.generation => self.drained = true,
+            // From before the latest seek
+            _ => {}
         }
     }
 
@@ -437,23 +532,23 @@ impl Player {
         let now = self.clock.now();
         let mut due = None;
         loop {
-            self.fill();
+            self.receive();
             match self.queue.front() {
                 Some(picture) if picture.pts <= now => due = self.queue.pop_front(),
                 _ => break,
             }
         }
-        let ended = self.drained && self.queue.is_empty() && now >= self.track.duration;
+        let ended = self.drained && self.queue.is_empty() && now >= self.duration;
         if ended {
             self.clock.stop();
-            self.clock.set(self.track.duration);
+            self.clock.set(self.duration);
         }
         let changed = due.is_some() || ended;
         if let Some(picture) = due {
             self.show(picture);
         }
         self.shared.lock().unwrap().position = MediaPosition {
-            seconds: now.min(self.track.duration),
+            seconds: now.min(self.duration),
             ended,
         };
         if changed {
@@ -461,32 +556,48 @@ impl Player {
         }
     }
 
-    /// How long until the next picture is due
+    /// How long until the next picture is due. With none decoded yet, soon:
+    /// the decoder may be about to give one.
     fn until_next(&self) -> Duration {
         let now = self.clock.now();
-        let next = self
-            .queue
-            .front()
-            .map_or(self.track.duration, |picture| picture.pts);
+        let next = match self.queue.front() {
+            Some(picture) => picture.pts,
+            None if self.drained => self.duration,
+            None => now + 0.004,
+        };
         Duration::from_secs_f64((next - now).clamp(0.001, 1.0))
     }
 
-    /// Start decoding again from the sync sample before `seconds` and show the
-    /// picture there.
+    /// Have the decoder start again from the sync sample before `seconds`,
+    /// and show the picture there once it comes.
     fn seek_to(&mut self, seconds: f64) {
+        self.generation += 1;
+        let generation = self.generation;
+        let _ = self.control.send(Decode::Seek {
+            to: seconds,
+            generation,
+        });
         self.queue.clear();
         self.drained = false;
-        self.next = self.track.sync_before(seconds);
-        if self.decoder.reset(&self.track).is_err() {
-            self.drained = true;
-        }
         self.clock.set(seconds);
         let mut shown = None;
-        loop {
-            self.fill();
-            match self.queue.front() {
-                Some(picture) if picture.pts <= seconds + 1e-3 => shown = self.queue.pop_front(),
-                _ => break,
+        // Pictures from before the seek are dropped as they come; waiting on
+        // the channel also frees a decoder blocked on it
+        while let Ok(decoded) = self.pictures.recv_timeout(Duration::from_secs(2)) {
+            match decoded {
+                Decoded::Picture(g, picture) if g == generation => {
+                    if picture.pts <= seconds + 1e-3 {
+                        shown = Some(picture);
+                    } else {
+                        self.queue.push_back(picture);
+                        break;
+                    }
+                }
+                Decoded::End(g) if g == generation => {
+                    self.drained = true;
+                    break;
+                }
+                _ => {}
             }
         }
         if let Some(picture) = shown.or_else(|| self.queue.pop_front()) {

@@ -42,6 +42,12 @@ impl Decoder {
         }
     }
 
+    /// Pictures finished since the last call: none, as OpenH264 gives them out
+    /// from `decode`
+    pub(super) fn poll(&mut self) -> Vec<Picture> {
+        Vec::new()
+    }
+
     /// The pictures still held back, at the end of the track
     pub(super) fn finish(&mut self) -> Vec<Picture> {
         let Ok(rest) = self.inner.flush_remaining() else {

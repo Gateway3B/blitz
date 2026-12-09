@@ -60,6 +60,13 @@ impl Decoder {
         Ok(pictures)
     }
 
+    /// Pictures the codec finished since the last call
+    pub(super) fn poll(&mut self) -> Vec<Picture> {
+        let mut pictures = Vec::new();
+        self.drain(&mut pictures, false);
+        pictures
+    }
+
     /// The pictures still held back, at the end of the track
     pub(super) fn finish(&mut self) -> Vec<Picture> {
         let mut pictures = Vec::new();
@@ -172,29 +179,18 @@ fn to_picture(image: &Image, bt709: bool) -> Option<Picture> {
     let y_row = image.plane_row_stride(0).ok()? as usize;
     let uv_row = image.plane_row_stride(1).ok()? as usize;
     let uv_step = image.plane_pixel_stride(1).ok()? as usize;
-    let mut rgba = vec![255u8; width * height * 4];
-    let (rv, gu, gv, bu) = if bt709 {
-        (1.793, 0.213, 0.533, 2.112)
-    } else {
-        (1.596, 0.391, 0.813, 2.018)
-    };
-    // Fixed point (x 1024), so a row converts without floats
-    let [rv, gu, gv, bu] = [rv, gu, gv, bu].map(|k: f64| (k * 1024.0) as i32);
-    for row in 0..height {
-        let y_line = &y[(top + row) * y_row..];
-        let uv_line = (top + row) / 2 * uv_row;
-        let out = &mut rgba[row * width * 4..(row + 1) * width * 4];
-        for col in 0..width {
-            let luma = (i32::from(*y_line.get(left + col)?) - 16) * 1192;
-            let at = uv_line + (left + col) / 2 * uv_step;
-            let cb = i32::from(*u.get(at)?) - 128;
-            let cr = i32::from(*v.get(at)?) - 128;
-            let pixel = &mut out[col * 4..col * 4 + 3];
-            pixel[0] = ((luma + rv * cr) >> 10).clamp(0, 255) as u8;
-            pixel[1] = ((luma - gu * cb - gv * cr) >> 10).clamp(0, 255) as u8;
-            pixel[2] = ((luma + bu * cb) >> 10).clamp(0, 255) as u8;
-        }
-    }
+    let rgba = super::yuv::to_rgba(
+        &super::yuv::Planes {
+            y,
+            u,
+            v,
+            y_row,
+            uv_row,
+            uv_step,
+        },
+        (left, top, width, height),
+        bt709,
+    )?;
     Some(Picture {
         pts: image.timestamp().ok()? as f64 / 1e9,
         width: width as u32,

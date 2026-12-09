@@ -1026,7 +1026,11 @@ fn to_peniko_image(image: &RasterImageData, quality: peniko::ImageQuality) -> pe
             format: peniko::ImageFormat::Rgba8,
             width: image.width,
             height: image.height,
-            alpha_type: peniko::ImageAlphaType::Alpha,
+            alpha_type: if image.premultiplied {
+                peniko::ImageAlphaType::AlphaPremultiplied
+            } else {
+                peniko::ImageAlphaType::Alpha
+            },
         },
         sampler: ImageSampler {
             x_extend: peniko::Extend::Repeat,

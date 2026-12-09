@@ -485,7 +485,7 @@ impl BaseDocument {
         let Some(element) = self.media.get_mut(&node_id) else {
             return;
         };
-        let picture = RasterImageData::new(frame.width, frame.height, frame.rgba);
+        let picture = RasterImageData::opaque(frame.width, frame.height, frame.rgba);
         element.frame = Some((frame.serial, picture));
         self.show_video_picture(node_id);
     }

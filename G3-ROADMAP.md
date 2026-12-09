@@ -158,11 +158,18 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   blitz-shell's decoder tests against ffmpeg's decoding of a High-profile
   clip with B-frames (pixels of the first picture and of a seek to 1 s). On
   the Tab A (latency probe `--features video`, 640x360 at 30 fps drawn at
-  1200x679): it plays and loops, but 23.4 frames a second reach the screen
-  (13 of 48 gaps over 40 ms). A frame costs 16 to 26 ms of GPU (the region
-  redrawn is 36% of the window; 16 to 20 ms with the picture skipped) and 9 ms
-  of `cmd`, so the next step is drawing the picture without redrawing what is
-  under it, and a texture per source instead of one per frame. Not yet:
+  1200x679): first 23.4 frames a second reached the screen (13 of 48 gaps
+  over 40 ms). Three fixes (2026-12-08): the renderer converted every frame
+  pixel by pixel before uploading it (9 ms of the main thread; now uploaded
+  as it is, AnyRender `637182c`); its damage patch for the video was
+  2048x1024 and slower than drawing into the frame (16 to 8.3 ms of GPU,
+  AnyRender `db2b1ef`); and decoding shared a thread with showing, so the
+  hardware decoder's bursts left 50 to 90 ms holes (now two threads). After:
+  30 frames a second, most gaps exactly two refreshes, GPU 8.3 ms and `cmd`
+  3.8 ms a frame; left, a one-refresh stumble on some heavier frames and a
+  100 ms hole where the clip loops. The g3-ui gallery's long list, checked
+  after the patch change (thin-LTO build): swipes 58.6–59.4 fps, 1–2% missed;
+  flings 58.3–59.1, 2–3%. Not yet:
   fragmented MP4 (DASH: tawny's YouTube streams), streaming (a source is
   fetched whole), VP9 and AV1, Opus, `playbackRate`. Uses (2026-12-07): keyscribe's score and passage
   playback and its camera preview, tawny's video player, all driven by page

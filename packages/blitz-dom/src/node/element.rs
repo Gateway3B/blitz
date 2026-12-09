@@ -1160,6 +1160,9 @@ pub struct RasterImageData {
     pub height: u32,
     /// The raw image data in RGBA8 format
     pub data: Blob<u8>,
+    /// The colours are already multiplied by their alpha, so a renderer can
+    /// upload them as they are
+    pub premultiplied: bool,
 }
 impl RasterImageData {
     pub fn new(width: u32, height: u32, data: Arc<Vec<u8>>) -> Self {
@@ -1167,6 +1170,17 @@ impl RasterImageData {
             width,
             height,
             data: Blob::new(data),
+            premultiplied: false,
+        }
+    }
+
+    /// An image whose every pixel is opaque (a video's frame): its straight
+    /// and premultiplied forms are the same bytes, so it is marked
+    /// premultiplied and goes to the GPU without a conversion.
+    pub fn opaque(width: u32, height: u32, data: Arc<Vec<u8>>) -> Self {
+        Self {
+            premultiplied: true,
+            ..Self::new(width, height, data)
         }
     }
 }
