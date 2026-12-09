@@ -771,6 +771,11 @@ impl MediaHandle {
         self.with(|doc, node| doc.media_seek(node, seconds));
     }
 
+    /// Setting `playbackRate`
+    pub fn set_rate(&self, rate: f64) {
+        self.with(|doc, node| doc.media_set_rate(node, rate));
+    }
+
     /// Setting `volume` (0 to 1) and `muted`
     pub fn set_volume(&self, volume: f32, muted: bool) {
         self.with(|doc, node| doc.media_set_volume(node, volume, muted));

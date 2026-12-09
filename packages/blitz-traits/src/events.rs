@@ -1176,12 +1176,14 @@ pub enum MediaEventKind {
     /// Playback reached the end (and does not loop)
     Ended,
     VolumeChange,
+    /// `playbackRate` changed
+    RateChange,
     /// The element lost its media (its source was removed or replaced)
     Emptied,
 }
 
 impl MediaEventKind {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::LoadStart,
         Self::LoadedMetadata,
         Self::DurationChange,
@@ -1195,6 +1197,7 @@ impl MediaEventKind {
         Self::Seeked,
         Self::Ended,
         Self::VolumeChange,
+        Self::RateChange,
         Self::Emptied,
     ];
 
@@ -1213,6 +1216,7 @@ impl MediaEventKind {
             Self::Seeked => "seeked",
             Self::Ended => "ended",
             Self::VolumeChange => "volumechange",
+            Self::RateChange => "ratechange",
             Self::Emptied => "emptied",
         }
     }

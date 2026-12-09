@@ -5,6 +5,7 @@
 
 use super::fmp4::Media;
 use super::stream::{Samples, Stream};
+use super::stretch::Stretch;
 use super::video::SoundClock;
 use rodio::Source;
 use rodio::source::SeekError;
@@ -48,9 +49,15 @@ struct Shared {
     chunk_frames: AtomicU64,
     chunk_taken: AtomicU64,
     epoch: std::time::Instant,
+    /// `playbackRate`, as `f64` bits: media seconds per second played
+    rate: AtomicU64,
 }
 
 impl Shared {
+    fn rate(&self) -> f64 {
+        f64::from_bits(self.rate.load(Ordering::Relaxed))
+    }
+
     fn seek(&self, seconds: f64) {
         let mut queue = self.queue.lock().unwrap();
         queue.wanted = (queue.wanted.0 + 1, seconds.max(0.0));
@@ -83,7 +90,7 @@ impl SoundClock for Shared {
         let chunk = self.chunk_frames.load(Ordering::Relaxed) as f64;
         let taken = Duration::from_nanos(self.chunk_taken.load(Ordering::Relaxed));
         let into = (self.epoch.elapsed().saturating_sub(taken).as_secs_f64() * rate).min(chunk);
-        Some(base + (played + into) / rate)
+        Some(base + (played + into) * self.rate() / rate)
     }
 }
 
@@ -122,6 +129,7 @@ impl StreamedSound {
             chunk_frames: AtomicU64::new(0),
             chunk_taken: AtomicU64::new(0),
             epoch: std::time::Instant::now(),
+            rate: AtomicU64::new(1f64.to_bits()),
         });
         let worker = shared.clone();
         std::thread::Builder::new()
@@ -149,6 +157,18 @@ impl StreamedSound {
         self.shared.seek(seconds);
     }
 
+    /// Play at `rate` times the recorded speed, keeping the pitch. Sound
+    /// already decoded was stretched for the old rate, so decoding starts
+    /// again from where it is.
+    pub(super) fn set_rate(&self, rate: f64) {
+        if self.shared.rate() == rate {
+            return;
+        }
+        let now = self.seconds();
+        self.shared.rate.store(rate.to_bits(), Ordering::Relaxed);
+        self.shared.seek(now);
+    }
+
     pub(super) fn seconds(&self) -> f64 {
         self.shared.seconds().unwrap_or(0.0)
     }
@@ -167,6 +187,9 @@ fn decode(
     // Decoded sound before this is dropped: a seek lands inside a segment
     let mut from = 0.0;
     let mut buffer: Option<SampleBuffer<f32>> = None;
+    let mut stretch = Stretch::new(shared.sample_rate, usize::from(shared.channels), 1.0);
+    let mut pcm = Vec::new();
+    let mut stretched = Vec::new();
     loop {
         {
             let mut queue = shared.queue.lock().unwrap();
@@ -181,6 +204,11 @@ fn decode(
                     queue.finished = false;
                     samples.seek(from);
                     decoder.reset();
+                    stretch = Stretch::new(
+                        shared.sample_rate,
+                        usize::from(shared.channels),
+                        shared.rate(),
+                    );
                     break;
                 }
                 if !queue.finished && queue.samples.len() < limit {
@@ -216,16 +244,20 @@ fn decode(
         let decoded_channels = spec.channels.count().max(1);
         // Frames of this packet that come before the seek's target
         let skip = ((from - sample.pts) * f64::from(shared.sample_rate)).max(0.0) as usize;
+        pcm.clear();
+        for frame in buffer.samples().chunks_exact(decoded_channels).skip(skip) {
+            // Mono doubled, or extra channels dropped, to the output's count
+            for channel in 0..channels {
+                pcm.push(frame[channel.min(decoded_channels - 1)]);
+            }
+        }
+        stretched.clear();
+        stretch.push(&pcm, &mut stretched);
         let mut queue = shared.queue.lock().unwrap();
         if queue.generation != generation || queue.wanted.0 != generation {
             continue;
         }
-        for frame in buffer.samples().chunks_exact(decoded_channels).skip(skip) {
-            // Mono doubled, or extra channels dropped, to the output's count
-            for channel in 0..channels {
-                queue.samples.push_back(frame[channel.min(decoded_channels - 1)]);
-            }
-        }
+        queue.samples.extend(stretched.iter().copied());
     }
 }
 
@@ -365,5 +397,22 @@ mod tests {
         // To the end, and no further
         assert!((rest.len() as f64 / 44_100.0 - 1.5).abs() < 0.05, "{}", rest.len());
         assert!(source.next().is_none());
+    }
+
+    #[test]
+    fn twice_as_fast_keeps_the_tone_and_doubles_the_clock() {
+        let sound = sound();
+        sound.set_rate(2.0);
+        let mut source = sound.source();
+        let played = pull(&mut source, 1.0);
+        assert_eq!(played.len(), 44_100);
+        // A second of output is two of the stream
+        assert!((sound.seconds() - 2.0).abs() < 0.1, "{}", sound.seconds());
+        let crossings = played[4410..]
+            .windows(2)
+            .filter(|pair| (pair[0] < 0.0) != (pair[1] < 0.0))
+            .count() as f64
+            / 0.9;
+        assert!((crossings - 880.0).abs() < 30.0, "{crossings}");
     }
 }

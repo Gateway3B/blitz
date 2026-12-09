@@ -92,6 +92,9 @@ impl MediaProvider for Media {
     fn set_volume(&self, _id: MediaId, volume: f32) {
         self.calls.lock().unwrap().push(format!("volume {volume}"));
     }
+    fn set_rate(&self, _id: MediaId, rate: f64) {
+        self.calls.lock().unwrap().push(format!("rate {rate}"));
+    }
     fn position(&self, id: MediaId) -> Option<MediaPosition> {
         self.positions.lock().unwrap().get(&id).copied()
     }
@@ -275,4 +278,25 @@ fn a_source_that_fails_fires_error() {
     events(&mut harness);
     net.flush();
     assert_eq!(events(&mut harness), ["error", "error"]);
+}
+
+#[test]
+fn playback_rate_reaches_the_provider_once_it_loads() {
+    let (mut harness, net, media) = load(r#"<audio id="v" src="song.mp3"></audio>"#);
+    let video = harness.node("#v");
+    // Set before the source arrives: kept, and given to the provider on load
+    harness.base_mut().media_set_rate(video, 1.5);
+    assert_eq!(events(&mut harness), ["ratechange"]);
+    assert_eq!(media.calls(), Vec::<String>::new());
+    net.flush();
+    events(&mut harness);
+    assert_eq!(media.calls(), ["load", "volume 1", "rate 1.5"]);
+    assert_eq!(harness.base().media_state(video).unwrap().rate, 1.5);
+
+    // The same rate again is no change; out of range is clamped
+    harness.base_mut().media_set_rate(video, 1.5);
+    assert_eq!(events(&mut harness), Vec::<String>::new());
+    harness.base_mut().media_set_rate(video, 100.0);
+    assert_eq!(events(&mut harness), ["ratechange"]);
+    assert_eq!(media.calls(), ["rate 16"]);
 }

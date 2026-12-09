@@ -40,6 +40,8 @@ pub(crate) struct MediaElement {
     current_time: f64,
     volume: f32,
     muted: bool,
+    /// `playbackRate`
+    rate: f64,
     /// The `poster` image, once loaded
     poster: Option<RasterImageData>,
     /// The provider's latest picture, and its serial
@@ -50,11 +52,12 @@ pub(crate) struct MediaElement {
 }
 
 impl MediaElement {
-    fn new(volume: f32, muted: bool, poster: Option<RasterImageData>) -> Self {
+    fn new(volume: f32, muted: bool, rate: f64, poster: Option<RasterImageData>) -> Self {
         Self {
             paused: true,
             volume,
             muted,
+            rate,
             poster,
             show_poster: true,
             ..Self::default()
@@ -86,6 +89,8 @@ pub struct MediaState {
     pub ready: bool,
     pub volume: f32,
     pub muted: bool,
+    /// `playbackRate`
+    pub rate: f64,
     /// A video's natural size (`videoWidth`, `videoHeight`), once known
     pub video_size: Option<(u32, u32)>,
 }
@@ -146,9 +151,11 @@ impl BaseDocument {
             self.media_provider.unload(previous.id);
             self.queue_media_event(node_id, MediaEventKind::Emptied);
         }
-        let (volume, poster) =
-            previous.map_or((1.0, None), |previous| (previous.volume, previous.poster));
-        let mut element = MediaElement::new(volume, muted, poster);
+        // A new source keeps the element's volume and rate
+        let (volume, rate, poster) = previous.map_or((1.0, 1.0, None), |previous| {
+            (previous.volume, previous.rate, previous.poster)
+        });
+        let mut element = MediaElement::new(volume, muted, rate, poster);
         let src = self
             .media_attr(node_id, local_name!("src"))
             .filter(|src| !src.is_empty())
@@ -216,7 +223,11 @@ impl BaseDocument {
         element.duration = duration;
         let volume = if element.muted { 0.0 } else { element.volume };
         let play = !element.paused || autoplay;
+        let rate = element.rate;
         self.media_provider.set_volume(id, volume);
+        if rate != 1.0 {
+            self.media_provider.set_rate(id, rate);
+        }
         for kind in [
             MediaEventKind::DurationChange,
             MediaEventKind::LoadedMetadata,
@@ -303,6 +314,7 @@ impl BaseDocument {
             ready: element.ready,
             volume: element.volume,
             muted: element.muted,
+            rate: element.rate,
             video_size: element
                 .frame
                 .as_ref()
@@ -383,6 +395,23 @@ impl BaseDocument {
         self.shell_provider.request_redraw();
     }
 
+    /// Setting `playbackRate`: from 1/16 to 16 times, as browsers allow
+    pub fn media_set_rate(&mut self, node_id: NodeId, rate: f64) {
+        let Some(element) = self.media.get_mut(&node_id) else {
+            return;
+        };
+        let rate = if rate.is_finite() { rate.clamp(0.0625, 16.0) } else { 1.0 };
+        if element.rate == rate {
+            return;
+        }
+        element.rate = rate;
+        if element.ready {
+            self.media_provider.set_rate(element.id, rate);
+        }
+        self.queue_media_event(node_id, MediaEventKind::RateChange);
+        self.shell_provider.request_redraw();
+    }
+
     /// Setting `volume` (0 to 1) and `muted`
     pub fn media_set_volume(&mut self, node_id: NodeId, volume: f32, muted: bool) {
         let Some(element) = self.media.get_mut(&node_id) else {
@@ -436,7 +465,7 @@ impl BaseDocument {
         let element = self
             .media
             .entry(node_id)
-            .or_insert_with(|| MediaElement::new(1.0, muted, None));
+            .or_insert_with(|| MediaElement::new(1.0, muted, 1.0, None));
         element.poster = None;
         let src = self
             .media_attr(node_id, local_name!("poster"))

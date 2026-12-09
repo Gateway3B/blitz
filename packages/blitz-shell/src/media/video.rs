@@ -289,6 +289,7 @@ enum Command {
     Play,
     Pause,
     Seek(f64),
+    Rate(f64),
 }
 
 /// What the player thread tells the provider
@@ -433,6 +434,10 @@ impl VideoPlayer {
         self.send(Command::Seek(seconds));
     }
 
+    pub(super) fn set_rate(&self, rate: f64) {
+        self.send(Command::Rate(rate));
+    }
+
     pub(super) fn position(&self) -> MediaPosition {
         self.shared.lock().unwrap().position
     }
@@ -484,12 +489,22 @@ impl Stats {
     }
 }
 
-/// Media time that runs while playing
-#[derive(Default)]
+/// Media time that runs while playing, at `rate` media seconds a second
 struct Clock {
     /// Seconds at `since`, or where it stopped
     base: f64,
+    rate: f64,
     since: Option<Instant>,
+}
+
+impl Default for Clock {
+    fn default() -> Self {
+        Self {
+            base: 0.0,
+            rate: 1.0,
+            since: None,
+        }
+    }
 }
 
 impl Clock {
@@ -497,7 +512,15 @@ impl Clock {
         self.base
             + self
                 .since
-                .map_or(0.0, |since| since.elapsed().as_secs_f64())
+                .map_or(0.0, |since| since.elapsed().as_secs_f64() * self.rate)
+    }
+
+    fn set_rate(&mut self, rate: f64) {
+        self.base = self.now();
+        if self.since.is_some() {
+            self.since = Some(Instant::now());
+        }
+        self.rate = rate;
     }
 
     fn run(&mut self) {
@@ -645,6 +668,7 @@ impl Player {
                 }
                 Ok(Command::Pause) => self.clock.stop(),
                 Ok(Command::Seek(seconds)) => self.seek_to(seconds),
+                Ok(Command::Rate(rate)) => self.clock.set_rate(rate),
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => return,
             }
@@ -742,7 +766,7 @@ impl Player {
             None if self.drained => self.duration,
             None => now + 0.004,
         };
-        Duration::from_secs_f64((next - now).clamp(0.001, 1.0))
+        Duration::from_secs_f64(((next - now) / self.clock.rate).clamp(0.001, 1.0))
     }
 
     /// Have the decoder start again from the sync sample before `seconds`,

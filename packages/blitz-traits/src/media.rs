@@ -41,6 +41,9 @@ pub trait MediaProvider: Send + Sync {
     fn seek(&self, id: MediaId, seconds: f64);
     /// From 0 (silent) to 1 (as recorded)
     fn set_volume(&self, id: MediaId, volume: f32);
+    /// Play at `rate` times the recorded speed (`playbackRate`), keeping the
+    /// sound's pitch where the provider can
+    fn set_rate(&self, _id: MediaId, _rate: f64) {}
     fn position(&self, id: MediaId) -> Option<MediaPosition>;
     /// Stop and forget source `id`
     fn unload(&self, id: MediaId);

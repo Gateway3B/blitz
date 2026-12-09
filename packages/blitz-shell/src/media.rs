@@ -26,6 +26,8 @@ mod sound;
 #[cfg(feature = "video")]
 mod stream;
 #[cfg(feature = "video")]
+mod stretch;
+#[cfg(feature = "video")]
 mod video;
 
 /// How often a playing source reports its position.
@@ -53,6 +55,7 @@ enum Command {
     Pause(MediaId),
     Seek(MediaId, f64),
     Volume(MediaId, f32),
+    Rate(MediaId, f64),
     Unload(MediaId),
 }
 
@@ -296,6 +299,14 @@ impl MediaProvider for RodioMediaProvider {
         self.send(Command::Volume(id, volume));
     }
 
+    fn set_rate(&self, id: MediaId, rate: f64) {
+        self.send(Command::Rate(id, rate));
+        #[cfg(feature = "video")]
+        if let Some(player) = self.videos.lock().unwrap().get(&id) {
+            player.set_rate(rate);
+        }
+    }
+
     fn position(&self, id: MediaId) -> Option<MediaPosition> {
         // The sound's clock when there is sound, else the pictures'
         let sound = self.positions.lock().unwrap().get(&id).copied();
@@ -388,6 +399,7 @@ struct Waiting {
     playing: bool,
     seek: Option<f64>,
     volume: Option<f32>,
+    rate: Option<f64>,
 }
 
 fn run(commands: Receiver<Command>, positions: Positions) {
@@ -444,7 +456,11 @@ fn apply(
 ) {
     // Held for a source whose sound has not opened yet
     if let Some(held) = match &command {
-        Command::Play(id) | Command::Pause(id) | Command::Seek(id, _) | Command::Volume(id, _) => {
+        Command::Play(id)
+        | Command::Pause(id)
+        | Command::Seek(id, _)
+        | Command::Volume(id, _)
+        | Command::Rate(id, _) => {
             waiting.get_mut(id)
         }
         _ => None,
@@ -454,6 +470,7 @@ fn apply(
             Command::Pause(_) => held.playing = false,
             Command::Seek(_, seconds) => held.seek = Some(seconds),
             Command::Volume(_, volume) => held.volume = Some(volume),
+            Command::Rate(_, rate) => held.rate = Some(rate),
             _ => {}
         }
         return;
@@ -482,6 +499,9 @@ fn apply(
             let _ = clock.sound.set(sound.clock());
             let player = Player::connect_new(output.mixer());
             player.pause();
+            if let Some(rate) = held.rate {
+                sound.set_rate(rate);
+            }
             if let Some(seconds) = held.seek {
                 sound.seek(seconds);
             }
@@ -546,6 +566,16 @@ fn apply(
         Command::Volume(id, volume) => {
             if let Some(track) = tracks.get_mut(&id) {
                 track.player.set_volume(volume);
+            }
+        }
+        Command::Rate(id, rate) => {
+            if let Some(track) = tracks.get_mut(&id) {
+                match &track.sound {
+                    // rodio's speed resamples: a whole file's pitch follows
+                    Sound::Whole(_) => track.player.set_speed(rate as f32),
+                    #[cfg(feature = "video")]
+                    Sound::Streamed(sound) => sound.set_rate(rate),
+                }
             }
         }
         Command::Unload(id) => {
