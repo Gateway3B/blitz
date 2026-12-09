@@ -12,7 +12,7 @@ use blitz_dom::{
     EventHandler, Node, ns,
 };
 use blitz_traits::events::{DomEvent, DomEventData, EventState, UiEvent};
-use dioxus_html::{PlatformEventData, set_event_converter};
+use dioxus_html::{FormValue, PlatformEventData, set_event_converter};
 use dioxus_vdom::{ElementId, Event, ScopeId, VirtualDom, provide_context};
 use futures_util::task::noop_waker;
 use std::cell::RefCell;
@@ -463,6 +463,15 @@ impl EventHandler for DioxusEventHandler<'_> {
             DomEventData::BeforeInput(data) => Some(wrap_event_data(
                 crate::events::NativeBeforeInputData(data.clone()),
             )),
+
+            DomEventData::Submit(data) => Some(wrap_event_data(NativeFormData {
+                value: String::new(),
+                values: data
+                    .entries
+                    .iter()
+                    .map(|(name, value)| (name.clone(), FormValue::Text(value.clone())))
+                    .collect(),
+            })),
 
             DomEventData::Input(data) | DomEventData::Change(data) => {
                 Some(wrap_event_data(NativeFormData {

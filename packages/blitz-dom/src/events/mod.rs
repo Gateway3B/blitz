@@ -99,6 +99,7 @@ fn map_dom_event_to_ui_event(
         DomEventData::ContextMenu(_) => None,
         DomEventData::DoubleClick(_) => None,
         DomEventData::BeforeInput(_) | DomEventData::Input(_) | DomEventData::Change(_) => None,
+        DomEventData::Submit(_) => None,
         DomEventData::Wheel(data) => Some(UiEvent::Wheel(data)),
         DomEventData::Scroll(_) => None,
         DomEventData::ScrollEnd(_) => None,
@@ -300,6 +301,9 @@ pub(crate) fn handle_dom_event(
             // Do nothing (no default action: the edit `beforeinput` announces is the
             // default action of the key or IME event it came from)
         }
+        // Navigating to the form's action, which a page that handles the
+        // submission itself prevents
+        DomEventData::Submit(data) => doc.submit_form(event.target, data.submitter),
         DomEventData::ContextMenu(_) => {
             // TODO: Open context menu
         }

@@ -68,6 +68,27 @@ impl BaseDocument {
     /// * `submitter_id` - The ID of the node that triggered the submission
     ///
     /// <https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#form-submission-algorithm>
+    /// A person submitted `form` (Enter in its field, or `submitter`): fire
+    /// `submit` at it, whose default action, unless a handler prevents it,
+    /// is [`Self::submit_form`]
+    pub(crate) fn request_submit(&mut self, form: NodeId, submitter: NodeId) {
+        let entries = construct_entry_list(self, form, submitter)
+            .0
+            .into_iter()
+            .map(|entry| {
+                let value: &str = entry.value.as_ref();
+                (entry.name, value.to_string())
+            })
+            .collect();
+        self.queue_ua_event(
+            form,
+            blitz_traits::events::DomEventData::Submit(blitz_traits::events::BlitzSubmitEvent {
+                submitter,
+                entries,
+            }),
+        );
+    }
+
     pub fn submit_form(&self, node_id: NodeId, submitter_id: NodeId) {
         let node = &self.nodes[node_id];
         let Some(element) = node.element_data() else {

@@ -193,6 +193,7 @@ pub enum DomEventKind {
     Input,
     Change,
     Ime,
+    Submit,
 
     Focus,
     Blur,
@@ -258,6 +259,7 @@ impl FromStr for DomEventKind {
             "keydown" => Ok(Self::KeyDown),
             "keyup" => Ok(Self::KeyUp),
             "beforeinput" => Ok(Self::BeforeInput),
+            "submit" => Ok(Self::Submit),
             "input" => Ok(Self::Input),
             "change" => Ok(Self::Change),
             "composition" => Ok(Self::Ime),
@@ -327,6 +329,9 @@ pub enum DomEventData {
     Input(BlitzInputEvent),
     Change(BlitzInputEvent),
     Ime(BlitzImeEvent),
+    /// A form is about to be submitted (Enter in its only field, or a submit
+    /// button): preventing it keeps the page where it is
+    Submit(BlitzSubmitEvent),
 
     Focus(BlitzFocusEvent),
     Blur(BlitzFocusEvent),
@@ -398,6 +403,7 @@ impl DomEventData {
             Self::KeyDown { .. } => "keydown",
             Self::KeyUp { .. } => "keyup",
             Self::BeforeInput { .. } => "beforeinput",
+            Self::Submit { .. } => "submit",
             Self::Input { .. } => "input",
             Self::Change { .. } => "change",
             Self::Ime { .. } => "composition",
@@ -460,6 +466,7 @@ impl DomEventData {
             Self::KeyDown { .. } => DomEventKind::KeyDown,
             Self::KeyUp { .. } => DomEventKind::KeyUp,
             Self::BeforeInput { .. } => DomEventKind::BeforeInput,
+            Self::Submit { .. } => DomEventKind::Submit,
             Self::Input { .. } => DomEventKind::Input,
             Self::Change { .. } => DomEventKind::Change,
             Self::Ime { .. } => DomEventKind::Ime,
@@ -523,6 +530,7 @@ impl DomEventData {
             Self::KeyPress { .. } => true,
             Self::Ime { .. } => true,
             Self::BeforeInput { .. } => true,
+            Self::Submit { .. } => true,
             Self::Input { .. } => false,
             Self::Change { .. } => false,
 
@@ -585,6 +593,7 @@ impl DomEventData {
             Self::KeyPress { .. } => true,
             Self::Ime { .. } => true,
             Self::BeforeInput { .. } => true,
+            Self::Submit { .. } => true,
             Self::Input { .. } => true,
             Self::Change { .. } => true,
 
@@ -1121,6 +1130,15 @@ pub struct BlitzKeyEvent {
 #[derive(Clone, Debug)]
 pub struct BlitzInputEvent {
     pub value: String,
+}
+
+/// A form about to be submitted (`submit`)
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BlitzSubmitEvent {
+    /// The button that submitted the form, or the form itself for Enter
+    pub submitter: NodeId,
+    /// The form's entry list (name and value; a file as its path)
+    pub entries: Vec<(String, String)>,
 }
 
 /// An edit a text field is about to apply (`beforeinput`).
