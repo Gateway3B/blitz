@@ -285,6 +285,31 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   general (a black window on resume, a full repaint per frame); work that
   would only make this tablet faster is not pursued. arm64 phones are what
   ships.
+- ☐ **Black bands on the Tab A's display** (seen 2026-12-08, by eye and in a
+  phone's video): flinging the gallery's long list by finger, and while
+  Greenside opens, ragged black bands cross the whole screen (the sidebar
+  too) for a frame at a time; the faster the fling, the higher they sit.
+  Stock apps on the same tablet stutter but never band. What is known:
+  - Every frame the app makes is right: vello_gpu's `probe` (paint-skip
+    list, `log_frame_times`) read back three pixel columns of all of them
+    during 481 scroll moves while bands were seen, and found no dark run;
+    the compositor's timings show no frame shown before it was ready, and
+    `screenrecord` never shows a band. So the black is added after the
+    app, on the way to the panel.
+  - Painting the list whole instead of moving the kept frame (`no-shift`)
+    makes them go; drawing the move with a render pass instead of a copy,
+    one frame in flight instead of two, and the old patch rule do not. They
+    do not come with `adb` injected swipes, only with a finger (which also
+    starts Samsung's input booster).
+  - Likeliest: the display controller underruns, starved of memory as the
+    app moves about four times what a stock app does per frame (the move
+    reads and writes the list, about 6 MB each way, and every frame is
+    copied whole from the kept texture into the window's buffer, 9 MB each
+    way), perhaps while the booster changes the memory clock.
+  - Next: draw into the window's own buffers and drop the whole-frame copy
+    (track per buffer what changed since it was last drawn, as Android's
+    renderer does with buffer age), which also halves a scroll's traffic;
+    then check by finger again.
 - ☑ **Black screen when the app comes back** (2026-12-07, the tablet): every
   resume rebuilt vello_gpu's pipelines, about 1.2 s with the window black. The
   renderer now keeps them across a suspend (AnyRender fork): the first frame
