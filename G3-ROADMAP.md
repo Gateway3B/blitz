@@ -285,8 +285,10 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   general (a black window on resume, a full repaint per frame); work that
   would only make this tablet faster is not pursued. arm64 phones are what
   ships.
-- ☐ **Black bands on the Tab A's display** (seen 2026-12-08, by eye and in a
-  phone's video): flinging the gallery's long list by finger, and while
+- ☐ **Black bands on the Tab A's display** — parked (2026-12-08): only this
+  32-bit, low-end tablet shows them, not the user's phone, and nothing in
+  normal builds changed for them (the switches and the probe are diagnostic
+  builds only). Seen by eye and in a phone's video: flinging the gallery's long list by finger, and while
   Greenside opens, ragged black bands cross the whole screen (the sidebar
   too) for a frame at a time; the faster the fling, the higher they sit.
   Stock apps on the same tablet stutter but never band. What is known:
@@ -306,7 +308,7 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
     reads and writes the list, about 6 MB each way, and every frame is
     copied whole from the kept texture into the window's buffer, 9 MB each
     way), perhaps while the booster changes the memory clock.
-  - Next: draw into the window's own buffers and drop the whole-frame copy
+  - If picked up: draw into the window's own buffers and drop the whole-frame copy
     (track per buffer what changed since it was last drawn, as Android's
     renderer does with buffer age), which also halves a scroll's traffic;
     then check by finger again.
