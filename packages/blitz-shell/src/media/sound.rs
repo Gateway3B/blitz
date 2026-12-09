@@ -40,8 +40,14 @@ struct Shared {
     channels: u16,
     /// Where the latest seek went, as `f64` bits
     base: AtomicU64,
-    /// Frames played since it
+    /// Frames played since it, up to the chunk the output is playing
     played: AtomicU64,
+    /// That chunk: its frames (none for silence), and when the output took
+    /// it, in nanoseconds from `epoch`. The clock moves through it smoothly
+    /// rather than a chunk at a time, which made pictures come due in pairs.
+    chunk_frames: AtomicU64,
+    chunk_taken: AtomicU64,
+    epoch: std::time::Instant,
 }
 
 impl Shared {
@@ -50,6 +56,7 @@ impl Shared {
         queue.wanted = (queue.wanted.0 + 1, seconds.max(0.0));
         self.base.store(seconds.max(0.0).to_bits(), Ordering::Relaxed);
         self.played.store(0, Ordering::Relaxed);
+        self.chunk_frames.store(0, Ordering::Relaxed);
         self.changed.notify_all();
     }
 }
@@ -70,7 +77,13 @@ impl SoundClock for Shared {
     fn seconds(&self) -> Option<f64> {
         let base = f64::from_bits(self.base.load(Ordering::Relaxed));
         let played = self.played.load(Ordering::Relaxed) as f64;
-        Some(base + played / f64::from(self.sample_rate))
+        let rate = f64::from(self.sample_rate);
+        // Into the chunk being played: by the time since it was taken, at
+        // most its length (a paused output stops at its end)
+        let chunk = self.chunk_frames.load(Ordering::Relaxed) as f64;
+        let taken = Duration::from_nanos(self.chunk_taken.load(Ordering::Relaxed));
+        let into = (self.epoch.elapsed().saturating_sub(taken).as_secs_f64() * rate).min(chunk);
+        Some(base + (played + into) / rate)
     }
 }
 
@@ -106,6 +119,9 @@ impl StreamedSound {
             channels,
             base: AtomicU64::new(0f64.to_bits()),
             played: AtomicU64::new(0),
+            chunk_frames: AtomicU64::new(0),
+            chunk_taken: AtomicU64::new(0),
+            epoch: std::time::Instant::now(),
         });
         let worker = shared.clone();
         std::thread::Builder::new()
@@ -238,6 +254,11 @@ impl StreamSource {
             let take = queue.samples.len().min(CHUNK) / channels * channels;
             self.chunk.extend(queue.samples.drain(..take.max(channels)));
             self.counted = true;
+            let taken = self.shared.epoch.elapsed().as_nanos() as u64;
+            self.shared
+                .chunk_frames
+                .store((self.chunk.len() / channels) as u64, Ordering::Relaxed);
+            self.shared.chunk_taken.store(taken, Ordering::Relaxed);
             self.shared.changed.notify_all();
             return true;
         }
@@ -247,6 +268,7 @@ impl StreamSource {
         // Waiting for data: a little silence, not counted
         self.chunk.resize(channels * 256, 0.0);
         self.counted = false;
+        self.shared.chunk_frames.store(0, Ordering::Relaxed);
         true
     }
 }
@@ -282,6 +304,7 @@ impl Source for StreamSource {
 
     fn try_seek(&mut self, position: Duration) -> Result<(), SeekError> {
         self.chunk.clear();
+        self.shared.chunk_frames.store(0, Ordering::Relaxed);
         self.at = 0;
         self.counted = false;
         self.shared.seek(position.as_secs_f64());

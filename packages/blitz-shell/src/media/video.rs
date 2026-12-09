@@ -387,6 +387,8 @@ impl VideoPlayer {
                 .map_err(|_| "the video thread stopped".to_string())??;
         }
         let player = Player {
+            #[cfg(feature = "log-video")]
+            stats: Stats::default(),
             sound,
             pictures,
             control,
@@ -437,6 +439,48 @@ impl VideoPlayer {
 
     pub(super) fn frame(&self) -> Option<VideoFrame> {
         self.shared.lock().unwrap().frame.clone()
+    }
+}
+
+/// How playback went, printed every few seconds of it (`log-video`): the
+/// pictures shown, those passed over because a later one was already due,
+/// and those shown more than a frame (at 30 a second) after their time
+#[cfg(feature = "log-video")]
+#[derive(Default)]
+struct Stats {
+    shown: u32,
+    skipped: u32,
+    late: u32,
+    worst: f64,
+    since: Option<f64>,
+}
+
+#[cfg(feature = "log-video")]
+impl Stats {
+    const EVERY: f64 = 5.0;
+
+    fn shown(&mut self, lateness: f64, now: f64) {
+        self.shown += 1;
+        if lateness > 1.0 / 30.0 {
+            self.late += 1;
+        }
+        self.worst = self.worst.max(lateness);
+        let since = *self.since.get_or_insert(now);
+        if now - since >= Self::EVERY || now < since {
+            println!(
+                "video: {:.1}s to {now:.1}s: shown {} ({:.1}/s), skipped {}, late {}, worst {:.0} ms",
+                since,
+                self.shown,
+                f64::from(self.shown) / (now - since).max(1e-3),
+                self.skipped,
+                self.late,
+                self.worst * 1000.0
+            );
+            *self = Self {
+                since: Some(now),
+                ..Self::default()
+            };
+        }
     }
 }
 
@@ -564,6 +608,8 @@ fn decode(
 
 /// The player thread: shows each picture when the clock reaches it.
 struct Player {
+    #[cfg(feature = "log-video")]
+    stats: Stats,
     /// The sound the pictures follow, if any
     sound: Option<Arc<dyn SoundClock>>,
     pictures: Receiver<Decoded>,
@@ -655,9 +701,19 @@ impl Player {
         loop {
             self.receive();
             match self.queue.front() {
-                Some(picture) if picture.pts <= now => due = self.queue.pop_front(),
+                Some(picture) if picture.pts <= now => {
+                    #[cfg(feature = "log-video")]
+                    if due.is_some() {
+                        self.stats.skipped += 1;
+                    }
+                    due = self.queue.pop_front();
+                }
                 _ => break,
             }
+        }
+        #[cfg(feature = "log-video")]
+        if let Some(picture) = &due {
+            self.stats.shown(now - picture.pts, now);
         }
         let ended = self.drained && self.queue.is_empty() && now >= self.duration;
         if ended {

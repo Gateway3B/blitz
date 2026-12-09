@@ -76,9 +76,12 @@ full-redraw = []
 # Debug/Logging
 log-times = ["log-phase-times", "log-frame-times"]
 log-phase-times = ["blitz-dom/log-phase-times"]
+# How video playback went, every few seconds: pictures shown, skipped, late
+log-video = ["blitz-shell/log-video"]
 log-frame-times = [
   "blitz-paint?/paint-times",
   "blitz-shell/log-damage",
+  "log-video",
   "anyrender_vello_cpu?/log_frame_times",
   "anyrender_vello?/log_frame_times",
   "anyrender_vello_gpu?/log_frame_times",

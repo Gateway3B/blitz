@@ -39,6 +39,8 @@ custom-widget = ["blitz-dom/custom-widget"]
 # each press and release arrived and each frame was submitted, in CLOCK_MONOTONIC
 # nanoseconds, to line up with injected input and the compositor (g3/tools/latency.mjs).
 log-damage = ["dep:libc"]
+# Print how video playback went every few seconds (pictures shown, skipped, late)
+log-video = []
 
 [dependencies]
 libc = { version = "0.2", optional = true }
