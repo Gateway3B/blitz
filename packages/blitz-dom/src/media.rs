@@ -1,15 +1,20 @@
-//! `<audio>` and `<video>` elements' playback (their sound; a `<video>` shows
-//! no frames yet).
+//! `<audio>` and `<video>` elements' playback: their sound, and a video's
+//! pictures.
 //!
 //! The document keeps each element's state as HTMLMediaElement describes it
 //! (paused, ended, its position and duration) and fires its events; the
-//! [`MediaProvider`] decodes and plays. A source is fetched whole, then
+//! [`MediaProvider`] decodes and plays. A `<video>` shows its poster until it
+//! is played or sought, then the provider's current frame, both as the
+//! element's image, so layout sizes it and paint fits it as an `<img>`. A source is fetched whole, then
 //! decoded. Script-free pages and apps drive playback through
 //! [`BaseDocument::media_play`] and its siblings, and the `autoplay`, `loop`
 //! and `muted` attributes.
 
 use crate::document::DocumentEvent;
+use crate::layout::damage::ALL_DAMAGE;
 use crate::net::{Resource, ResourceHandler};
+use crate::node::{ImageData, RasterImageData, SpecialElementData};
+use crate::util::ImageType;
 use crate::{BaseDocument, NodeId};
 use blitz_traits::events::{BlitzMediaEvent, DomEventData, MediaEventKind};
 use blitz_traits::media::{MediaId, MediaTick};
@@ -35,6 +40,37 @@ pub(crate) struct MediaElement {
     current_time: f64,
     volume: f32,
     muted: bool,
+    /// The `poster` image, once loaded
+    poster: Option<RasterImageData>,
+    /// The provider's latest picture, and its serial
+    frame: Option<(u64, RasterImageData)>,
+    /// HTMLMediaElement's "show poster" flag: set by a load, cleared by
+    /// playing or seeking
+    show_poster: bool,
+}
+
+impl MediaElement {
+    fn new(volume: f32, muted: bool, poster: Option<RasterImageData>) -> Self {
+        Self {
+            paused: true,
+            volume,
+            muted,
+            poster,
+            show_poster: true,
+            ..Self::default()
+        }
+    }
+
+    /// What a `<video>` shows now: its poster while the flag is up, else its
+    /// current frame, else the poster again.
+    fn picture(&self) -> Option<&RasterImageData> {
+        let frame = self.frame.as_ref().map(|(_, frame)| frame);
+        if self.show_poster {
+            self.poster.as_ref().or(frame)
+        } else {
+            frame.or(self.poster.as_ref())
+        }
+    }
 }
 
 /// An element's playback, as HTMLMediaElement reports it.
@@ -50,6 +86,8 @@ pub struct MediaState {
     pub ready: bool,
     pub volume: f32,
     pub muted: bool,
+    /// A video's natural size (`videoWidth`, `videoHeight`), once known
+    pub video_size: Option<(u32, u32)>,
 }
 
 fn next_media_id() -> MediaId {
@@ -108,12 +146,9 @@ impl BaseDocument {
             self.media_provider.unload(previous.id);
             self.queue_media_event(node_id, MediaEventKind::Emptied);
         }
-        let mut element = MediaElement {
-            paused: true,
-            volume: previous.as_ref().map_or(1.0, |previous| previous.volume),
-            muted,
-            ..MediaElement::default()
-        };
+        let (volume, poster) =
+            previous.map_or((1.0, None), |previous| (previous.volume, previous.poster));
+        let mut element = MediaElement::new(volume, muted, poster);
         let src = self
             .media_attr(node_id, local_name!("src"))
             .filter(|src| !src.is_empty())
@@ -135,6 +170,7 @@ impl BaseDocument {
             );
         }
         self.media.insert(node_id, element);
+        self.show_video_picture(node_id);
         self.shell_provider.request_redraw();
     }
 
@@ -189,6 +225,7 @@ impl BaseDocument {
         ] {
             self.queue_media_event(node_id, kind);
         }
+        self.pull_video_frame(node_id);
         if play {
             self.media_play(node_id);
         }
@@ -197,6 +234,15 @@ impl BaseDocument {
     /// A provider's tick: report how far each playing element has got, and
     /// which ran out.
     pub fn media_tick(&mut self) {
+        let loaded: Vec<NodeId> = self
+            .media
+            .iter()
+            .filter(|(_, element)| element.ready)
+            .map(|(node_id, _)| *node_id)
+            .collect();
+        for node_id in loaded {
+            self.pull_video_frame(node_id);
+        }
         let playing: Vec<(NodeId, MediaId)> = self
             .media
             .iter()
@@ -257,6 +303,11 @@ impl BaseDocument {
             ready: element.ready,
             volume: element.volume,
             muted: element.muted,
+            video_size: element
+                .frame
+                .as_ref()
+                .map(|(_, frame)| (frame.width, frame.height))
+                .or_else(|| self.media_provider.video_size(element.id)),
         })
     }
 
@@ -270,6 +321,7 @@ impl BaseDocument {
         let was_paused = std::mem::replace(&mut element.paused, false);
         let restart = std::mem::take(&mut element.ended);
         let ready = element.ready;
+        let hid_poster = std::mem::take(&mut element.show_poster);
         if restart {
             element.current_time = 0.0;
         }
@@ -284,6 +336,9 @@ impl BaseDocument {
             if was_paused {
                 self.queue_media_event(node_id, MediaEventKind::Playing);
             }
+        }
+        if hid_poster {
+            self.show_video_picture(node_id);
         }
         self.shell_provider.request_redraw();
     }
@@ -314,10 +369,14 @@ impl BaseDocument {
         let seconds = seconds.clamp(0.0, end);
         element.current_time = seconds;
         element.ended = false;
+        let hid_poster = std::mem::take(&mut element.show_poster);
         let (id, ready) = (element.id, element.ready);
         self.queue_media_event(node_id, MediaEventKind::Seeking);
         if ready {
             self.media_provider.seek(id, seconds);
+        }
+        if hid_poster {
+            self.show_video_picture(node_id);
         }
         self.queue_media_event(node_id, MediaEventKind::TimeUpdate);
         self.queue_media_event(node_id, MediaEventKind::Seeked);
@@ -350,5 +409,129 @@ impl BaseDocument {
             return;
         };
         self.media_set_volume(node_id, volume, muted);
+    }
+}
+
+/// A `<video>`'s pictures: its poster and its frames.
+impl BaseDocument {
+    /// Whether `node_id` is a `<video>`: an image the loader fetches for one is
+    /// its poster.
+    pub(crate) fn is_video(&self, node_id: NodeId) -> bool {
+        self.nodes
+            .get(node_id)
+            .and_then(|node| node.element_data())
+            .is_some_and(|element| {
+                element.name.ns == markup5ever::ns!(html)
+                    && element.name.local == local_name!("video")
+            })
+    }
+
+    /// The `poster` attribute was set or removed: fetch the new one, or show
+    /// what is left without it.
+    pub(crate) fn load_video_poster(&mut self, node_id: NodeId) {
+        if !self.is_video(node_id) {
+            return;
+        }
+        let muted = self.media_attr(node_id, local_name!("muted")).is_some();
+        let element = self
+            .media
+            .entry(node_id)
+            .or_insert_with(|| MediaElement::new(1.0, muted, None));
+        element.poster = None;
+        let src = self
+            .media_attr(node_id, local_name!("poster"))
+            .filter(|src| !src.is_empty())
+            .and_then(|src| self.resolve_url(src));
+        match src {
+            Some(src) => match self.image_cache.get(src.as_str()) {
+                Some(image) => {
+                    let image = image.clone();
+                    self.video_poster_loaded(node_id, image);
+                }
+                None => self.fetch_image(src, node_id, ImageType::Image),
+            },
+            None => self.show_video_picture(node_id),
+        }
+    }
+
+    /// A `<video>`'s poster arrived (through the image loader, as an `<img>`'s
+    /// image would). Only a raster image is shown.
+    pub(crate) fn video_poster_loaded(&mut self, node_id: NodeId, image: ImageData) {
+        let ImageData::Raster(image) = image else {
+            return;
+        };
+        let Some(element) = self.media.get_mut(&node_id) else {
+            return;
+        };
+        element.poster = Some(image);
+        self.show_video_picture(node_id);
+    }
+
+    /// Take the provider's current picture for `node_id`, if it is new.
+    fn pull_video_frame(&mut self, node_id: NodeId) {
+        let Some(element) = self.media.get(&node_id) else {
+            return;
+        };
+        let Some(frame) = self.media_provider.video_frame(element.id) else {
+            return;
+        };
+        if element
+            .frame
+            .as_ref()
+            .is_some_and(|(serial, _)| *serial == frame.serial)
+        {
+            return;
+        }
+        let Some(element) = self.media.get_mut(&node_id) else {
+            return;
+        };
+        let picture = RasterImageData::new(frame.width, frame.height, frame.rgba);
+        element.frame = Some((frame.serial, picture));
+        self.show_video_picture(node_id);
+    }
+
+    /// Make what the `<video>` shows its image. A new picture of the same size
+    /// only repaints; a size change lays the element out again, as its natural
+    /// size changed.
+    fn show_video_picture(&mut self, node_id: NodeId) {
+        if !self.is_video(node_id) {
+            return;
+        }
+        let picture = self
+            .media
+            .get(&node_id)
+            .and_then(|element| element.picture())
+            .cloned();
+        let Some(node) = self.nodes.get_mut(node_id) else {
+            return;
+        };
+        let Some(data) = node.element_data_mut() else {
+            return;
+        };
+        if !matches!(
+            data.special_data,
+            SpecialElementData::None | SpecialElementData::Image(_)
+        ) {
+            return;
+        }
+        let shown = data.raster_image_data();
+        let resized = match (shown, &picture) {
+            (Some(shown), Some(picture)) if shown.data.id() == picture.data.id() => return,
+            (Some(shown), Some(picture)) => {
+                shown.width != picture.width || shown.height != picture.height
+            }
+            (None, None) => return,
+            _ => true,
+        };
+        data.special_data = match picture {
+            Some(picture) => SpecialElementData::Image(Box::new(ImageData::Raster(picture))),
+            None => SpecialElementData::None,
+        };
+        if resized {
+            node.clear_layout_cache();
+            node.insert_damage(ALL_DAMAGE);
+        } else {
+            node.insert_damage(style::selector_parser::RestyleDamage::REPAINT);
+        }
     }
 }

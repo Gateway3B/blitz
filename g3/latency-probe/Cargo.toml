@@ -35,6 +35,10 @@ full-redraw = ["native", "dioxus-native/full-redraw"]
 # With `native`: a second of tone in an `<audio autoplay>` above the buttons, and the
 # media events it fires, on screen and in logcat (blitz-shell's rodio provider).
 media = ["native", "dioxus-native/media"]
+# With `native`: six seconds of 640x360 H.264 (ffmpeg's testsrc2, `assets/clip.mp4`)
+# in a `<video autoplay loop muted>` above the buttons, and its events in logcat
+# (blitz-shell's `video`: MediaCodec on Android, OpenH264 elsewhere).
+video = ["media", "dioxus-native/video"]
 
 [profile.release]
 opt-level = 3

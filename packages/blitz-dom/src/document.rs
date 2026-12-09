@@ -1836,6 +1836,9 @@ impl BaseDocument {
 
     /// Give an `<img>` or SVG `<image>` its loaded image.
     pub(crate) fn apply_image_to_node(&mut self, node_id: NodeId, image: ImageData) {
+        if self.is_video(node_id) {
+            return self.video_poster_loaded(node_id, image);
+        }
         let native_svg = self.native_svg;
         let Some(node) = self.get_node_mut(node_id) else {
             return;

@@ -53,6 +53,7 @@ pub enum AppendTextErr {
 enum SpecialOp {
     LoadImage(NodeId),
     LoadMedia(NodeId),
+    LoadVideoPoster(NodeId),
     LoadIframe(NodeId),
     LoadStylesheet(NodeId),
     UnloadStylesheet(NodeId),
@@ -483,6 +484,8 @@ impl DocumentMutator<'_> {
             && *attr == local_name!("muted")
         {
             self.doc.media_attr_muted(node_id, true);
+        } else if (tag, attr) == tag_and_attr!("video", "poster") {
+            self.doc.load_video_poster(node_id);
         } else if (tag, attr) == tag_and_attr!("canvas", "src") {
             self.load_custom_paint_src(node_id);
         } else if (tag, attr) == tag_and_attr!("link", "href")
@@ -630,6 +633,8 @@ impl DocumentMutator<'_> {
             && *attr == local_name!("muted")
         {
             self.doc.media_attr_muted(node_id, false);
+        } else if (tag, attr) == tag_and_attr!("video", "poster") {
+            self.doc.load_video_poster(node_id);
         } else if (tag, attr) == tag_and_attr!("canvas", "src") {
             self.recompute_is_animating = true;
         } else if (tag, attr) == tag_and_attr!("link", "href") {
@@ -1342,6 +1347,7 @@ impl<'doc> DocumentMutator<'doc> {
             match op {
                 SpecialOp::LoadImage(node_id) => self.load_image(node_id),
                 SpecialOp::LoadMedia(node_id) => self.doc.load_media(node_id),
+                SpecialOp::LoadVideoPoster(node_id) => self.doc.load_video_poster(node_id),
                 SpecialOp::LoadIframe(node_id) => self.load_iframe(node_id),
                 SpecialOp::LoadStylesheet(node_id) => self.load_linked_stylesheet(node_id),
                 SpecialOp::UnloadStylesheet(node_id) => self.unload_stylesheet(node_id),
@@ -1394,7 +1400,12 @@ impl<'doc> DocumentMutator<'doc> {
                 _ if has_custom_widget => {}
                 "link" => self.eager_op_queue.push(SpecialOp::LoadStylesheet(node_id)),
                 "img" => self.eager_op_queue.push(SpecialOp::LoadImage(node_id)),
-                "audio" | "video" => self.eager_op_queue.push(SpecialOp::LoadMedia(node_id)),
+                "audio" => self.eager_op_queue.push(SpecialOp::LoadMedia(node_id)),
+                "video" => {
+                    self.eager_op_queue.push(SpecialOp::LoadMedia(node_id));
+                    self.eager_op_queue
+                        .push(SpecialOp::LoadVideoPoster(node_id));
+                }
                 "image" | "feImage" if loads_svg_href(doc.native_svg, element) => {
                     self.eager_op_queue.push(SpecialOp::LoadImage(node_id))
                 }

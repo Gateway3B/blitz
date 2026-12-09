@@ -47,6 +47,7 @@ fn App() -> Element {
     rsx! {
         document::Style { {STYLE} }
         AudioCheck {}
+        VideoCheck {}
         button { class: "count", onclick: move |_| count += 1, "Tapped {count}" }
         button { class: "rows", onclick: move |_| flips += 1, "Rows, version {flips}" }
         for row in rows.read().iter() {
@@ -86,6 +87,38 @@ fn AudioCheck() -> Element {
 #[cfg(not(feature = "media"))]
 #[component]
 fn AudioCheck() -> Element {
+    rsx! {}
+}
+
+/// With `video`: a looping clip that plays by itself, and how many position
+/// reports it has sent (about five a second while it plays).
+#[cfg(feature = "video")]
+#[component]
+fn VideoCheck() -> Element {
+    let mut updates = use_signal(|| 0);
+    let src = use_hook(|| format!("data:video/mp4;base64,{}", base64(CLIP)));
+    rsx! {
+        video {
+            src,
+            autoplay: true,
+            r#loop: true,
+            muted: true,
+            style: "display: block; width: 100%; background: black;",
+            onloadedmetadata: move |_| println!("video-probe: loadedmetadata"),
+            onplaying: move |_| println!("video-probe: playing"),
+            ontimeupdate: move |_| updates += 1,
+            onerror: move |_| println!("video-probe: error"),
+        }
+        div { class: "row", "video: {updates} time updates" }
+    }
+}
+
+#[cfg(feature = "video")]
+const CLIP: &[u8] = include_bytes!("../assets/clip.mp4");
+
+#[cfg(not(feature = "video"))]
+#[component]
+fn VideoCheck() -> Element {
     rsx! {}
 }
 

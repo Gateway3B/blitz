@@ -1,11 +1,12 @@
 //! A [`MediaProvider`] that plays through the system's default audio output
-//! with rodio: MP3, AAC in MP4, Vorbis in Ogg, WAV and FLAC.
+//! with rodio: MP3, AAC in MP4, Vorbis in Ogg, WAV and FLAC. With the `video`
+//! feature, an MP4's H.264 track gives a `<video>` its pictures (`video.rs`).
 //!
 //! One thread owns the output and every source's player (an output is not
 //! `Send` on every platform). Calls send it commands and return at once; it
 //! records where each source is, and ticks the document while any plays.
 
-use blitz_traits::media::{MediaId, MediaPosition, MediaProvider, MediaTick};
+use blitz_traits::media::{MediaId, MediaPosition, MediaProvider, MediaTick, VideoFrame};
 use blitz_traits::net::Bytes;
 use rodio::{Decoder, DeviceSinkBuilder, MixerDeviceSink, Player, Source};
 use std::collections::HashMap;
@@ -13,6 +14,9 @@ use std::io::Cursor;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+
+#[cfg(feature = "video")]
+mod video;
 
 /// How often a playing source reports its position.
 const TICK: Duration = Duration::from_millis(250);
@@ -36,7 +40,11 @@ type Positions = Arc<Mutex<HashMap<MediaId, MediaPosition>>>;
 /// opens with the first source; without one, sources load but stay silent.
 pub struct RodioMediaProvider {
     commands: Mutex<Sender<Command>>,
+    /// Sources with sound, and where each is
     positions: Positions,
+    /// Sources with pictures
+    #[cfg(feature = "video")]
+    videos: Mutex<HashMap<MediaId, video::VideoPlayer>>,
 }
 
 impl Default for RodioMediaProvider {
@@ -57,6 +65,8 @@ impl RodioMediaProvider {
         Self {
             commands: Mutex::new(commands),
             positions,
+            #[cfg(feature = "video")]
+            videos: Mutex::default(),
         }
     }
 
@@ -76,24 +86,65 @@ fn decoder(bytes: &Bytes) -> Result<Decoder<Cursor<Bytes>>, String> {
 
 impl MediaProvider for RodioMediaProvider {
     fn load(&self, id: MediaId, bytes: Bytes, tick: MediaTick) -> Result<Option<f64>, String> {
+        // The sound of a video, alone (see `video::sound_alone`)
+        #[cfg(feature = "video")]
+        let sound_bytes = video::sound_alone(&bytes).unwrap_or_else(|| bytes.clone());
+        #[cfg(not(feature = "video"))]
+        let sound_bytes = bytes.clone();
         // Probed here, so an undecodable source fails its load
-        let duration = decoder(&bytes)?
-            .total_duration()
-            .map(|duration| duration.as_secs_f64());
-        self.positions
-            .lock()
-            .unwrap()
-            .insert(id, MediaPosition::default());
-        self.send(Command::Load { id, bytes, tick });
+        let sound = decoder(&sound_bytes).map(|decoder| {
+            decoder
+                .total_duration()
+                .map(|duration| duration.as_secs_f64())
+        });
+        #[cfg(feature = "video")]
+        let pictures = video::VideoTrack::parse(&bytes)
+            .and_then(|track| video::VideoPlayer::start(track, tick.clone()));
+        #[cfg(not(feature = "video"))]
+        let pictures: Result<(), String> = Err(String::new());
+
+        let duration = match sound {
+            Ok(duration) => {
+                self.positions
+                    .lock()
+                    .unwrap()
+                    .insert(id, MediaPosition::default());
+                self.send(Command::Load {
+                    id,
+                    bytes: sound_bytes,
+                    tick,
+                });
+                duration
+            }
+            // A source with pictures may have no sound
+            Err(error) if pictures.is_err() => return Err(error),
+            Err(_) => None,
+        };
+        #[cfg(feature = "video")]
+        if let Ok(player) = pictures {
+            // The picture track's: an AAC track's length in an MP4 is
+            // rounded up to whole frames of 1024 samples
+            let duration = Some(player.duration);
+            self.videos.lock().unwrap().insert(id, player);
+            return Ok(duration);
+        }
         Ok(duration)
     }
 
     fn play(&self, id: MediaId) {
         self.send(Command::Play(id));
+        #[cfg(feature = "video")]
+        if let Some(player) = self.videos.lock().unwrap().get(&id) {
+            player.play();
+        }
     }
 
     fn pause(&self, id: MediaId) {
         self.send(Command::Pause(id));
+        #[cfg(feature = "video")]
+        if let Some(player) = self.videos.lock().unwrap().get(&id) {
+            player.pause();
+        }
     }
 
     fn seek(&self, id: MediaId, seconds: f64) {
@@ -105,6 +156,10 @@ impl MediaProvider for RodioMediaProvider {
             };
         }
         self.send(Command::Seek(id, seconds));
+        #[cfg(feature = "video")]
+        if let Some(player) = self.videos.lock().unwrap().get(&id) {
+            player.seek(seconds);
+        }
     }
 
     fn set_volume(&self, id: MediaId, volume: f32) {
@@ -112,12 +167,43 @@ impl MediaProvider for RodioMediaProvider {
     }
 
     fn position(&self, id: MediaId) -> Option<MediaPosition> {
-        self.positions.lock().unwrap().get(&id).copied()
+        // The sound's clock when there is sound, else the pictures'
+        let sound = self.positions.lock().unwrap().get(&id).copied();
+        #[cfg(feature = "video")]
+        let sound = sound.or_else(|| {
+            self.videos
+                .lock()
+                .unwrap()
+                .get(&id)
+                .map(video::VideoPlayer::position)
+        });
+        sound
     }
 
     fn unload(&self, id: MediaId) {
         self.positions.lock().unwrap().remove(&id);
         self.send(Command::Unload(id));
+        #[cfg(feature = "video")]
+        self.videos.lock().unwrap().remove(&id);
+    }
+
+    fn video_size(&self, _id: MediaId) -> Option<(u32, u32)> {
+        #[cfg(feature = "video")]
+        return self
+            .videos
+            .lock()
+            .unwrap()
+            .get(&_id)
+            .map(|player| player.size);
+        #[cfg(not(feature = "video"))]
+        None
+    }
+
+    fn video_frame(&self, _id: MediaId) -> Option<VideoFrame> {
+        #[cfg(feature = "video")]
+        return self.videos.lock().unwrap().get(&_id)?.frame();
+        #[cfg(not(feature = "video"))]
+        None
     }
 }
 
@@ -282,10 +368,59 @@ mod tests {
         let provider = RodioMediaProvider::new();
         let duration = provider.load(1, wav(0.5), no_tick()).unwrap();
         assert!((duration.unwrap() - 0.5).abs() < 0.01, "{duration:?}");
-        assert!(provider.load(2, Bytes::from_static(b"not audio"), no_tick()).is_err());
+        assert!(
+            provider
+                .load(2, Bytes::from_static(b"not audio"), no_tick())
+                .is_err()
+        );
         assert_eq!(provider.position(1), Some(MediaPosition::default()));
         provider.unload(1);
         assert_eq!(provider.position(1), None);
+    }
+
+    /// An MP4 with sound and pictures plays both; one without sound still
+    /// loads, timed by its pictures.
+    #[cfg(feature = "video")]
+    #[test]
+    fn a_video_loads_with_or_without_sound() {
+        let read = |name: &str| -> Bytes {
+            let path = format!("{}/tests/data/{name}", env!("CARGO_MANIFEST_DIR"));
+            std::fs::read(path).unwrap().into()
+        };
+        let provider = RodioMediaProvider::new();
+        let duration = provider.load(1, read("clip.mp4"), no_tick()).unwrap();
+        assert!((duration.unwrap() - 2.0).abs() < 0.05, "{duration:?}");
+        assert_eq!(provider.video_size(1), Some((160, 120)));
+        let duration = provider.load(2, read("silent.mp4"), no_tick()).unwrap();
+        assert!((duration.unwrap() - 1.0).abs() < 0.05, "{duration:?}");
+        assert!(provider.positions.lock().unwrap().get(&2).is_none());
+        assert_eq!(provider.position(2), Some(MediaPosition::default()));
+        let start = std::time::Instant::now();
+        while provider.video_frame(2).is_none() && start.elapsed() < Duration::from_secs(2) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(provider.video_frame(2).is_some());
+        provider.unload(2);
+        assert_eq!(provider.video_frame(2).map(|frame| frame.serial), None);
+    }
+
+    /// The sound of an MP4 with pictures plays to its end (rodio alone gave
+    /// up at the first video packet, 0.05 s in).
+    #[cfg(feature = "video")]
+    #[test]
+    #[ignore = "needs an audio output device"]
+    fn a_video_with_sound_plays_to_its_end() {
+        let path = format!("{}/tests/data/clip.mp4", env!("CARGO_MANIFEST_DIR"));
+        let provider = RodioMediaProvider::new();
+        provider
+            .load(1, std::fs::read(path).unwrap().into(), no_tick())
+            .unwrap();
+        provider.play(1);
+        std::thread::sleep(Duration::from_millis(1500));
+        let playing = provider.position(1).unwrap();
+        assert!(playing.seconds > 1.2 && !playing.ended, "{playing:?}");
+        std::thread::sleep(Duration::from_millis(1000));
+        assert!(provider.position(1).unwrap().ended);
     }
 
     /// Plays a second of tone: the position moves, ticks arrive, and it ends.

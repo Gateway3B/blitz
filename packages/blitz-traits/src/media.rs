@@ -1,8 +1,10 @@
-//! Playback for `<audio>` and `<video>` elements' sound.
+//! Playback for `<audio>` and `<video>` elements: their sound and a video's
+//! pictures.
 //!
 //! The document keeps each element's state (its source, whether it is paused,
-//! its events); a [`MediaProvider`] decodes and plays. The shell supplies one
-//! that plays through the system's audio output; a headless document has
+//! its events) and shows a video's current [`VideoFrame`]; a
+//! [`MediaProvider`] decodes and plays. The shell supplies one that plays
+//! through the system's audio output; a headless document has
 //! [`DummyMediaProvider`], with which nothing loads.
 
 use bytes::Bytes;
@@ -42,6 +44,31 @@ pub trait MediaProvider: Send + Sync {
     fn position(&self, id: MediaId) -> Option<MediaPosition>;
     /// Stop and forget source `id`
     fn unload(&self, id: MediaId);
+
+    /// The size of source `id`'s pictures, once known: a `<video>`'s natural
+    /// size before its first frame arrives. `None` for sound alone.
+    fn video_size(&self, _id: MediaId) -> Option<(u32, u32)> {
+        None
+    }
+
+    /// The picture source `id` shows at its current position, when it has
+    /// pictures. The provider calls the load's `tick` when a new one is ready,
+    /// and the document swaps it in if its `serial` changed.
+    fn video_frame(&self, _id: MediaId) -> Option<VideoFrame> {
+        None
+    }
+}
+
+/// One decoded picture of a video.
+#[derive(Clone, Debug)]
+pub struct VideoFrame {
+    /// Distinct for each picture of a source, so the document can tell a new
+    /// one from the one it shows
+    pub serial: u64,
+    pub width: u32,
+    pub height: u32,
+    /// RGBA8, `width * 4` bytes a row, not premultiplied
+    pub rgba: Arc<Vec<u8>>,
 }
 
 /// No playback: every load fails, so elements stay without media.

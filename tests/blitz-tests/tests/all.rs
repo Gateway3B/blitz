@@ -160,6 +160,7 @@ mod transform_2d_subset;
 mod transform_3d;
 mod transform_viewport_scale;
 mod ua_stylesheet_order;
+mod video_frames;
 mod view_transition;
 mod view_transition_paint;
 mod visible_events;

@@ -149,9 +149,22 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   `media_events` (a fake provider) and blitz-shell's provider tests (a
   generated WAV, played on this machine's output). On the Tab A the latency
   probe's `media` feature (a second of tone, muted) opens an AAudio stream
-  and gets loadedmetadata, play, playing, timeupdate and ended on time. Not
-  yet: a `<video>`'s frames, streaming (a source is fetched whole, so a long
-  YouTube stream for tawny is out), Opus, `playbackRate`. Uses (2026-12-07): keyscribe's score and passage
+  and gets loadedmetadata, play, playing, timeupdate and ended on time.
+  ◐ **Video frames** (2026-12-08): a `<video>` shows its poster, then the
+  provider's current frame as its image (laid out and fitted as an `<img>`).
+  blitz-shell's `video` feature decodes an MP4's H.264 track: MediaCodec on
+  Android (the Tab A's hardware `OMX.Exynos.avc.dec`), OpenH264 elsewhere.
+  Tests: `video_frames` (a fake provider: poster, frames, sizes) and
+  blitz-shell's decoder tests against ffmpeg's decoding of a High-profile
+  clip with B-frames (pixels of the first picture and of a seek to 1 s). On
+  the Tab A (latency probe `--features video`, 640x360 at 30 fps drawn at
+  1200x679): it plays and loops, but 23.4 frames a second reach the screen
+  (13 of 48 gaps over 40 ms). A frame costs 16 to 26 ms of GPU (the region
+  redrawn is 36% of the window; 16 to 20 ms with the picture skipped) and 9 ms
+  of `cmd`, so the next step is drawing the picture without redrawing what is
+  under it, and a texture per source instead of one per frame. Not yet:
+  fragmented MP4 (DASH: tawny's YouTube streams), streaming (a source is
+  fetched whole), VP9 and AV1, Opus, `playbackRate`. Uses (2026-12-07): keyscribe's score and passage
   playback and its camera preview, tawny's video player, all driven by page
   scripts through data attributes, so each still needs its scripts ported to
   the Rust API.
