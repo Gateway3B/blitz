@@ -1309,12 +1309,17 @@ impl<'doc> DocumentMutator<'doc> {
         }
 
         // Add/Update inline stylesheets (<style> elements)
+        // A node added and removed again in this batch is gone by now
         for id in self.style_nodes.drain() {
-            self.doc.process_style_element(id);
+            if self.doc.get_node(id).is_some() {
+                self.doc.process_style_element(id);
+            }
         }
 
         for id in self.form_nodes.drain() {
-            self.doc.reset_form_owner(id);
+            if self.doc.get_node(id).is_some() {
+                self.doc.reset_form_owner(id);
+            }
         }
 
         #[cfg(feature = "autofocus")]
