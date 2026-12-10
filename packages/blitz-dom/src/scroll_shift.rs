@@ -331,6 +331,25 @@ impl BaseDocument {
             }
             ids
         };
+        // An opaque background under the content that covers the whole port hides whatever
+        // was painted before it there: a page's fixed backdrop beneath an opaque scroller is
+        // not over it (it was taken for over it, and every scroll painted the whole window)
+        let cover_order = std::iter::once(scroller)
+            .chain(ancestors.iter().copied())
+            .find_map(|id| {
+                let node = self.get_node(id)?;
+                let style = node.primary_styles()?;
+                let background = style.get_background();
+                let color = background
+                    .background_color
+                    .resolve_to_absolute(&style.get_inherited_text().color);
+                (color.alpha >= 1.0).then_some(node)
+            })
+            .and_then(|node| {
+                let data = node.try_layout_data()?;
+                let covers = data.paint_bounds?.contains_rect(inner);
+                covers.then_some(data.paint_order).flatten()
+            });
         let mut over = Vec::new();
         for (id, node) in self.nodes.iter() {
             let Some(painted) = node.try_layout_data().and_then(|data| data.paint_bounds) else {
@@ -343,6 +362,14 @@ impl BaseDocument {
                 || overlap.width() <= NOISE
                 || overlap.height() <= NOISE
             {
+                continue;
+            }
+            let beneath = cover_order.is_some_and(|cover| {
+                node.try_layout_data()
+                    .and_then(|data| data.paint_order)
+                    .is_some_and(|order| order < cover)
+            });
+            if beneath {
                 continue;
             }
             // What it drew over the port moved with the pixels: it is painted again there

@@ -605,12 +605,17 @@ impl BaseDocument {
         if full {
             self.paint_damage.svg_painted.clear();
         }
-        for (id, rect) in bounds {
+        for (order, (id, rect)) in bounds.into_iter().enumerate() {
             let Some(node) = self.nodes.get_mut(id) else {
                 continue;
             };
             if let Some(data) = node.try_layout_data_mut() {
                 data.paint_bounds = rect;
+                // Boxes are listed as painting reaches them, in painting order. Only a whole
+                // frame reaches them all, so only its order is comparable box to box.
+                if full {
+                    data.paint_order = Some(order as u32);
+                }
             } else {
                 match rect {
                     Some(rect) => self.paint_damage.svg_painted.insert(id, rect),

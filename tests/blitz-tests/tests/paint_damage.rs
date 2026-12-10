@@ -948,3 +948,36 @@ fn a_scroll_and_a_row_growing_inside_it_in_one_frame() {
         frames.frame();
     }
 }
+
+#[test]
+fn a_backdrop_beneath_an_opaque_scroller_is_not_painted_again() {
+    // A page's fixed, patterned backdrop painted first, and an opaque scroller over it:
+    // the backdrop is hidden wherever the scroller is, so a scroll moves the scroller's
+    // pixels and paints the strip it uncovers, not the whole scroller again (every
+    // scroll once repainted the whole window over such a backdrop).
+    let mut frames = Frames::new(&format!(
+        r#"<div style="position:fixed; inset:0;
+                       background:repeating-linear-gradient(45deg, red 0 4px, blue 4px 8px)"></div>
+           <div id="s" style="position:relative; z-index:1; height:120px; width:150px; overflow:auto;
+                              background:white">{}</div>"#,
+        scroll_rows(40)
+    ));
+    let scroller = frames.node("#s");
+    for y in [30.0, 64.0, 12.0] {
+        frames
+            .harness
+            .base_mut()
+            .scroll_to(scroller, 0.0, y, ScrollBehavior::Instant);
+        let damage = frames.frame();
+        assert!(frames.last_shift.is_some());
+        let painted: f64 = damage
+            .rects()
+            .expect("only some of the window")
+            .iter()
+            .map(|rect| rect.area())
+            .sum();
+        // The strip a scroll of at most 52 px uncovers, and the scrollbar's: well under
+        // the 18,000 px of the whole scroller
+        assert!(painted < 12_000.0, "{painted} {:?}", damage.rects());
+    }
+}

@@ -167,6 +167,11 @@ pub struct LayoutData {
     /// viewport's top left, clipped to what was visible. `None` if it drew nothing visible
     /// (see `paint_damage`).
     pub paint_bounds: Option<KurboRect>,
+    /// Where this box came in the order of painting, the last time the whole document was
+    /// painted: a box with a lower number started painting before one with a higher. `None`
+    /// until a whole frame has painted it. A scroll uses it to tell what lies beneath a
+    /// scroller from what lies over it (`scroll_shift.rs`).
+    pub paint_order: Option<u32>,
     /// The writing mode this node's layout algorithm ran in (the root takes it from `<body>`),
     /// recorded by the layout pass for CSSOM geometry lookups.
     #[cfg(feature = "writing-mode")]
@@ -184,6 +189,7 @@ impl LayoutData {
             scrollable_overflow: KurboRect::ZERO,
             ink_overflow: KurboRect::ZERO,
             paint_bounds: None,
+            paint_order: None,
             #[cfg(feature = "writing-mode")]
             writing_mode: stylo_taffy::WritingMode::empty(),
         }
