@@ -226,4 +226,16 @@ impl WindowRenderer for DioxusNativeWindowRenderer {
     fn shift_kept(&mut self, rect: kurbo::Rect, dx: i32, dy: i32) -> bool {
         self.inner.borrow_mut().shift_kept(rect, dx, dy)
     }
+
+    fn draws_layers(&self) -> bool {
+        self.inner.borrow().draws_layers()
+    }
+
+    fn render_layered<F: FnOnce(&mut Self::ScenePainter<'_>, Option<&[kurbo::Rect]>)>(
+        &mut self,
+        frame: &anyrender::LayeredFrame<'_>,
+        draw_fn: F,
+    ) -> bool {
+        self.inner.borrow_mut().render_layered(frame, draw_fn)
+    }
 }

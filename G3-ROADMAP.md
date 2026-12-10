@@ -551,10 +551,32 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
     repainted the whole window: what was painted beneath a scroller counted
     as over it. Fixed for an opaque scroller (`d16c2824c`): 40–50% of the
     window instead of 100%.
-  - ☐ **Layers.** Swift Circuits' page is transparent over an animated theme
+  - ◐ **Layers.** Swift Circuits' page is transparent over an animated theme
     backdrop, so its content cannot move over the last frame: the scroller's
     content needs a layer of its own (painted once, its new strip added,
     composited over the backdrop each frame), as a browser composites it.
+    Design (2026-12-09): one scroller at a time, from its first scroll, when
+    the result is exactly what one picture would show: the scroller is a
+    positioned stacking context without rounded corners, nothing on the way
+    up fades, filters, blends, masks or clips it to a shape, and nothing in
+    it is fixed, blends or filters its backdrop. Paint is split where the
+    scroller's content starts and ends (`PaintScene::begin_layer_content` /
+    `end_layer_content`) into *beneath* (the window without the content),
+    the *content*, and *after* (scrollbars, what is drawn over it). The GPU
+    renderer keeps two textures, beneath (window-sized, drawn where it
+    changed) and the content (port-sized, transparent; a scroll copies it
+    across and paints the strip it uncovers), and each frame draws beneath,
+    the content at the port inside the clips that were open around it, then
+    after (`WindowRenderer::render_layered`). The document plans the three
+    damages (`take_scroll_layer`).
+    Built 2026-12-09 (anyrender `3353509`, behind `layers`, off): a GPU test
+    matches five layered frames to the page drawn whole, and blitz-tests check
+    the planning. On the phone Swift Circuits' fling then paints only the
+    strip, but frames came 20–27 ms apart (about 14 before): composing the two
+    textures with Vello's image fills costs 6 ms of GPU for a full port, and
+    painting stayed 4–10 ms of CPU. Next: a plain textured pass to compose,
+    and finding what the paint list still takes in (`painted_over` counts
+    boxes with no recorded order as over the port).
   - ☐ The CPU side of a frame is 4–6 ms (`vello_gpu: cmd`) even for a small
     damage; a 120 Hz frame has 8.3 ms in all.
   - ☐ Release velocity from when moves are handled, not when they happened

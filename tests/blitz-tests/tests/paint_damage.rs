@@ -981,3 +981,68 @@ fn a_backdrop_beneath_an_opaque_scroller_is_not_painted_again() {
         assert!(painted < 12_000.0, "{painted} {:?}", damage.rects());
     }
 }
+
+/// A transparent scroller over a patterned backdrop, as a page over its theme.
+fn layered_page(extra: &str) -> Frames {
+    Frames::new(&format!(
+        r#"<div style="position:absolute; inset:0;
+                       background:repeating-linear-gradient(45deg, red 0 4px, blue 4px 8px)"></div>
+           <div style="{extra}">
+             <div id="s" style="position:relative; z-index:1; height:120px; width:150px;
+                                overflow:auto">{}</div>
+           </div>"#,
+        scroll_rows(40)
+    ))
+}
+
+#[test]
+fn a_transparent_scroller_scrolls_in_a_layer_of_its_own() {
+    let mut frames = layered_page("");
+    let scroller = frames.node("#s");
+    frames.harness.base_mut().set_scroll_layers_drawn(true);
+    // Telling the document paints everything once
+    frames.frame();
+    for (step, y) in [20.0, 52.0, 30.0].into_iter().enumerate() {
+        let mut doc = frames.harness.base_mut();
+        doc.scroll_to(scroller, 0.0, y, ScrollBehavior::Instant);
+        drop(doc);
+        frames.harness.pump();
+        let mut doc = frames.harness.base_mut();
+        let damage = doc.take_paint_damage();
+        let layer = doc.take_scroll_layer().expect("the scroller is layered");
+        assert_eq!(layer.node, scroller);
+        if step == 0 {
+            // Its first scroll starts the layer: everything is painted
+            assert!(layer.reset);
+            assert_eq!(damage, PaintDamage::Full);
+            continue;
+        }
+        assert!(!layer.reset);
+        let moved = [32, -22][step - 1];
+        assert_eq!(layer.shift, (0, -moved), "step {step}");
+        // The strip the move uncovers, from the port's top left
+        let strip: f64 = layer.layer.iter().map(|rect| rect.height()).sum();
+        assert_eq!(strip, f64::from(moved.abs()), "{:?}", layer.layer);
+        // Nothing beneath changed; the window composites the port again
+        assert!(layer.beneath.is_empty(), "{:?}", layer.beneath);
+        assert!(layer.window.contains(&layer.port));
+        assert!(doc.scroll_layer_node() == Some(scroller));
+    }
+}
+
+#[test]
+fn a_faded_scroller_is_not_layered() {
+    // Its content would reach what is beneath it through the fade, not only its own
+    // transparency: drawn in a layer it would not be the frame drawn whole
+    let mut frames = layered_page("opacity:0.5");
+    let scroller = frames.node("#s");
+    frames.harness.base_mut().set_scroll_layers_drawn(true);
+    frames.frame();
+    frames
+        .harness
+        .base_mut()
+        .scroll_to(scroller, 0.0, 30.0, ScrollBehavior::Instant);
+    frames.frame();
+    assert!(frames.harness.base_mut().take_scroll_layer().is_none());
+    assert!(frames.harness.base_mut().scroll_layer_node().is_none());
+}

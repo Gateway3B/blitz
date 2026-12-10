@@ -152,14 +152,14 @@ fn join_rects(mut rects: Vec<Rect>) -> Vec<Rect> {
 /// The damage collected since the last frame was painted.
 #[derive(Debug)]
 pub(crate) struct PaintDamageState {
-    full: bool,
+    pub(crate) full: bool,
     nodes: Vec<NodeId>,
     rect: Option<Rect>,
     /// Elements with a `backdrop-filter`.
     backdrop_nodes: Vec<NodeId>,
     /// Whether the renderer draws backdrop filters (one that does not needs nothing more
     /// painted behind them).
-    backdrops_drawn: bool,
+    pub(crate) backdrops_drawn: bool,
     /// Where elements without a box of their own (inside a natively rendered `<svg>`) were
     /// last painted, as `blitz-paint` records it.
     svg_painted: std::collections::HashMap<NodeId, Rect>,
@@ -177,6 +177,8 @@ pub(crate) struct PaintDamageState {
     /// Where each scroll container last painted clipped its content, on whole device
     /// pixels (see `record_scrollports`).
     pub(crate) scrollports: std::collections::HashMap<NodeId, Rect>,
+    /// The scroller whose content is drawn in a layer of its own (`scroll_layer.rs`)
+    pub(crate) layers: crate::scroll_layer::ScrollLayerState,
 }
 
 impl PaintDamageState {
@@ -193,6 +195,7 @@ impl PaintDamageState {
             scrollports: Default::default(),
             scrolled: Vec::new(),
             shift: None,
+            layers: Default::default(),
         }
     }
 }
@@ -417,6 +420,7 @@ impl BaseDocument {
         let rect = state.rect.take();
         let scrolled = std::mem::take(&mut state.scrolled);
         state.shift = None;
+        state.layers.frame = None;
         let mut full = std::mem::replace(&mut state.full, false);
         // A selection that selects nothing paints nothing: a press anywhere moves its
         // anchor, and repainting the window for that delayed the frame that answers it.
@@ -447,6 +451,7 @@ impl BaseDocument {
             || self.devtools().highlight_hover
             || self.devtools().highlight_node.is_some()
         {
+            self.layer_after_full();
             return PaintDamage::Full;
         }
 
@@ -455,8 +460,29 @@ impl BaseDocument {
         // A scroll moves the last frame's pixels where it can; where it cannot, the
         // scroller is painted again whole.
         let removed_inside = rect;
+        // The last scroller that scrolled and can have its content in a layer has it (see
+        // `scroll_layer.rs`): its move is the layer's, not the window's
+        let mut layer_moved = (0, 0);
+        let mut layer_reset = false;
+        if let Some(&(scroller, _)) = scrolled
+            .iter()
+            .rev()
+            .find(|(scroller, _)| self.scroll_layer_allowed(*scroller))
+            && self.scroll_layer_node() != Some(scroller)
+        {
+            self.paint_damage.layers.active = Some((scroller, Rect::ZERO));
+            layer_reset = true;
+        }
+        let layered = self.scroll_layer_node();
         for (scroller, old) in scrolled {
-            let blocked = removed_inside.is_some();
+            if Some(scroller) == layered {
+                let (dx, dy) = self.scroll_move(scroller, old);
+                layer_moved = (layer_moved.0 + dx, layer_moved.1 + dy);
+                continue;
+            }
+            // While a layer is drawn, the window's pixels are not all the window's own: a
+            // scroll paints its scroller again
+            let blocked = removed_inside.is_some() || layered.is_some();
             if blocked || !self.plan_scroll_shift(scroller, old, &nodes, &mut rects) {
                 nodes.push(scroller);
             }
@@ -521,7 +547,7 @@ impl BaseDocument {
             rects.extend(union(painted, self.paint_extent(target)));
         }
 
-        if rects.is_empty() {
+        if rects.is_empty() && layered.is_none() {
             return PaintDamage::None;
         }
 
@@ -568,10 +594,13 @@ impl BaseDocument {
             .filter(|rect| rect.width() > 0.0 && rect.height() > 0.0)
             .collect();
         // Whole pixels, so that the edge of the damage is not drawn antialiased.
-        let mut rects: Vec<Rect> = join_rects(rects)
+        let rects: Vec<Rect> = join_rects(rects)
             .into_iter()
             .map(|rect| rect.expand())
             .collect();
+        let Some(mut rects) = self.plan_layer_frame(rects, layer_moved, layer_reset) else {
+            return PaintDamage::Full;
+        };
         match rects.len() {
             0 => PaintDamage::None,
             1 => PaintDamage::Rect(rects.pop().unwrap()),

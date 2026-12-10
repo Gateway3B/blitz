@@ -547,10 +547,14 @@ impl<Rend: WindowRenderer> View<Rend> {
             // Paint only what changed (see `blitz_dom::PaintDamage`), over the last frame
             // where the renderer kept it, or nothing at all if nothing changed.
             inner.set_backdrop_filters_drawn(self.renderer.draws_backdrop_filters());
+            inner.set_scroll_layers_drawn(self.renderer.draws_layers());
             let damage = inner.take_paint_damage();
             // A scroll's move of the last frame (see blitz-dom's `scroll_shift.rs`)
             let shift = inner.take_scroll_shift();
-            let damage = if std::mem::take(&mut self.repaint_all) || self.full_redraw_only {
+            // A scroller drawn in a layer of its own (see blitz-dom's `scroll_layer.rs`)
+            let layer = inner.take_scroll_layer();
+            let repaint_all = std::mem::take(&mut self.repaint_all) || self.full_redraw_only;
+            let damage = if repaint_all {
                 PaintDamage::Full
             } else {
                 damage
@@ -567,6 +571,61 @@ impl<Rend: WindowRenderer> View<Rend> {
             // The document's damage is from the viewport's corner; the window's surface also
             // covers the safe area.
             let offset = kurbo::Vec2::new(insets.left as f64, insets.top as f64);
+            // A frame of a scroller drawn in a layer of its own; drawn whole where the
+            // renderer does not draw layers
+            let mut drawn_in_layers = false;
+            let had_layer = layer.is_some();
+            if let Some(layer) = layer {
+                let in_window = |rects: &[kurbo::Rect]| {
+                    rects.iter().map(|rect| *rect + offset).collect::<Vec<_>>()
+                };
+                let (beneath, window) = (in_window(&layer.beneath), in_window(&layer.window));
+                let paint = in_window(&layer.paint);
+                let frame = anyrender::LayeredFrame {
+                    port: layer.port + offset,
+                    shift: layer.shift,
+                    reset: layer.reset || repaint_all,
+                    beneath: Some(&beneath),
+                    layer: Some(&layer.layer),
+                    window: Some(&window),
+                    paint: Some(&paint),
+                };
+                #[cfg(feature = "log-damage")]
+                println!(
+                    "layer shift by {},{}{}: {} rects beneath, {} in the layer, {} in the window",
+                    layer.shift.0,
+                    layer.shift.1,
+                    if frame.reset { " (afresh)" } else { "" },
+                    beneath.len(),
+                    layer.layer.len(),
+                    window.len()
+                );
+                drawn_in_layers = self.renderer.render_layered(&frame, |scene, painted| {
+                    let painted: Option<Vec<kurbo::Rect>> =
+                        painted.map(|rects| rects.iter().map(|rect| *rect - offset).collect());
+                    paint_scene_damaged(
+                        scene,
+                        &mut inner,
+                        scale,
+                        width,
+                        height,
+                        insets.left,
+                        insets.top,
+                        painted.as_deref(),
+                    )
+                });
+            }
+            #[cfg(target_os = "android")]
+            {
+                drew |= drawn_in_layers;
+            }
+            let damage = if drawn_in_layers {
+                PaintDamage::None
+            } else if had_layer {
+                PaintDamage::Full
+            } else {
+                damage
+            };
             let damage: Option<Option<Vec<kurbo::Rect>>> = match &damage {
                 // Nothing changed, but something animates: draw an empty frame, whose
                 // presentation paces the next one to the display, rather than spin.

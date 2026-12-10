@@ -214,7 +214,7 @@ impl BaseDocument {
     /// Whether `node_id` is inside `scroller` and moves with its content: not stuck
     /// (`position: sticky`) or fixed to the viewport on the way. `None` if it is not
     /// inside it at all.
-    fn scrolls_with(&self, node_id: NodeId, scroller: NodeId) -> Option<bool> {
+    pub(crate) fn scrolls_with(&self, node_id: NodeId, scroller: NodeId) -> Option<bool> {
         let mut moves = true;
         let mut current = Some(node_id);
         while let Some(id) = current {

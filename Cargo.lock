@@ -309,7 +309,7 @@ version = "1.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "40c48f72fd53cd289104fc64099abca73db4166ad86ea0b4341abe65af83dadc"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -320,7 +320,7 @@ checksum = "291e6a250ff86cd4a820112fb8898808a366d8f9f58ce16d1f538353ad55747d"
 dependencies = [
  "anstyle",
  "once_cell_polyfill",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -332,7 +332,6 @@ checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
 [[package]]
 name = "anyrender"
 version = "0.15.1"
-source = "git+https://github.com/Gateway3B/anyrender?rev=10c64ebcd1120cf8bf580dce68755e49c2042ba8#10c64ebcd1120cf8bf580dce68755e49c2042ba8"
 dependencies = [
  "image_filters_types",
  "kurbo",
@@ -345,7 +344,6 @@ dependencies = [
 [[package]]
 name = "anyrender_serialize"
 version = "0.9.0"
-source = "git+https://github.com/Gateway3B/anyrender?rev=10c64ebcd1120cf8bf580dce68755e49c2042ba8#10c64ebcd1120cf8bf580dce68755e49c2042ba8"
 dependencies = [
  "anyrender",
  "image",
@@ -363,7 +361,6 @@ dependencies = [
 [[package]]
 name = "anyrender_skia"
 version = "0.13.1"
-source = "git+https://github.com/Gateway3B/anyrender?rev=10c64ebcd1120cf8bf580dce68755e49c2042ba8#10c64ebcd1120cf8bf580dce68755e49c2042ba8"
 dependencies = [
  "anyrender",
  "ash",
@@ -396,7 +393,6 @@ dependencies = [
 [[package]]
 name = "anyrender_svg"
 version = "0.16.0"
-source = "git+https://github.com/Gateway3B/anyrender?rev=10c64ebcd1120cf8bf580dce68755e49c2042ba8#10c64ebcd1120cf8bf580dce68755e49c2042ba8"
 dependencies = [
  "anyrender",
  "image",
@@ -408,7 +404,6 @@ dependencies = [
 [[package]]
 name = "anyrender_tiny_skia"
 version = "0.1.1"
-source = "git+https://github.com/Gateway3B/anyrender?rev=10c64ebcd1120cf8bf580dce68755e49c2042ba8#10c64ebcd1120cf8bf580dce68755e49c2042ba8"
 dependencies = [
  "anyrender",
  "bytemuck",
@@ -424,7 +419,6 @@ dependencies = [
 [[package]]
 name = "anyrender_vello"
 version = "0.16.1"
-source = "git+https://github.com/Gateway3B/anyrender?rev=10c64ebcd1120cf8bf580dce68755e49c2042ba8#10c64ebcd1120cf8bf580dce68755e49c2042ba8"
 dependencies = [
  "anyrender",
  "debug_timer 0.1.3 (registry+https://github.com/rust-lang/crates.io-index)",
@@ -442,7 +436,6 @@ dependencies = [
 [[package]]
 name = "anyrender_vello_cpu"
 version = "0.19.0"
-source = "git+https://github.com/Gateway3B/anyrender?rev=10c64ebcd1120cf8bf580dce68755e49c2042ba8#10c64ebcd1120cf8bf580dce68755e49c2042ba8"
 dependencies = [
  "anyrender",
  "bytemuck",
@@ -460,7 +453,6 @@ dependencies = [
 [[package]]
 name = "anyrender_vello_gpu"
 version = "0.12.1"
-source = "git+https://github.com/Gateway3B/anyrender?rev=10c64ebcd1120cf8bf580dce68755e49c2042ba8#10c64ebcd1120cf8bf580dce68755e49c2042ba8"
 dependencies = [
  "anyrender",
  "debug_timer 0.1.3 (registry+https://github.com/rust-lang/crates.io-index)",
@@ -1865,7 +1857,7 @@ checksum = "af491d569909a7e4dee0ad7db7f5341fef5c614d5b8ec8cf765732aba3cff681"
 dependencies = [
  "serde",
  "termcolor",
- "unicode-width 0.2.2",
+ "unicode-width 0.1.14",
 ]
 
 [[package]]
@@ -1959,8 +1951,6 @@ dependencies = [
 [[package]]
 name = "const-array-vec"
 version = "0.8.0-alpha.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "65385d4df60bb6e7c1f1175ee99e65e620ab9c6f62a2dd3f43a785e579592a44"
 
 [[package]]
 name = "const-oid"
@@ -1971,8 +1961,6 @@ checksum = "a6ef517f0926dd24a1582492c791b6a4818a4d94e789a334894aa15b0d12f55c"
 [[package]]
 name = "const-serialize"
 version = "0.8.0-alpha.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "133e1c3afc4a7f84d03947f649b493f8dba2574bd32da977ce66732d83d238e0"
 dependencies = [
  "const-array-vec",
  "const-serialize-macro",
@@ -1982,8 +1970,6 @@ dependencies = [
 [[package]]
 name = "const-serialize-macro"
 version = "0.8.0-alpha.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d8dd5aa14fd9430599a3ba1cb3c69151b7cdc84a72e3bdf91c55ae81f47c0824"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -2547,8 +2533,6 @@ dependencies = [
 [[package]]
 name = "dioxus-asset-resolver"
 version = "0.8.0-alpha.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3c931c3d9af6d0bc11bcab61c4d77bc3208f833f0e1a81a28f565121577be63e"
 dependencies = [
  "dx-env",
  "http",
@@ -2565,8 +2549,6 @@ dependencies = [
 [[package]]
 name = "dioxus-cli-config"
 version = "0.8.0-alpha.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a262f25fd0f8855dd65f150c156a772b6e10f42def66775e798d4db40c338a7b"
 dependencies = [
  "dx-env",
 ]
@@ -2574,14 +2556,10 @@ dependencies = [
 [[package]]
 name = "dioxus-config-macros"
 version = "0.8.0-alpha.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "423a7fe5307d82eacf275e495b9e16d046089eefa9f4b26ec6449ecec777e749"
 
 [[package]]
 name = "dioxus-core"
 version = "0.8.0-alpha.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2fb9207240fa6fbe346ff8d2dbc4d809ac99044858cbbadc2aa2061e067f1a7e"
 dependencies = [
  "dioxus-config-macros",
  "dioxus-document",
@@ -2596,8 +2574,6 @@ dependencies = [
 [[package]]
 name = "dioxus-devtools"
 version = "0.8.0-alpha.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "312e4ea99a4bf9e9f22dec11f24b7f51db9c13d1a0213db599276c0112f767d8"
 dependencies = [
  "dioxus-devtools-types",
  "dioxus-signals",
@@ -2614,8 +2590,6 @@ dependencies = [
 [[package]]
 name = "dioxus-devtools-types"
 version = "0.8.0-alpha.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a24465268826be4f8f072d0e19e4fda38d30505036a09641052ac76944a09d57"
 dependencies = [
  "dioxus-vdom",
  "serde",
@@ -2625,8 +2599,6 @@ dependencies = [
 [[package]]
 name = "dioxus-document"
 version = "0.8.0-alpha.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a8fc6f870db834e5e823bca6ba830d513deee1b2563d8f62ec26b53755f90606"
 dependencies = [
  "dioxus-html",
  "dioxus-vdom",
@@ -2643,8 +2615,6 @@ dependencies = [
 [[package]]
 name = "dioxus-history"
 version = "0.8.0-alpha.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "87f31e2a5cc14c906a7743808866bd1d2e3e8d023369cd5f1c314d42cb41dfb1"
 dependencies = [
  "dioxus-vdom",
  "tracing",
@@ -2653,8 +2623,6 @@ dependencies = [
 [[package]]
 name = "dioxus-hooks"
 version = "0.8.0-alpha.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "da36909ec09ecf932be31cd5b933ed3495b1f803afed93d6e823fbf1d278da75"
 dependencies = [
  "dioxus-signals",
  "dioxus-vdom",
@@ -2669,8 +2637,6 @@ dependencies = [
 [[package]]
 name = "dioxus-html"
 version = "0.8.0-alpha.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "95d6a423da0477019a8c52021dde332c76c7763bffa8dd68a19cdf70c5cb6632"
 dependencies = [
  "async-trait",
  "bytes",
@@ -2695,8 +2661,6 @@ dependencies = [
 [[package]]
 name = "dioxus-html-internal-macro"
 version = "0.8.0-alpha.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dd18746f51962553ff3b2e2ec4ed52b6973eec617086d5b61c2323b790488f36"
 dependencies = [
  "convert_case 0.12.0",
  "proc-macro2",
@@ -2765,8 +2729,6 @@ dependencies = [
 [[package]]
 name = "dioxus-rsx"
 version = "0.8.0-alpha.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1c21c217d295f2955b4e8482a296d981da9efa54225df6d13cde57e4420df662"
 dependencies = [
  "dioxus-vdom-template",
  "proc-macro2",
@@ -2779,8 +2741,6 @@ dependencies = [
 [[package]]
 name = "dioxus-signals"
 version = "0.8.0-alpha.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "28d7e12baef7058faf0680bb90c45d27b31cea1c8e8f11809626fdf3f4be7412"
 dependencies = [
  "dioxus-vdom",
  "futures-channel",
@@ -2795,8 +2755,6 @@ dependencies = [
 [[package]]
 name = "dioxus-stores"
 version = "0.8.0-alpha.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "34c17ba9e90e5b71f5c4bf256269122ac65fbc92c0004d0b38792ad18c1df723"
 dependencies = [
  "dioxus-signals",
  "dioxus-stores-macro",
@@ -2807,8 +2765,6 @@ dependencies = [
 [[package]]
 name = "dioxus-stores-macro"
 version = "0.8.0-alpha.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c909e5e6b40f45c51cd33cbc8b9869ceb91c064ccaa370b702fae55ddea7f25a"
 dependencies = [
  "convert_case 0.12.0",
  "proc-macro2",
@@ -2819,8 +2775,6 @@ dependencies = [
 [[package]]
 name = "dioxus-vdom"
 version = "0.8.0-alpha.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7d8feab7379dbd25ebda266611cadb64540a7ec2b254c073d472ca8b58d8d5e3"
 dependencies = [
  "anyhow",
  "const_format",
@@ -2844,8 +2798,6 @@ dependencies = [
 [[package]]
 name = "dioxus-vdom-macro"
 version = "0.8.0-alpha.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9bb7fa69e2749deb2aeaf11e00b00daa79d19b594cae3947c4bf7390dfb96aa1"
 dependencies = [
  "convert_case 0.12.0",
  "dioxus-rsx",
@@ -2858,8 +2810,6 @@ dependencies = [
 [[package]]
 name = "dioxus-vdom-template"
 version = "0.8.0-alpha.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "30b17551d7024c94dec1ae896850dd901a6445b9b2405be47d94a3e7dd3fcc71"
 dependencies = [
  "const-array-vec",
  "serde",
@@ -2884,7 +2834,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -3010,8 +2960,6 @@ checksum = "92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813"
 [[package]]
 name = "dx-env"
 version = "0.8.0-alpha.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c4cfb31cdf47ea9b44c72f782091b933bb8bd7f885210846f80d1d459898b106"
 
 [[package]]
 name = "dynify"
@@ -3184,7 +3132,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -3403,7 +3351,6 @@ dependencies = [
 [[package]]
 name = "fontique"
 version = "0.14.0"
-source = "git+https://github.com/Gateway3B/parley?rev=e9866af75a5cb1a40636a8ad80f8558d69247892#e9866af75a5cb1a40636a8ad80f8558d69247892"
 dependencies = [
  "hashbrown 0.17.1",
  "linebender_resource_handle",
@@ -3610,8 +3557,6 @@ dependencies = [
 [[package]]
 name = "generational-box"
 version = "0.8.0-alpha.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "df4449a2b8f323c616540280e11e622d8d1d7ce59afe1f63ab2d0c4d9da4be5f"
 dependencies = [
  "parking_lot",
  "tracing",
@@ -4466,7 +4411,6 @@ dependencies = [
 [[package]]
 name = "image_filters_types"
 version = "0.1.0"
-source = "git+https://github.com/Gateway3B/anyrender?rev=10c64ebcd1120cf8bf580dce68755e49c2042ba8#10c64ebcd1120cf8bf580dce68755e49c2042ba8"
 dependencies = [
  "kurbo",
  "peniko",
@@ -4846,8 +4790,6 @@ dependencies = [
 [[package]]
 name = "lazy-js-bundle"
 version = "0.8.0-alpha.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0b5b1c5eaa03221595f4837d136072de9acc7b9be975444e48d4cc5cf4ffe658"
 
 [[package]]
 name = "lazy_static"
@@ -5133,8 +5075,6 @@ dependencies = [
 [[package]]
 name = "manganis"
 version = "0.8.0-alpha.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4d1ac4130b0d202be93baa20d1c87aa8dcd55f4422d374a59ae5b7c9f91440e3"
 dependencies = [
  "const-serialize",
  "jni 0.21.1",
@@ -5148,8 +5088,6 @@ dependencies = [
 [[package]]
 name = "manganis-core"
 version = "0.8.0-alpha.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "18434f73ab2e1b297aa1eae634e79d39fee867e8561187eb45b31cbdde408fe0"
 dependencies = [
  "const-serialize",
  "dx-env",
@@ -5160,8 +5098,6 @@ dependencies = [
 [[package]]
 name = "manganis-macro"
 version = "0.8.0-alpha.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c522f7465965071e3a9896ac8a39cd10eac3ee803107c130958d86d45c898709"
 dependencies = [
  "dunce",
  "macro-string",
@@ -5573,7 +5509,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -6338,7 +6274,6 @@ dependencies = [
 [[package]]
 name = "parley"
 version = "0.14.0"
-source = "git+https://github.com/Gateway3B/parley?rev=e9866af75a5cb1a40636a8ad80f8558d69247892#e9866af75a5cb1a40636a8ad80f8558d69247892"
 dependencies = [
  "fontique",
  "hashbrown 0.17.1",
@@ -6368,7 +6303,6 @@ dependencies = [
 [[package]]
 name = "parley_data"
 version = "0.14.0"
-source = "git+https://github.com/Gateway3B/parley?rev=e9866af75a5cb1a40636a8ad80f8558d69247892#e9866af75a5cb1a40636a8ad80f8558d69247892"
 dependencies = [
  "icu_collections",
  "icu_properties",
@@ -6377,12 +6311,10 @@ dependencies = [
 [[package]]
 name = "parley_emoji"
 version = "0.14.0"
-source = "git+https://github.com/Gateway3B/parley?rev=e9866af75a5cb1a40636a8ad80f8558d69247892#e9866af75a5cb1a40636a8ad80f8558d69247892"
 
 [[package]]
 name = "parley_engine"
 version = "0.14.0"
-source = "git+https://github.com/Gateway3B/parley?rev=e9866af75a5cb1a40636a8ad80f8558d69247892#e9866af75a5cb1a40636a8ad80f8558d69247892"
 dependencies = [
  "harfrust 0.16.2",
  "icu_locale_core",
@@ -6578,7 +6510,6 @@ dependencies = [
 [[package]]
 name = "pixels_window_renderer"
 version = "0.10.0"
-source = "git+https://github.com/Gateway3B/anyrender?rev=10c64ebcd1120cf8bf580dce68755e49c2042ba8#10c64ebcd1120cf8bf580dce68755e49c2042ba8"
 dependencies = [
  "anyrender",
  "debug_timer 0.1.3 (registry+https://github.com/rust-lang/crates.io-index)",
@@ -6897,7 +6828,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -7448,7 +7379,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -7506,7 +7437,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -7655,7 +7586,6 @@ dependencies = [
 [[package]]
 name = "selectors"
 version = "0.43.0"
-source = "git+https://github.com/Gateway3B/stylo?rev=830b6e1ee844c09bcee1f96afd25c4513ac843b5#830b6e1ee844c09bcee1f96afd25c4513ac843b5"
 dependencies = [
  "bitflags 2.13.2",
  "cssparser",
@@ -7781,7 +7711,6 @@ dependencies = [
 [[package]]
 name = "servo_arc"
 version = "0.6.0"
-source = "git+https://github.com/Gateway3B/stylo?rev=830b6e1ee844c09bcee1f96afd25c4513ac843b5#830b6e1ee844c09bcee1f96afd25c4513ac843b5"
 dependencies = [
  "serde",
  "stable_deref_trait",
@@ -8071,7 +8000,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c3d1e2c7f27f8d4cb10542a02c49005dbd6e93095799d6f3be745fae9f8fedd4"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -8109,7 +8038,6 @@ dependencies = [
 [[package]]
 name = "softbuffer_window_renderer"
 version = "0.10.0"
-source = "git+https://github.com/Gateway3B/anyrender?rev=10c64ebcd1120cf8bf580dce68755e49c2042ba8#10c64ebcd1120cf8bf580dce68755e49c2042ba8"
 dependencies = [
  "anyrender",
  "debug_timer 0.1.3 (registry+https://github.com/rust-lang/crates.io-index)",
@@ -8232,7 +8160,6 @@ dependencies = [
 [[package]]
 name = "stylo"
 version = "0.25.0"
-source = "git+https://github.com/Gateway3B/stylo?rev=830b6e1ee844c09bcee1f96afd25c4513ac843b5#830b6e1ee844c09bcee1f96afd25c4513ac843b5"
 dependencies = [
  "app_units",
  "arrayvec",
@@ -8291,7 +8218,6 @@ dependencies = [
 [[package]]
 name = "stylo_atoms"
 version = "0.25.0"
-source = "git+https://github.com/Gateway3B/stylo?rev=830b6e1ee844c09bcee1f96afd25c4513ac843b5#830b6e1ee844c09bcee1f96afd25c4513ac843b5"
 dependencies = [
  "string_cache 0.11.0",
  "string_cache_codegen",
@@ -8300,7 +8226,6 @@ dependencies = [
 [[package]]
 name = "stylo_derive"
 version = "0.25.0"
-source = "git+https://github.com/Gateway3B/stylo?rev=830b6e1ee844c09bcee1f96afd25c4513ac843b5#830b6e1ee844c09bcee1f96afd25c4513ac843b5"
 dependencies = [
  "darling 0.20.11",
  "proc-macro2",
@@ -8312,7 +8237,6 @@ dependencies = [
 [[package]]
 name = "stylo_dom"
 version = "0.25.0"
-source = "git+https://github.com/Gateway3B/stylo?rev=830b6e1ee844c09bcee1f96afd25c4513ac843b5#830b6e1ee844c09bcee1f96afd25c4513ac843b5"
 dependencies = [
  "bitflags 2.13.2",
  "stylo_malloc_size_of",
@@ -8321,7 +8245,6 @@ dependencies = [
 [[package]]
 name = "stylo_malloc_size_of"
 version = "0.25.0"
-source = "git+https://github.com/Gateway3B/stylo?rev=830b6e1ee844c09bcee1f96afd25c4513ac843b5#830b6e1ee844c09bcee1f96afd25c4513ac843b5"
 dependencies = [
  "app_units",
  "cssparser",
@@ -8340,7 +8263,6 @@ dependencies = [
 [[package]]
 name = "stylo_static_prefs"
 version = "0.25.0"
-source = "git+https://github.com/Gateway3B/stylo?rev=830b6e1ee844c09bcee1f96afd25c4513ac843b5#830b6e1ee844c09bcee1f96afd25c4513ac843b5"
 dependencies = [
  "toml",
 ]
@@ -8358,7 +8280,6 @@ dependencies = [
 [[package]]
 name = "stylo_traits"
 version = "0.25.0"
-source = "git+https://github.com/Gateway3B/stylo?rev=830b6e1ee844c09bcee1f96afd25c4513ac843b5#830b6e1ee844c09bcee1f96afd25c4513ac843b5"
 dependencies = [
  "app_units",
  "bitflags 2.13.2",
@@ -8379,8 +8300,6 @@ dependencies = [
 [[package]]
 name = "subsecond"
 version = "0.8.0-alpha.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6560086e15f5465092922ebd1df4648c92464d4aa343b293bf1147de3642ea08"
 dependencies = [
  "js-sys",
  "libc",
@@ -8398,8 +8317,6 @@ dependencies = [
 [[package]]
 name = "subsecond-types"
 version = "0.8.0-alpha.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "58c38bd70a37be20e43566b5f6280e39ac5b6c079505b94364e6fa599356756d"
 dependencies = [
  "serde",
 ]
@@ -8664,7 +8581,6 @@ dependencies = [
 [[package]]
 name = "taffy"
 version = "0.16.1"
-source = "git+https://github.com/Gateway3B/taffy?rev=a5dd4ae2d26e6ab8b59347346bbb9adc6cb77bcb#a5dd4ae2d26e6ab8b59347346bbb9adc6cb77bcb"
 dependencies = [
  "serde",
  "slotmap",
@@ -8709,7 +8625,7 @@ dependencies = [
  "getrandom 0.4.3",
  "once_cell",
  "rustix 1.1.5",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -8744,7 +8660,7 @@ version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d8c27177b12a6399ffc08b98f76f7c9a1f4fe9fc967c784c5a071fa8d93cf7e1"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -8944,7 +8860,6 @@ checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
 [[package]]
 name = "to_shmem"
 version = "0.8.0"
-source = "git+https://github.com/Gateway3B/stylo?rev=830b6e1ee844c09bcee1f96afd25c4513ac843b5#830b6e1ee844c09bcee1f96afd25c4513ac843b5"
 dependencies = [
  "cssparser",
  "hashbrown 0.17.1",
@@ -8958,7 +8873,6 @@ dependencies = [
 [[package]]
 name = "to_shmem_derive"
 version = "0.3.0"
-source = "git+https://github.com/Gateway3B/stylo?rev=830b6e1ee844c09bcee1f96afd25c4513ac843b5#830b6e1ee844c09bcee1f96afd25c4513ac843b5"
 dependencies = [
  "darling 0.20.11",
  "proc-macro2",
@@ -9300,7 +9214,7 @@ checksum = "f2f6fb2847f6742cd76af783a2a2c49e9375d0a111c7bef6f71cd9e738c72d6e"
 dependencies = [
  "memoffset",
  "tempfile",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -10363,7 +10277,6 @@ dependencies = [
 [[package]]
 name = "wgpu_context"
 version = "0.11.0"
-source = "git+https://github.com/Gateway3B/anyrender?rev=10c64ebcd1120cf8bf580dce68755e49c2042ba8#10c64ebcd1120cf8bf580dce68755e49c2042ba8"
 dependencies = [
  "futures-intrusive",
  "objc2-core-graphics",
@@ -10446,7 +10359,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -11611,3 +11524,75 @@ dependencies = [
  "syn 3.0.6",
  "winnow 1.0.4",
 ]
+
+[[patch.unused]]
+name = "dioxus"
+version = "0.8.0-alpha.4"
+
+[[patch.unused]]
+name = "dioxus-config-macro"
+version = "0.8.0-alpha.4"
+
+[[patch.unused]]
+name = "dioxus-cookie"
+version = "0.3.0-alpha.1"
+
+[[patch.unused]]
+name = "dioxus-desktop"
+version = "0.8.0-alpha.4"
+
+[[patch.unused]]
+name = "dioxus-fullstack"
+version = "0.8.0-alpha.4"
+
+[[patch.unused]]
+name = "dioxus-ssr"
+version = "0.8.0-alpha.4"
+
+[[patch.unused]]
+name = "dioxus-timers"
+version = "0.8.0-alpha.4"
+
+[[patch.unused]]
+name = "g3-auth"
+version = "0.2.0"
+
+[[patch.unused]]
+name = "g3-auth-macros"
+version = "0.1.0"
+
+[[patch.unused]]
+name = "g3-brand"
+version = "0.1.0"
+
+[[patch.unused]]
+name = "g3-cache"
+version = "0.3.0"
+
+[[patch.unused]]
+name = "g3-cache-macros"
+version = "0.1.0"
+
+[[patch.unused]]
+name = "g3-charts"
+version = "0.1.0"
+
+[[patch.unused]]
+name = "g3-native-plugins"
+version = "0.4.5"
+
+[[patch.unused]]
+name = "g3-payments"
+version = "0.1.0"
+
+[[patch.unused]]
+name = "g3-route-transitions"
+version = "0.6.0"
+
+[[patch.unused]]
+name = "g3-route-transitions-macros"
+version = "0.5.1"
+
+[[patch.unused]]
+name = "g3-ui"
+version = "0.7.0"

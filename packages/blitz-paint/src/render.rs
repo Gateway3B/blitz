@@ -863,6 +863,12 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
                             None,
                             None,
                             |scene| {
+                                // A scroller whose content is drawn in a layer of its own:
+                                // what is drawn from here to the end of its content goes there
+                                let layered = self.dom.scroll_layer_node() == Some(node_id);
+                                if layered {
+                                    scene.begin_layer_content();
+                                }
                                 // Now that background has been drawn, offset cx in order to draw our
                                 // contents scrolled. `content_position` is applied on top of
                                 // `cx.transform`, so it must not be offset as well.
@@ -896,6 +902,9 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
                                     child_clip_rect,
                                     should_clip,
                                 );
+                                if layered {
+                                    scene.end_layer_content();
+                                }
                             },
                         );
 

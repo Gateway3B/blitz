@@ -347,6 +347,14 @@ impl<S: PaintScene> PaintScene for ColorFilterScene<'_, S> {
         self.inner.push_mask_layer(fill, mode, transform, clip)
     }
 
+    fn begin_layer_content(&mut self) {
+        self.inner.begin_layer_content()
+    }
+
+    fn end_layer_content(&mut self) {
+        self.inner.end_layer_content()
+    }
+
     fn pop_layer(&mut self) {
         self.inner.pop_layer()
     }
