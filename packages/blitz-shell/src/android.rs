@@ -272,3 +272,147 @@ extern "system" fn native_back(_env: JNIEnv, _activity: JObject) {
 fn log(message: &str) {
     eprintln!("{message}");
 }
+
+/// Asks Android for the display's high refresh rate while the page moves, and gives
+/// it back once the page is still.
+///
+/// Phones with an adaptive display (120 Hz, dropping to 60 or lower when nothing
+/// moves) run an app at the low rate unless it asks for more. A browser asks while it
+/// scrolls or animates; a `NativeActivity` drawing its own surface asks for nothing,
+/// so Blitz scrolled at 60 fps on a 120 Hz phone where the web view scrolled at 120
+/// (measured on a OnePlus 12 class phone, 2026-12-09). The request is the surface's
+/// own frame rate (`ANativeWindow_setFrameRate`, Android 11 and later, looked up at
+/// run time so older Androids still start), which the system weighs against its
+/// other votes; it is cleared after [`FrameRateVote::IDLE`] without motion, so a
+/// still page does not keep the display at full rate.
+pub struct FrameRateVote {
+    /// The surface the high rate was asked for on, if it is asked for: a surface the
+    /// activity replaced (after a pause) carries no vote.
+    voted_on: Option<usize>,
+    last_frame: Option<std::time::Instant>,
+    /// When motion was last seen: frames close together, not a lone repaint (a caret's
+    /// blink or a clock's tick would otherwise hold the display at full rate).
+    last_motion: Option<std::time::Instant>,
+    idle_check_pending: bool,
+}
+
+impl FrameRateVote {
+    /// The rate asked for. The system picks the nearest rate the display has (90 on a
+    /// 90 Hz phone); a 60 Hz display is unaffected.
+    const HIGH: f32 = 120.0;
+    /// Two frames drawn within this are motion.
+    const MOTION_GAP: std::time::Duration = std::time::Duration::from_millis(60);
+    /// How long without motion before the request is cleared.
+    pub const IDLE: std::time::Duration = std::time::Duration::from_millis(1000);
+
+    pub const fn new() -> Self {
+        Self {
+            voted_on: None,
+            last_frame: None,
+            last_motion: None,
+            idle_check_pending: false,
+        }
+    }
+
+    /// A frame was drawn (or a touch began, which `motion` marks as motion whatever
+    /// the frames do): asks for the high rate if the page is moving.
+    pub fn frame_drawn(
+        &mut self,
+        window: &dyn winit::window::Window,
+        proxy: &BlitzShellProxy,
+        motion: bool,
+    ) {
+        let now = std::time::Instant::now();
+        let close = self
+            .last_frame
+            .is_some_and(|last| now.duration_since(last) <= Self::MOTION_GAP);
+        self.last_frame = Some(now);
+        if !(motion || close) {
+            return;
+        }
+        self.last_motion = Some(now);
+        let Some(surface) = native_window(window) else {
+            return;
+        };
+        if self.voted_on != Some(surface as usize) && set_frame_rate(surface, Self::HIGH) {
+            self.voted_on = Some(surface as usize);
+        }
+        if self.voted_on.is_some() && !self.idle_check_pending {
+            self.idle_check_pending = true;
+            schedule_idle_check(proxy, window.id(), Self::IDLE);
+        }
+    }
+
+    /// The idle check came due: clears the request if nothing moved since, or checks
+    /// again when the motion that held it will have been still for [`Self::IDLE`].
+    pub fn idle_check(&mut self, window: &dyn winit::window::Window, proxy: &BlitzShellProxy) {
+        self.idle_check_pending = false;
+        let Some(voted_on) = self.voted_on else {
+            return;
+        };
+        let still_for = self.last_motion.map_or(Self::IDLE, |last| last.elapsed());
+        if still_for < Self::IDLE {
+            self.idle_check_pending = true;
+            schedule_idle_check(proxy, window.id(), Self::IDLE - still_for);
+            return;
+        }
+        self.voted_on = None;
+        // Cleared only on the surface the vote was made on: a replaced surface carries
+        // none.
+        if native_window(window).map(|surface| surface as usize) == Some(voted_on) {
+            set_frame_rate(voted_on as *mut c_void, 0.0);
+        }
+    }
+}
+
+fn schedule_idle_check(
+    proxy: &BlitzShellProxy,
+    window_id: winit::window::WindowId,
+    after: std::time::Duration,
+) {
+    let proxy = proxy.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(after);
+        proxy.send_event(BlitzShellEvent::FrameRateIdle { window_id });
+    });
+}
+
+/// The window's `ANativeWindow`, while it has a surface.
+fn native_window(window: &dyn winit::window::Window) -> Option<*mut c_void> {
+    use winit::raw_window_handle::{HasWindowHandle as _, RawWindowHandle};
+    match window.window_handle().ok()?.as_raw() {
+        RawWindowHandle::AndroidNdk(handle) => Some(handle.a_native_window.as_ptr()),
+        _ => None,
+    }
+}
+
+/// `ANativeWindow_setFrameRate(surface, rate, ANATIVEWINDOW_FRAME_RATE_COMPATIBILITY_DEFAULT)`;
+/// a rate of 0 clears the request. False where Android has no such call (before 11) or
+/// it failed.
+fn set_frame_rate(surface: *mut c_void, rate: f32) -> bool {
+    type SetFrameRate = unsafe extern "C" fn(*mut c_void, f32, i8) -> i32;
+    unsafe extern "C" {
+        fn dlopen(filename: *const std::ffi::c_char, flags: i32) -> *mut c_void;
+        fn dlsym(handle: *mut c_void, symbol: *const std::ffi::c_char) -> *mut c_void;
+    }
+    static FUNCTION: OnceLock<Option<SetFrameRate>> = OnceLock::new();
+    let function = FUNCTION.get_or_init(|| {
+        const RTLD_NOW: i32 = 2;
+        // SAFETY: libandroid is the system library every NativeActivity app links, and
+        // the symbol, where it exists, has exactly this signature (android/native_window.h).
+        unsafe {
+            let library = dlopen(c"libandroid.so".as_ptr(), RTLD_NOW);
+            if library.is_null() {
+                return None;
+            }
+            let symbol = dlsym(library, c"ANativeWindow_setFrameRate".as_ptr());
+            (!symbol.is_null()).then(|| std::mem::transmute::<*mut c_void, SetFrameRate>(symbol))
+        }
+    });
+    let Some(function) = function else {
+        return false;
+    };
+    // SAFETY: `surface` is the window's live ANativeWindow, from winit on the event
+    // loop's thread.
+    unsafe { function(surface, rate, 0) == 0 }
+}

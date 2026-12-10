@@ -151,6 +151,12 @@ impl<Rend: WindowRenderer> BlitzApplication<Rend> {
                     window.handle_android_event(event.clone());
                 }
             }
+            #[cfg(target_os = "android")]
+            BlitzShellEvent::FrameRateIdle { window_id } => {
+                if let Some(window) = self.windows.get_mut(&window_id) {
+                    window.frame_rate.idle_check(&*window.window, &window.proxy);
+                }
+            }
             BlitzShellEvent::Embedder(_) => {
                 // Do nothing. Should be handled by embedders (if required).
             }

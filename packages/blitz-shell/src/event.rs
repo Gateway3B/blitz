@@ -62,6 +62,13 @@ pub enum BlitzShellEvent {
     #[cfg(target_os = "android")]
     Android(crate::android::AndroidEvent),
 
+    /// Time to check whether the page has been still long enough to give back the high
+    /// refresh rate (see `android::FrameRateVote`).
+    #[cfg(target_os = "android")]
+    FrameRateIdle {
+        window_id: WindowId,
+    },
+
     /// Navigate to another URL (triggered by e.g. clicking a link)
     Navigate(Box<NavigationOptions>),
 

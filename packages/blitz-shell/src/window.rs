@@ -156,6 +156,9 @@ pub struct View<Rend: WindowRenderer> {
     /// brought above the keyboard.
     #[cfg(target_os = "android")]
     keyboard_reveal: (u32, Option<blitz_traits::node_id::NodeId>),
+    /// The display's high refresh rate, asked for while the page moves.
+    #[cfg(target_os = "android")]
+    pub(crate) frame_rate: crate::android::FrameRateVote,
     /// Paint the whole next frame, whatever the document's damage: after a resize, or when
     /// the window shows again, the renderer may not have the last frame to draw over.
     repaint_all: bool,
@@ -285,6 +288,8 @@ impl<Rend: WindowRenderer> View<Rend> {
             safe_area_insets,
             #[cfg(target_os = "android")]
             keyboard_reveal: (0, None),
+            #[cfg(target_os = "android")]
+            frame_rate: crate::android::FrameRateVote::new(),
             repaint_all: true,
             full_redraw_only: std::env::var_os("BLITZ_FULL_REDRAW").is_some(),
             #[cfg(feature = "log-damage")]
@@ -536,6 +541,8 @@ impl<Rend: WindowRenderer> View<Rend> {
             inner.clear_changes();
         }
 
+        #[cfg(target_os = "android")]
+        let mut drew = false;
         if !is_blocked && is_visible {
             // Paint only what changed (see `blitz_dom::PaintDamage`), over the last frame
             // where the renderer kept it, or nothing at all if nothing changed.
@@ -600,6 +607,10 @@ impl<Rend: WindowRenderer> View<Rend> {
                 (damage, _) => damage,
             };
             if let Some(damage) = damage {
+                #[cfg(target_os = "android")]
+                {
+                    drew = true;
+                }
                 self.renderer
                     .render_damaged(damage.as_deref(), |scene, kept| {
                         let kept: Option<Vec<kurbo::Rect>> =
@@ -619,6 +630,12 @@ impl<Rend: WindowRenderer> View<Rend> {
         }
 
         drop(inner);
+
+        #[cfg(target_os = "android")]
+        if drew {
+            self.frame_rate
+                .frame_drawn(&*self.window, &self.proxy, is_animating);
+        }
 
         if !is_blocked && is_visible && is_animating {
             self.request_redraw();
