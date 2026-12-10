@@ -537,6 +537,32 @@ Status key: ☐ not started · ◐ in progress · ☑ done (with where the evide
   fixed, with paint tests in `range_input.rs`.
 
 ### W6 — Devices
+- ◐ **Scrolling on a 120 Hz phone** (OnePlus 12 class, Android 16, 2026-12-09;
+  the user: smoothness and responsiveness are critical, and the web view's
+  scroll felt better). Measured with SurfaceFlinger's per-frame times and
+  `log-times` (scroll step per frame):
+  - ☑ The phone held a NativeActivity's window at 60 Hz (the web view's got
+    120): the activity now prefers the display's fastest mode, and the
+    surface asks for 120 Hz while it moves (`138ee8204`; the dx fork's copy
+    of the activity, `ad6f9d192`). Swift Circuits' level list then presents
+    at 121 fps like the web view.
+  - ☑ But presenting at 120 was not moving at 120: a fling's steps went 83,
+    166, 83 px (frames held for one refresh or two), because every frame
+    repainted the whole window: what was painted beneath a scroller counted
+    as over it. Fixed for an opaque scroller (`d16c2824c`): 40–50% of the
+    window instead of 100%.
+  - ☐ **Layers.** Swift Circuits' page is transparent over an animated theme
+    backdrop, so its content cannot move over the last frame: the scroller's
+    content needs a layer of its own (painted once, its new strip added,
+    composited over the backdrop each frame), as a browser composites it.
+  - ☐ The CPU side of a frame is 4–6 ms (`vello_gpu: cmd`) even for a small
+    damage; a 120 Hz frame has 8.3 ms in all.
+  - ☐ Release velocity from when moves are handled, not when they happened
+    (winit drops Android's event times; the fit can be off by a quarter),
+    which changes how far a fling goes.
+  - ☐ Paint order: a `position: fixed` box with `z-index: auto` paints after
+    later positioned siblings (lifted to the viewport and appended), where
+    CSS paints them in tree order.
 - ◐ Swift Circuits on Dioxus Native runs on the Android emulator
   (`G3_Native_TabA`, 2026-12-07): from `crates/game`, `RUSTUP_TOOLCHAIN=nightly
   dx build --platform android --target x86_64-linux-android
